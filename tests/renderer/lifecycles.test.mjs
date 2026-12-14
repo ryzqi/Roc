@@ -1272,6 +1272,50 @@ test('older-page prepend trims the tail, and reloadLatest starts a new window', 
   });
 });
 
+test('dense event history pages preserve a bounded window without requiring forty messages', async () => {
+  const densePage = (first, last) => {
+    const value = persistedPage('history-a', first, last, {hasMoreBefore: first > 1});
+    value.items = value.items.map(event => {
+      const turn = Math.floor((event.sequence - 1) / 50);
+      const user = (event.sequence - 1) % 50 === 0;
+      return {...event, runId: `dense-run-${turn}`, payload: {
+        role: user ? 'user' : 'assistant', content: `${user ? 'question' : 'answer'} ${turn}`
+      }};
+    });
+    return value;
+  };
+  await persistedHistoryFixture({
+    initialPage: densePage(12401, 12500),
+    beforePages: Array.from({length: 6}, (_, index) => densePage(12301 - index * 100, 12400 - index * 100)),
+    reloadPages: [densePage(12401, 12500)]
+  });
+  assert.equal(await page.evaluate(() => latest.history.events.length), 100);
+  assert.equal(await page.evaluate(() => latest.messages.length), 4);
+  for (let index = 0; index < 6; index += 1) {
+    await page.evaluate(() => latest.history.loadOlder());
+    await page.waitForFunction(revision => latest.history.prependRevision === revision, index + 1);
+    assert.equal(await page.evaluate(() => latest.history.events.length), Math.min(400, (index + 2) * 100));
+  }
+  assert.deepEqual(await page.evaluate(() => ({
+    cursors: historyCalls.map(request => request.cursor),
+    limits: [...new Set(historyCalls.map(request => request.limit))],
+    first: latest.history.events[0].sequence, last: latest.history.events.at(-1).sequence,
+    events: latest.history.events.length, messages: latest.messages.length,
+    tailTrimmed: latest.history.tailTrimmed, hasMoreBefore: latest.history.hasMoreBefore, error: latest.history.error
+  })), {
+    cursors: [null, ...Array.from({length: 6}, (_, index) => ({direction: 'before', sequence: 12401 - index * 100}))],
+    limits: [100], first: 11801, last: 12200, events: 400, messages: 16,
+    tailTrimmed: true, hasMoreBefore: true, error: null
+  });
+  await page.evaluate(() => latest.history.reloadLatest());
+  await page.waitForFunction(() => latest.history.windowEpoch === 1);
+  assert.deepEqual(await page.evaluate(() => ({
+    events: latest.history.events.length, messages: latest.messages.length,
+    first: latest.history.events[0].sequence, last: latest.history.events.at(-1).sequence,
+    tailTrimmed: latest.history.tailTrimmed
+  })), {events: 100, messages: 4, first: 12401, last: 12500, tailTrimmed: false});
+});
+
 test('latest history reload has one visible pending request and permits retry after failure', async () => {
   await persistedHistoryFixture({
     initialPage: persistedPage('history-a', 101, 500, {hasMoreBefore: true}),
@@ -1449,6 +1493,259 @@ async function transcriptMetrics() {
       visibility: document.visibilityState};
   });
 }
+
+test('five hundred retained transcript messages render only viewport rows and scroll to both ends', async () => {
+  const messages = Array.from({length: 500}, (_, index) => ({
+    key: `virtual-message-${index}`, source: 'persisted', role: 'user', content: `Message ${index}`,
+    reasoning: null, blocks: [], interrupts: [], isStreaming: false
+  }));
+  await page.evaluate(messages => {
+    clearHook();
+    window.latest = null;
+    mountTranscript({threadId: 'virtual-500', messages, prependRevision: 0, trimRevision: 0,
+      windowEpoch: 0, tailTrimmed: false, hasMoreBefore: false, loadingOlder: false,
+      loadOlder: async () => {}, onJumpToLatest: async () => {}});
+  }, messages);
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node?.dataset.messageCount === '500' && node.scrollTop > 0
+      && node.scrollHeight - node.clientHeight - node.scrollTop <= 2
+      && node.querySelector('[data-testid="virtuoso-item-list"]')?.checkVisibility({visibilityProperty: true})
+      && [...node.querySelectorAll('[data-testid="assistant-message-user"]')].some(row => row.textContent === 'Message 499'
+        && row.checkVisibility({visibilityProperty: true}));
+  });
+  const tail = await transcriptMetrics();
+  assert.ok(tail.mountedCount > 0 && tail.mountedCount < 50 && tail.lastVisible?.text === 'Message 499', JSON.stringify(tail));
+  await page.evaluate(() => { document.querySelector('[data-testid="assistant-transcript"]').scrollTop = 0; });
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node?.scrollTop === 0 && node.querySelector('[data-testid="virtuoso-item-list"]')?.checkVisibility({visibilityProperty: true})
+      && [...node.querySelectorAll('[data-testid="assistant-message-user"]')]
+        .some(row => row.textContent === 'Message 0' && row.checkVisibility({visibilityProperty: true}));
+  });
+  await page.getByTestId('assistant-scroll-bottom').waitFor();
+  const head = await transcriptMetrics();
+  assert.ok(head.mountedCount > 0 && head.mountedCount < 50 && head.firstVisible?.text === 'Message 0', JSON.stringify(head));
+  await page.getByTestId('assistant-scroll-bottom').click();
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node.scrollHeight - node.clientHeight - node.scrollTop <= 2;
+  });
+  await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'detached'});
+  if (process.env.ROC_TRANSCRIPT_VERIFICATION_OUTPUT) {
+    writeFileSync(process.env.ROC_TRANSCRIPT_VERIFICATION_OUTPUT, JSON.stringify({
+      messages: messages.length, tail, head, returnedToLatest: true
+    }, null, 2) + '\n');
+    await page.locator('#transcript-fixture').screenshot({path: process.env.ROC_TRANSCRIPT_VERIFICATION_OUTPUT + '.png'});
+  }
+});
+
+test('a trimmed history window keeps the latest button available even at its own bottom', async () => {
+  await page.evaluate(() => {
+    clearHook();
+    window.latest = null;
+    window.latestJumps = 0;
+    window.trimmedProps = {
+      threadId: 'trimmed-history',
+      messages: Array.from({length: 12}, (_, index) => ({
+        key: `trimmed-${index}`, source: 'persisted', role: 'user', content: `Older message ${index}`,
+        reasoning: null, blocks: [], interrupts: [], isStreaming: false
+      })),
+      prependRevision: 0, trimRevision: 0, windowEpoch: 0,
+      tailTrimmed: false, hasMoreBefore: false, loadingOlder: false,
+      loadOlder: async () => {},
+      onJumpToLatest: async () => {
+        latestJumps += 1;
+        mountTranscript({...trimmedProps, tailTrimmed: false, windowEpoch: 1});
+      }
+    };
+    mountTranscript(trimmedProps);
+  });
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node?.scrollTop > 0 && node.scrollHeight - node.clientHeight - node.scrollTop <= 2
+      && node.querySelector('[data-testid="virtuoso-item-list"]')?.checkVisibility({visibilityProperty: true});
+  });
+  await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'detached'});
+  await page.evaluate(() => mountTranscript({...trimmedProps, tailTrimmed: true}));
+  await page.getByRole('button', {name: '滚动到最新'}).waitFor({state: 'visible', timeout: 1500});
+  await page.getByTestId('assistant-scroll-bottom').click();
+  assert.equal(await page.evaluate(() => latestJumps), 1);
+  await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'detached'});
+});
+
+for (const delay of [0, 250]) test(`native upward scrolling retains tall history after a ${delay}ms older-page response`, async () => {
+  await app.evaluate(({BrowserWindow}) => {
+    BrowserWindow.getAllWindows()[0].show();
+    BrowserWindow.getAllWindows()[0].focus();
+  });
+  await page.evaluate(delay => {
+    clearHook();
+    window.latest = null;
+    window.pageRequests = 0;
+    const base = {source: 'persisted', role: 'user', reasoning: null, blocks: [], interrupts: [], isStreaming: false};
+    const message = index => ({...base, key: `native-page-${index}`,
+      content: `History ${index} ` + 'Keep the original evidence and reading position. '.repeat(500)});
+    window.nativePageProps = {
+      threadId: `native-pages-${delay}`, messages: [message(10), message(11)],
+      prependRevision: 0, trimRevision: 0, windowEpoch: 0, tailTrimmed: false,
+      hasMoreBefore: true, loadingOlder: false,
+      loadOlder: async () => {
+        if (pageRequests > 0) return;
+        pageRequests += 1;
+        nativePageProps = {...nativePageProps, loadingOlder: true};
+        mountTranscript(nativePageProps);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        nativePageProps = {...nativePageProps, messages: [message(8), message(9), ...nativePageProps.messages],
+          prependRevision: 1, loadingOlder: false, hasMoreBefore: false};
+        mountTranscript(nativePageProps);
+      },
+      onJumpToLatest: async () => {}
+    };
+    mountTranscript(nativePageProps);
+  }, delay);
+  const scroller = page.getByTestId('assistant-transcript');
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node?.scrollTop > 0 && node.scrollHeight - node.clientHeight - node.scrollTop <= 4
+      && node.querySelector('[data-testid="virtuoso-item-list"]')?.checkVisibility({visibilityProperty: true});
+  });
+  const height = await scroller.evaluate(node => node.scrollHeight);
+  await scroller.evaluate(node => {node.scrollTop = Math.floor(node.scrollTop / 2);});
+  await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'visible'});
+  await page.getByTestId('assistant-scroll-bottom').click();
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node.scrollTop > 0 && node.scrollHeight - node.clientHeight - node.scrollTop <= 4;
+  });
+  await scroller.hover({position: {x: 8, y: 100}});
+  await page.mouse.wheel(0, -height * 2);
+  await page.waitForFunction(() => document.querySelector('[data-testid="assistant-transcript"]')?.dataset.prependRevision === '1');
+  const samples = await scroller.evaluate(node => new Promise(resolve => {
+    const started = performance.now(), values = [];
+    const sample = () => {
+      values.push({top: node.scrollTop, height: node.scrollHeight, client: node.clientHeight});
+      if (performance.now() - started >= 500) resolve(values);
+      else requestAnimationFrame(sample);
+    };
+    sample();
+  }));
+  const last = samples.at(-1);
+  assert.ok(last.height - last.client - last.top > 100, JSON.stringify(samples));
+  await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'visible', timeout: 1500});
+});
+
+test('native upward scrolling through dense session events keeps the loaded history visible', async () => {
+  await app.evaluate(({BrowserWindow}) => {
+    BrowserWindow.getAllWindows()[0].show();
+    BrowserWindow.getAllWindows()[0].focus();
+  });
+  await page.evaluate(() => {
+    clearHook();
+    window.historyCalls = [];
+    window.historyRows = Array.from({length: 800}, (_, index) => {
+      const sequence = index + 1, turn = Math.floor(index / 43);
+      return {id: `dense-session-${sequence}`, threadId: 'dense-session', runId: `turn-${turn}`, sequence,
+        createdAt: '2026-12-01T00:00:00.000Z', type: 'message', payload: {
+          role: index % 43 === 0 ? 'user' : 'assistant',
+          content: index % 43 === 0 ? `Question ${turn} ` + 'Preserve this original research instruction. '.repeat(500) : `Answer ${turn}`
+        }};
+    });
+    window.client = {api: {
+      window: {onHidden: () => () => {}},
+      chat: {onRunEvent: callback => {window.live = callback; return () => {};}, getActiveRun: async () => ok(null),
+        runInputs: async request => ok({...request, items: []})},
+      tasks: {getThreadMessages: async request => {
+        historyCalls.push(structuredClone(request));
+        const earlier = request.cursor === null ? historyRows : historyRows.filter(event => event.sequence < request.cursor.sequence);
+        const items = earlier.slice(-100);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        return ok({items, hasMoreBefore: items[0]?.sequence > 1, hasMoreAfter: false,
+          oldestSequence: items[0]?.sequence ?? null, newestSequence: items.at(-1)?.sequence ?? null});
+      }}
+    }};
+    mountSessionTranscript({client, threadId: 'dense-session', projectId: 'p', workspacePath: '/p', onThreadId: () => {}});
+  });
+  const scroller = page.getByTestId('assistant-transcript');
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node?.scrollTop > 0 && node.scrollHeight - node.clientHeight - node.scrollTop <= 4
+      && node.querySelector('[data-testid="virtuoso-item-list"]')?.checkVisibility({visibilityProperty: true});
+  });
+  const revision = await scroller.getAttribute('data-prepend-revision');
+  const height = await scroller.evaluate(node => node.scrollHeight);
+  await scroller.hover({position: {x: 8, y: 100}});
+  await page.mouse.wheel(0, -height * 2);
+  await page.waitForFunction(previous => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return Number(node?.dataset.prependRevision) > Number(previous) && node?.dataset.loadingOlder === 'false';
+  }, revision);
+  await page.waitForTimeout(500);
+  const metrics = await transcriptMetrics();
+  assert.ok(metrics.scrollHeight - metrics.clientHeight - metrics.scrollTop > 100, JSON.stringify(metrics));
+  await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'visible', timeout: 1500});
+});
+
+for (const delay of [0, 100, 250]) test(`prepending unequal rows preserves the top of a tall assistant message after ${delay}ms`, async () => {
+  await app.evaluate(({BrowserWindow}) => {
+    BrowserWindow.getAllWindows()[0].show();
+    BrowserWindow.getAllWindows()[0].focus();
+  });
+  await page.evaluate(delay => {
+    clearHook();
+    window.pageRequests = 0;
+    const message = index => ({
+      key: `unequal-history-${index}`, source: 'persisted', role: 'assistant',
+      content: 'Preserve the original research evidence and its reading position. '.repeat(320),
+      reasoning: null, blocks: [], interrupts: [], isStreaming: false
+    });
+    window.unequalProps = {
+      threadId: `unequal-prepend-${delay}`, messages: [message(2)],
+      prependRevision: 0, trimRevision: 0, windowEpoch: 0, tailTrimmed: false,
+      hasMoreBefore: true, loadingOlder: false,
+      loadOlder: async () => {
+        if (pageRequests++ > 0) return;
+        unequalProps = {...unequalProps, loadingOlder: true};
+        mountTranscript(unequalProps);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        unequalProps = {...unequalProps, messages: [message(0), {
+          ...message(1), role: 'user', content: 'Short question'
+        }, ...unequalProps.messages], prependRevision: 1, loadingOlder: false, hasMoreBefore: false};
+        mountTranscript(unequalProps);
+      },
+      onJumpToLatest: async () => {}, onOpenArtifact: () => {}, onReadGateContext: async () => null
+    };
+    mountTranscript(unequalProps);
+    Object.assign(document.getElementById('transcript-fixture').style, {width: '344px', height: '538px'});
+  }, delay);
+  const scroller = page.getByTestId('assistant-transcript');
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node?.scrollTop > 0 && node.scrollHeight - node.clientHeight - node.scrollTop <= 4;
+  });
+  const height = await scroller.evaluate(node => node.scrollHeight);
+  await scroller.hover({position: {x: 8, y: 269}});
+  await page.mouse.wheel(0, -height * 2);
+  await page.waitForFunction(() => document.querySelector('[data-testid="assistant-transcript"]')?.dataset.prependRevision === '1');
+  const offsets = await scroller.evaluate(node => new Promise(resolve => {
+    const values = [], started = performance.now();
+    const sample = () => {
+      const row = node.querySelector('[data-index="2"]');
+      values.push(row === null ? null : row.getBoundingClientRect().top - node.getBoundingClientRect().top);
+      if (performance.now() - started >= 500) resolve(values);
+      else requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  }));
+  const settled = offsets.slice(-5);
+  assert.ok(settled.every(offset => offset !== null && Math.abs(offset) <= 2), JSON.stringify(offsets));
+  await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'visible'});
+  await page.getByTestId('assistant-scroll-bottom').click();
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node.scrollHeight - node.clientHeight - node.scrollTop <= 4;
+  });
+});
 
 test('rendered transcript keeps the same visible message anchored across prepend and retention trim', async () => {
   const initial = Array.from({length: 80}, (_, index) => ({

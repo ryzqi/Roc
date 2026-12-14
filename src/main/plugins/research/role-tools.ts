@@ -7,7 +7,8 @@ import {isRecord} from '../../../shared/records';
 
 import { createLiteratureTools } from '../agent/literature-tools';
 import { researchOwnedExperimentStartSchema, researchExperimentEnvironmentRequestSchema,
-  researchExperimentEnvironmentSchema, researchExperimentFileRequestSchema } from '../../../shared/schemas/research-experiments';
+  researchExperimentEnvironmentSchema, researchExperimentFileRequestSchema,
+  researchWorkspaceFileSaveRequestSchema } from '../../../shared/schemas/research-experiments';
 import { researchOwnedFigureStartSchema, researchFigureRendererEnvironmentSchema } from '../../../shared/schemas/research-figures';
 import { researchOwnedExportPrepareSchema } from '../../../shared/schemas/research-exports';
 import {claimComparisonToolSchema} from '../../../shared/schemas/research-claim-comparison';
@@ -330,7 +331,7 @@ export function createResearchRoleTools(input: {
       const file = await effects().saveWorkspaceFile(input.run.id, input.run.projectId, { path, content, expectedHash });
       return roleResults.workspaceWrite.parse(after({ path: file.path, sha256: file.sha256, size: file.size, revision: file.revision }));
     }, { name: 'save_workspace_file', description: '按 expectedHash 写入当前项目脚本或数据。新建传 null；冲突或取消后的迟到写入会被拒绝。',
-      schema: z.object({ path: z.string().min(1), content: z.string().max(1024 * 1024), expectedHash: z.string().regex(/^[a-f0-9]{64}$/u).nullable() }).strict() })),
+      schema: researchWorkspaceFileSaveRequestSchema.omit({projectId: true}) })),
     prepare_python_environment: () => roleResults.pythonOperation.bind(tool(async ({requestId}) => {
       return roleResults.pythonOperation.parse(after(await effects().preparePythonEnvironment(input.run.id, input.run.projectId, requestId, input.signal)));
     }, {name: 'prepare_python_environment', description: '使用 uv 准备当前项目统一的 Python 3.14.10 环境，可能下载运行时和依赖。依赖须在 pyproject.toml 与 uv.lock 中声明；禁止 pip、全局安装或绕过准备直接修改 .venv。返回操作状态；同一 requestId 不重复执行。随后读取 get_python_environment_status，只有 ready 的 environmentRef 可用于实验。项目和运行身份由服务绑定。',
@@ -479,7 +480,7 @@ export function createResearchRoleTools(input: {
     if (effectClass === undefined) return original;
     // Keep the factory-owned metadata object: trusted result contracts also bind
     // to that exact object across framework/worker-effect tool wrappers.
-    const metadata = Reflect.get(original, 'metadata');
+    const metadata = 'metadata' in original ? original.metadata : undefined;
     return tool(async args => {
       assertActive();
       const guardKnowledgeEffect = (): void => {

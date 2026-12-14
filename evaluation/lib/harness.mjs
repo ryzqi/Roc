@@ -156,7 +156,9 @@ async function runPhase({ artifact, root, trial, scenario, phase, runId, signal,
           send({ type: 'response-error', status: 503, message: 'harness_child_model_unavailable' });
           continue;
         }
-        const body = harnessCompletion(scenario, message.body, index);
+        // OpenAI response IDs identify messages. The per-process index restarts
+        // during recovery, so bind each completion to its durable host request.
+        const body = { ...harnessCompletion(scenario, message.body, index), id: binding.requestId };
         execution?.budget.settle(binding.requestId, body.usage);
         localBudget?.settle(binding.requestId, body.usage);
         retain(`${phase}.responses.jsonl`, JSON.stringify({ request: index, ...binding, body }) + '\n');

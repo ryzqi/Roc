@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir, readFile, readdir} from 'node:fs/promises';
+import {mkdir, readFile, readdir, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {build} from 'esbuild';
@@ -25,20 +25,23 @@ await build({stdin: {contents: `
 `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external', format: 'esm', platform: 'node', logLevel: 'silent'});
 const api = await import(outfile);
 
-async function fixture(name, Backend = api.AtomicFilesystemBackend) {
+async function fixture(name, Backend = api.AtomicFilesystemBackend, toolName = 'write_file') {
   const root = join(directory, name);
   await mkdir(root);
   let publications = 0;
   const backend = new Backend({rootDir: root, virtualMode: true}, () => {publications++;});
   const manifest = {tools: [
     {modelVisibleName: 'read_file', canonicalIdentity: 'builtin:read_file', executionScopes: ['main'], idempotencyStrategy: 'none'},
+    {modelVisibleName: 'edit_file', canonicalIdentity: 'builtin:edit_file', executionScopes: ['main'],
+      toolVersion: 'roc-file-edit-v2', idempotencyStrategy: 'tool_call', effectClass: 'workspace_mutation',
+      reconcileStrategy: 'manual_confirmation'},
     {modelVisibleName: 'write_file', canonicalIdentity: 'builtin:write_file', executionScopes: ['main'],
       toolVersion: 'roc-runtime-tool-v1', idempotencyStrategy: 'tool_call', effectClass: 'workspace_mutation',
       reconcileStrategy: 'manual_confirmation'}
   ]};
   const filesystem = api.createCapabilityFilesystemMiddleware(new CompositeBackend(backend, {'/workspace/': backend}),
     api.createRocFilesystemPermissions(), manifest, 'main');
-  const runtime = filesystem.tools.find(tool => tool.name === 'write_file');
+  const runtime = filesystem.tools.find(tool => tool.name === toolName);
   assert.ok(runtime);
   const db = new Database(':memory:');
   api.applyAgentDatabaseSchema(db);
@@ -52,6 +55,27 @@ async function fixture(name, Backend = api.AtomicFilesystemBackend) {
   };
   return {root, backend, db, store, effects, errors, filesystem, invoke, publications: () => publications};
 }
+
+for (const [name, original, oldString, code] of [
+  ['missing', 'revision-two\n', 'revision-one', 'edit_old_string_not_found'],
+  ['ambiguous', 'revision-two revision-two\n', 'revision-two', 'edit_old_string_ambiguous']
+]) test(`edit_file ${name} preflight permits a fresh corrected call without an unknown effect`, async () => {
+  const f = await fixture(`edit-${name}`, api.AtomicFilesystemBackend, 'edit_file');
+  try {
+    await writeFile(join(f.root, 'source.txt'), original);
+    const rejected = await f.invoke({file_path: '/workspace/source.txt', old_string: oldString, new_string: 'changed'}, 'stale');
+    assert.equal(rejected.status, 'error');
+    assert.ok(rejected.content.includes(code));
+    assert.equal(await readFile(join(f.root, 'source.txt'), 'utf8'), original);
+    assert.equal(f.publications(), 0);
+    assert.deepEqual(f.db.prepare('SELECT status, receipt_sequence FROM agent_tool_effects').all(),
+      [{status: 'failed_final', receipt_sequence: 0}]);
+    const corrected = await f.invoke({file_path: '/workspace/source.txt', old_string: original, new_string: 'processed\n'}, 'corrected');
+    assert.notEqual(corrected.status, 'error');
+    assert.equal(await readFile(join(f.root, 'source.txt'), 'utf8'), 'processed\n');
+    assert.equal(f.publications(), 1);
+  } finally {f.db.close();}
+});
 
 test('missing parent is ordinary write_file feedback and a corrected fresh call publishes once', async () => {
   const f = await fixture('missing-parent');

@@ -96728,6 +96728,7 @@
               ]
             },
             "path": {
+              "maxLength": 1024,
               "minLength": 1,
               "type": "string"
             }
@@ -96779,7 +96780,7 @@
           "experiment",
           "figure"
         ],
-        "schemaHash": "6d4f25e133088c646f2ad4f9c6ea103ca903fa6e8f08f3c5470ef0db1b103b10",
+        "schemaHash": "df81a8ce8532c5aa3389c408465e988641eb2071daa9c978e8ba910f89b4f6f3",
         "scope": "research-stage"
       },
       {
@@ -103935,7 +103936,7 @@
             ],
             "name": "save_workspace_file",
             "registered": true,
-            "schemaHash": "6d4f25e133088c646f2ad4f9c6ea103ca903fa6e8f08f3c5470ef0db1b103b10"
+            "schemaHash": "df81a8ce8532c5aa3389c408465e988641eb2071daa9c978e8ba910f89b4f6f3"
           },
           {
             "capabilities": [
@@ -104150,7 +104151,7 @@
             ],
             "name": "save_workspace_file",
             "registered": true,
-            "schemaHash": "6d4f25e133088c646f2ad4f9c6ea103ca903fa6e8f08f3c5470ef0db1b103b10"
+            "schemaHash": "df81a8ce8532c5aa3389c408465e988641eb2071daa9c978e8ba910f89b4f6f3"
           },
           {
             "capabilities": [

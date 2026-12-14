@@ -50,8 +50,9 @@ test('QASPER scores the verified final answer while retaining Roc tool narration
   assert.ok(trace.some(m => m.event?.type === 'run_completed'));
   assert.deepEqual(trace.filter(m => m.type === 'request').map(m => m.index), [0, 1]);
   const aggregate = JSON.parse(readFileSync(join(path, 'output.json'))).output;
-  assert.equal(aggregate, "I'll read the paper file first." + result.output);
-  assert.equal(gradeQasper(unanswerable, aggregate).reason, 'output_not_json');
+  assert.equal(aggregate, result.output);
+  const responses = readFileSync(join(path, 'responses.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(responses[0].body.choices[0].message.content, "I'll read the paper file first.");
   assert.equal(JSON.parse(readFileSync(join(path, 'final-answer.json'))).output, result.output);
   assert.equal(JSON.parse(readFileSync(join(path, 'runtime-verification.json'))).status, 'verified');
   assert.equal(JSON.parse(readFileSync(join(path, 'cleanup.json'))).processGroupGone, true);

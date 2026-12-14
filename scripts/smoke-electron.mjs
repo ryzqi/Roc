@@ -32,6 +32,7 @@ import { _electron as electron } from '@playwright/test';
 import { waitForAppReady } from '../tests/smoke/lib/assertions.mjs';
 import { createSmokePaths, seedSmokeSkillSource, seedSmokeWorkspace, startSmokeProvider } from '../tests/smoke/lib/fixtures.mjs';
 import { resolveSmokeTarget } from '../tests/smoke/lib/smoke-target.mjs';
+import { createSmokeStorageFixture } from '../tests/smoke/lib/storage-fixture.mjs';
 import { auditLayout } from '../tests/smoke/lib/electron-smoke-layout-audit.mjs';
 
 const smokeProviderId = 'p10-smoke-provider';
@@ -39,6 +40,7 @@ const smokeModelId = 'p10-smoke-model';
 const smokeModelKey = `${smokeProviderId}:${smokeModelId}`;
 
 const full = process.argv.includes('--full');
+const storageFixture = createSmokeStorageFixture();
 const artifactDir = resolve(process.env.ROC_SMOKE_ARTIFACT_DIR ?? '.artifacts/smoke-electron');
 mkdirSync(artifactDir, { recursive: true });
 
@@ -104,7 +106,7 @@ try {
   smokeProvider = await startSmokeProvider({});
   console.log(`新壳 smoke: target=${target.kind}, provider=${smokeProvider.endpoint}, workspace=${workspaceRoot}\n`);
   // ---- 1 启动 -------------------------------------------------------------------
-  app = await electron.launch({
+  app = await storageFixture.launch(electron, {
     executablePath: target.executablePath,
     // ROC_DATA_ROOT isolates application data; Chromium stores UI preferences separately.
     args: [...target.launchArgs, `--user-data-dir=${join(dataRoot, 'chromium')}`],
@@ -114,7 +116,7 @@ try {
       ROC_DATA_ROOT: dataRoot,
       ROC_SMOKE_API_KEY: 'smoke-test-key'
     }
-  });
+  }, dataRoot);
   const page = await app.firstWindow();
   page.on('console', (message) => {
     if (message.type() === 'error') {
@@ -299,7 +301,7 @@ try {
   if (configured.error !== undefined) {
     fail('3 助手', '配置 smoke provider 与默认模型', configured.error);
   }
-  assertCheck('3 助手', '默认模型指向 stub provider 且密钥进了 safeStorage', configured.defaultModelId === smokeModelKey && configured.secretStored, JSON.stringify(configured));
+  assertCheck('3 助手', `默认模型指向 stub provider 且测试密钥已加密保存（${storageFixture.mode}）`, configured.defaultModelId === smokeModelKey && configured.secretStored, JSON.stringify(configured));
 
   await navigate(page, `page=research&project=${preflight.projectId}&view=writing&assistant=1`);
   await page.waitForSelector('[data-testid="assistant-composer-input"]', { timeout: 20_000 });
@@ -509,6 +511,7 @@ try {
   const failed = results.filter((entry) => !entry.ok);
   const payload = {
     target: target.kind,
+    storage: storageFixture.mode,
     full,
     total: results.length,
     failed: failed.length,

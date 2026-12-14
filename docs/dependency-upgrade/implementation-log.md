@@ -1,5 +1,41 @@
 # 依赖升级实施记录
 
+## 阶段 7：最终本地工程验收
+
+工程状态：**Verified passing**。发布资格：**Blocked, not run**。本阶段完成本地实现、ARM64 打包、隔离安装／升级／回滚和证据整理；科学质量与人工／分发验收缺口继续保留，未推送或发布。完整 36 条命令、工作目录、耗时、退出码、源码及日志 SHA256 见 [`final-verification.json`](final-verification.json)，面向使用者的变化见 [`release-notes.md`](release-notes.md)。
+
+最终回归修复了完整 LangGraph 任务快照重复投影旧回答的问题：按子任务命名空间与消息 ID 识别已完成消息，并排除任务输入中的历史。真实图覆盖流式、非流式、多轮及连续相同回答；公开工具回执与序列化子任务错误正确投影。明确的编辑预检／研究路径校验在登记未知副作用前拒绝，实际外部派发仍保留未知效果屏障。脱敏同时覆盖认证头并保留普通科学正文。
+
+长会话的旧页包含高度相差很大的行时，Virtuoso 的初始估算会把视口甩向底部。按可见消息和亚像素偏移恢复锚点，并在后续 Markdown 高度测量中继续保持，直到原生输入或显式返回最新接管；尾部已裁剪的历史窗口始终保留“回到最新”。确定性回归覆盖 0／100／250ms 返回时序。500 条消息真实 Renderer 检查两端可见内容和 DOM 行数；打包应用另外验证原生滚轮确实推进分页。
+
+所有命令在仓库根 `/Users/Apple_501/Desktop/Roc/Roc` 执行，旧版性能命令的 cwd 为 `.runtime/dependency-upgrade/performance-baseline`。Python／评测 PATH 前置哈希校验的项目本地 uv 0.13.14。最终结果：
+
+- `pnpm test:unit`：**4,747 通过／2 跳过／0 失败**。之后只把无 yield 的中断收集器改为普通函数，9 项流适配回归、完整工程 CI、P0、最终重建与打包恢复覆盖该整理。
+- `pnpm evaluation:ci --output-root .artifacts/dependency-upgrade/engineering-ci-final-retry`：框架 **1,109 通过／4 跳过／0 失败**，组件 **334/334**；runtime smoke、S01、冻结检索合同与 readiness audit 全通过。工程合格不代表科学质量合格。
+- `pnpm test:research-p0`：**20/20**；`node --test tests/renderer/lifecycles.test.mjs`：**122/122**；`node --test tests/renderer/smoke-storage.test.mjs`：**2/2**。更早的完整 Renderer 为 **1,462 通过／6 跳过**，property 为 **142/142**；报告明确标识这些较早快照，未宣称一次最终聚合命令跑完全部套件。
+- `pnpm package:dir`：**30.16 秒**，含 skills、Renderer 边界、类型检查、构建、分块预算及 `electron-builder --publish never`；`pnpm verify:native-packaging`、`pnpm verify:arm64-only -- --strict` 通过。产物为 `release/mac-arm64/Roc.app`。
+- `ROC_SMOKE_TARGET=packaged ROC_SMOKE_EPHEMERAL_STORAGE=1 node scripts/smoke-electron.mjs --full`：应用 smoke **23/23**、P4 **68/68**，224.84 秒，Renderer 错误为 0，正常关闭退出码 0。覆盖审批／拒绝、提问、取消、SIGKILL 后恢复、工具仅执行一次和 516 条消息长会话；最终 500 行夹具两端各挂载 8 行。测试密钥仅控制器／主进程持有，默认生产 Keychain 后端不变。
+- `pnpm smoke:mac`、打包诊断／代码回滚、私有 `.app` 新安装与升级、`scripts/performance/drill-macos-rollback.mjs`：通过。旧依赖生成的空／1,000／10,000 事件 profile 分别验证 7 个数据库的逻辑内容、完整性与外键；Checkpoint、父链、pending writes 和中断记录新旧往返一致。未写 `/Applications` 或真实 profile。
+- `node scripts/generate-tool-inventory.mjs --check`、`pnpm audit --json`：通过，所有级别漏洞均 **0**。91 条当前直接依赖／包管理器记录保持精确稳定且未弃用。
+
+性能在相同 Apple M1 Pro／34,359,738,368 字节内存／Darwin ARM64 上串行交错运行，使用每次新建的相同空／1,000／10,000 事件 profile。初始三次的 10k 首屏绘制中位数 128→160ms（+25%）触发 5% 复核；先固定追加六对，再完整保留并合并全部九次，不筛除样本或提前停在有利结果。最终所有指标的退化均低于 5%：
+
+| 指标（九次中位数） | 旧依赖 | 升级后 | 变化 |
+| --- | ---: | ---: | ---: |
+| 空 profile Renderer ready | 1,293.53ms | 1,282.32ms | −0.87% |
+| 空 profile 总 Working Set | 810.9MB | 813.5MB | +0.32% |
+| 10k 首屏绘制 | 160ms | 148ms | −7.50% |
+| 10k 历史交互 | 160.59ms | 150.27ms | −6.43% |
+| 10k 主进程 Working Set | 481.5MB | 484.6MB | +0.64% |
+| 10k Renderer Working Set | 206.4MB | 205.2MB | −0.58% |
+| 10k prepend P95 | 185.31ms | 186.97ms | +0.89% |
+
+首屏静态 JS 递归依赖图为 873,395→879,174 字节（+5,779／+0.66%），未引入被禁止的 eager 依赖；不含动态 chunk、CSS 或 Worker。九次观测不构成统计显著性结论，未清 OS／文件缓存，内存是 Working Set 而非 private bytes。升级采样的 commit 字段记录父 HEAD `6ab788b`；前三次和后六次使用两个工作区构建，差异为中断收集器的无 yield 整理，依赖 pin 和 Renderer 实现相同；未记录每次可执行文件哈希。
+
+失败原件与修复依据均保留：P4 高低行估算／延迟测量失锚、显式认证头脱敏、PID 文件尚未写完、系统 Keychain 阻塞、fixture 注入时序、MCP schema 拒绝合同，以及上下文压缩恢复夹具复用 `harness-0`。后者用两秒单场景复现，改为每个受控响应绑定持久 host request ID，原 22 场景断言与新增身份回归均通过；不放宽生产消息去重。资格报告旧路径的 EEXIST 用新的输出文件解决，旧报告保留。主动 LSP 对 5 个 TS／TSX 文件返回零诊断但均 silent-on-clean 未确认，以实际编译和运行结果确认。
+
+尚未满足的发布条件：Scientific RAG 合格 PDF **0/45**、独立问题 **0/200**、缺冻结基线，`pnpm evaluation:scientific-rag:check --output .artifacts/dependency-upgrade/final/scientific-rag-final.json` 仍退出 **2**；Ovis 560 文件／274,701,265 字节仅通过输入完整性，未完成 CER／WER、公式／表格、独立审核和峰值内存质量评估；没有完整同条件 PDF／OCR 新旧科学基线；系统 Keychain、VoiceOver、原生 IME、大字号／高对比度、公证／Gatekeeper／自动更新验收未完成。这些是明确的发布阻塞项，未计为测试通过。
+
 ## 阶段 3：UI 与编辑器
 
 状态：**Verified passing**（改动和完整定向回归见 [`ui-editor.md`](ui-editor.md)）。

@@ -72,6 +72,8 @@ Electron smoke 用隔离 `ROC_DATA_ROOT` 启动，夹具入口是 [tests/smoke/l
 
 这类测试证明受控路径，真实原生对话框和外部客户端互操作需要单独运行。科研生产链的真实工具与模拟响应范围见[集成测试](../tests/integration/README.md)。
 
+需要无人值守运行助手 smoke 时，可显式设置 `ROC_SMOKE_EPHEMERAL_STORAGE=1`。仅 [smoke 存储 fixture](../tests/smoke/lib/storage-fixture.mjs) 通过 Playwright 主进程求值替换该测试进程的加密接口，使用 AES-GCM；控制器保留临时密钥以支持同一轮 P4 重启，密钥不写盘、不进入 Renderer。fixture 检查 `ROC_SMOKE=1` 与当前隔离 `ROC_DATA_ROOT`，默认仍使用系统 Keychain。重启时仅暂存临时 profile 中已有的加密凭据文件，接口安装成功后原样恢复，避免启动后台任务先访问系统 Keychain；启动失败也恢复原文件，冲突则明确报错。smoke 与 P4 报告的 `storage` 字段区分这两种模式；临时加密模式不构成系统 Keychain 授权、密钥轮转或分发验收证据。
+
 ## 性能、科学质量与外部服务
 
 日常回归保留行为和资源计数断言，性能重复采样按需开启：`config-snapshot` 与 `embedding-batch` 默认各跑两轮，`paper-reader` 的同页选区默认执行十次。分别设置 `ROC_PERF_CONFIG_REPORT`、`ROC_PERF_EMBEDDING_REPORT`、`ROC_PERF_PDF_REPORT` 为新的 JSON 输出路径，再运行对应测试文件，即恢复二十轮采样（PDF 共一百次选区）并生成报告。Embedding 的纯归一化计时也仅在报告模式执行。

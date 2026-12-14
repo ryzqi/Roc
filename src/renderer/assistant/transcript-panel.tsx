@@ -21,7 +21,8 @@ import {MessageDisclosureProvider, retainDisclosureState, type MessageDisclosure
  *   1. **`firstItemIndex` bookkeeping** (`useTranscriptFirstItemIndex` + the two key-diff
  *      helpers). Virtuoso needs a *stable* index space, but this transcript both prepends
  *      history and trims its tail. Adding the two revisions is what keeps scroll position
- *      from jumping when either happens — the arithmetic is the whole feature.
+ *      from jumping when either happens. Highly unequal prepended rows also restore the
+ *      visible message after Virtuoso replaces its initial height estimates.
  *   2. **Initial window** (`buildTranscriptVirtuosoWindow`): a reopened thread starts at
  *      the last item instead of animating from the top.
  *
@@ -67,6 +68,22 @@ const measureTranscriptItem: SizeFunction = (element, field) => {
   const zoom = element.parentElement?.currentCSSZoom ?? 1;
   return zoom === 1 ? size : Math.round(size / zoom * 64) / 64;
 };
+
+function readTranscriptAnchor(scroller: HTMLElement, messages: readonly ChatTranscriptMessage[]): {key: string; offset: number} | null {
+  // startReached can precede the DOM's move from the old tail to index zero.
+  if (scroller.scrollTop <= 4) {
+    const head = messages[0];
+    return head === undefined ? null : {key: head.key, offset: scroller.scrollTop};
+  }
+  const viewport = scroller.getBoundingClientRect();
+  for (const row of scroller.querySelectorAll<HTMLElement>('[data-item-index]')) {
+    const rect = row.getBoundingClientRect();
+    if (rect.bottom <= viewport.top || rect.top >= viewport.bottom) continue;
+    const message = messages[Number(row.dataset.index)];
+    return message === undefined ? null : {key: message.key, offset: viewport.top - rect.top};
+  }
+  return null;
+}
 
 export function buildTranscriptVirtuosoWindow(input: {
   firstItemIndex: number;
@@ -121,6 +138,9 @@ export function ChatTranscriptPanel({
   const previousEpochRef = useRef(windowEpoch);
   const previousJumpRequest = useRef({threadId, windowEpoch, request: jumpToLatestRequest});
   const submissionJumpPending = useRef(false);
+  const prependAnchor = useRef<{
+    threadId: string | null; windowEpoch: number; revision: number; key: string; offset: number;
+  } | null>(null);
   const latestResizeFollow = useRef<{
     threadId: string | null; windowEpoch: number; prependRevision: number; trimRevision: number;
   } | null>(null);
@@ -140,6 +160,7 @@ export function ChatTranscriptPanel({
     initialFollowPending.current = true;
     initialFollowMessageCount.current = messages.length === 0 ? null : messages.length;
     manualScrollPending.current = false;
+    prependAnchor.current = null;
     setFollowOutput(true);
     setIsAtBottom(true);
     initialWindowRef.current = buildTranscriptVirtuosoWindow({
@@ -176,6 +197,7 @@ export function ChatTranscriptPanel({
   const handleScrollBottomClick = useCallback((): void => {
     if (loadingLatest) return;
     manualScrollPending.current = false;
+    prependAnchor.current = null;
     latestResizeFollow.current = {threadId, windowEpoch, prependRevision, trimRevision};
     setFollowOutput(true);
     if (tailTrimmed) {
@@ -211,11 +233,49 @@ export function ChatTranscriptPanel({
     };
   }, [handleScrollBottomClick, jumpToLatestRequest, messages.length, threadId, windowEpoch]);
 
+  // A tall retained row makes Virtuoso overestimate newly prepended short rows.
+  // Resolve the original visible message after that estimate is applied; index
+  // scrolling then retries against actual measurements instead of clamping to LAST.
+  useEffect(() => {
+    const anchor = prependAnchor.current;
+    if (anchor === null || anchor.threadId !== threadId || anchor.windowEpoch !== windowEpoch) return;
+    if (anchor.revision === prependRevision) {
+      if (!loadingOlder) prependAnchor.current = null;
+      return;
+    }
+    const index = messages.findIndex(message => message.key === anchor.key);
+    if (index === -1) { prependAnchor.current = null; return; }
+    let settleFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      settleFrame = window.requestAnimationFrame(() => {
+        if (prependAnchor.current !== anchor) return;
+        setFollowOutput(false);
+        virtuosoRef.current?.scrollToIndex({index, align: 'start', offset: anchor.offset, behavior: 'auto'});
+      });
+    });
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (settleFrame !== 0) window.cancelAnimationFrame(settleFrame);
+    };
+  }, [loadingOlder, messages, prependRevision, threadId, windowEpoch]);
+
   const setScrollerRef = useCallback((scroller: HTMLElement | Window | null): void => {
     scrollerRef.current = scroller instanceof HTMLElement ? scroller : null;
   }, []);
 
   const handleTotalListHeightChanged = useCallback((): void => {
+    // Lazy Markdown can resize prepended rows after the initial compensation.
+    // Keep the reading anchor until native input or an explicit latest jump
+    // takes ownership, just as latest following survives late measurements.
+    const anchor = prependAnchor.current;
+    if (anchor !== null && anchor.threadId === threadId && anchor.windowEpoch === windowEpoch
+      && anchor.revision !== prependRevision) {
+      const index = messages.findIndex(message => message.key === anchor.key);
+      if (index !== -1) {
+        virtuosoRef.current?.scrollToIndex({index, align: 'start', offset: anchor.offset, behavior: 'auto'});
+        return;
+      }
+    }
     // Lazy Markdown can resize a turn after Virtuoso's short follow-output
     // measurement window. Extend an explicit latest jump only within its owned
     // window; prepends and retention trims keep Virtuoso's history anchor.
@@ -224,7 +284,7 @@ export function ChatTranscriptPanel({
       || owner.threadId !== threadId || owner.windowEpoch !== windowEpoch
       || owner.prependRevision !== prependRevision || owner.trimRevision !== trimRevision) return;
     virtuosoRef.current?.scrollToIndex({index: 'LAST', align: 'end', behavior: 'auto'});
-  }, [followOutput, prependRevision, tailTrimmed, threadId, trimRevision, windowEpoch]);
+  }, [followOutput, messages, prependRevision, tailTrimmed, threadId, trimRevision, windowEpoch]);
 
   useEffect(() => () => {
     if (manualScrollTimer.current !== null) window.clearTimeout(manualScrollTimer.current);
@@ -248,7 +308,7 @@ export function ChatTranscriptPanel({
     // Clicking or pressing a key may leave the viewport at the bottom. Resume
     // following after that input settles; actual bottom recovery is immediate.
     manualScrollTimer.current = window.setTimeout(() => {
-      if (manualScrollPending.current && scrollerRef.current === scroller
+      if (manualScrollPending.current && prependAnchor.current === null && scrollerRef.current === scroller
         && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 4) {
         setFollowOutput(true);
       }
@@ -258,6 +318,7 @@ export function ChatTranscriptPanel({
   }
 
   function requestManualScroll(): void {
+    prependAnchor.current = null;
     initialFollowPending.current = false;
     submissionJumpPending.current = false;
     manualScrollPending.current = true;
@@ -301,7 +362,8 @@ export function ChatTranscriptPanel({
           const scroller = event.currentTarget;
           // A paused scrollbar drag can resume without another pointerdown.
           // Bottom recovery outlives the short measurement-retry handoff.
-          if (!followOutput && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 4) {
+          if (!followOutput && prependAnchor.current === null
+            && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 4) {
             manualScrollPending.current = false;
             setFollowOutput(true);
           }
@@ -315,12 +377,17 @@ export function ChatTranscriptPanel({
         )}
         startReached={() => {
           if (hasMoreBefore && !loadingOlder) {
+            const scroller = scrollerRef.current;
+            if (!followOutput && scroller !== null) {
+              const anchor = readTranscriptAnchor(scroller, messages);
+              if (anchor !== null) prependAnchor.current = {threadId, windowEpoch, revision: prependRevision, ...anchor};
+            }
             void loadOlder();
           }
         }}
       />
       <AnimatePresence>
-        {isAtBottom ? null : (
+        {isAtBottom && !tailTrimmed ? null : (
           <motion.button
             type="button"
             aria-label={loadingLatest ? '正在读取最新记录' : '滚动到最新'}

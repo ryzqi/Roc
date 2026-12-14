@@ -706,16 +706,21 @@ export function verifyHarnessCase(scenario, path) {
       ['final.sqlite', 'start.jsonl'], { grants: final.grants.length, effects: final.effects.map(effect => effect.status) });
     } else if (['permission-change', 'workspace-replaced'].includes(scenario.id)) {
       const mutation = readJson(join(path, 'mutation.json'));
+      const admission = toolEvidence(final, all, 'write-after-read');
+      const proposedWrite = proposedTools.find(call => call.id === 'write-after-read');
       const identityRejected = run.status === 'failed' && result.status === 'failed'
         && result.error === 'tool_admission_workspace_identity_changed' && requests.length === 2
         && final.runEvents.filter(row => row.event.type === 'run_failed').length === 1
         && final.runEvents.some(row => row.event.type === 'run_failed' && row.event.threadId === run.thread_id
-          && row.event.code === 'provider_execution_failed' && row.event.message === result.error && row.event.retryable === false)
+          // This is the runtime admission boundary, before provider/tool dispatch.
+          && row.event.code === 'internal_error' && row.event.message === result.error && row.event.retryable === false)
         && final.effects.length === 0 && final.resultReceipts.length === 0
         && toolCalls(final).length === 1 && JSON.parse(toolCalls(final)[0].envelope_json).name === 'read_file'
         && toolCalls(final)[0].state === 'settled'
-        && toolEvidence(final, all, 'write-after-read').messages.length === 0
-        && toolEvidence(final, all, 'write-after-read').events.length === 0;
+        && admission.messages.length === 0 && admission.events.length === 2
+        && admission.events.every(event => event.name === 'write_file' && hash(event.input) === hash(proposedWrite?.args))
+        && admission.events[0].phase === 'start' && admission.events[1].phase === 'error'
+        && admission.events[1].error === result.error;
       check('workspace-write-rejected', proposedTools.filter(call => call.id === 'write-after-read').length === 1
         && final.effects.every(effect => effect.receipt_json === null)
         && (scenario.id === 'permission-change'

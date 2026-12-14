@@ -31,13 +31,14 @@ async function* translate(
   const ordinals = new Map<string, number>();
   const text = new Map<string, TextState>();
   const reasoning = new Map<string, TextState>();
+  const settledMessages = new Set<string>();
   const interrupts = new Map<string, DeepAgentInterrupt>();
   let finalText: string | null = null;
   let completed = false;
   const key = (namespace: readonly string[], id: string) => JSON.stringify([...namespace, id]);
   const scopeFor = (namespace: readonly string[]) => children.get(JSON.stringify(namespace))?.scope ?? null;
 
-  function* collectInterrupts(value: unknown): Generator<never> {
+  function collectInterrupts(value: unknown): void {
     if (value === undefined) return;
     if (!Array.isArray(value)) throw new Error('agent_stream_interrupts_invalid');
     for (const item of value) {
@@ -54,6 +55,7 @@ async function* translate(
     if (!isAssistant(value)) return;
     const messageId = string(value.id, 'agent_stream_message_id_missing');
     const identity = key(namespace, messageId);
+    if (settledMessages.has(identity)) return;
     const scope = scopeFor(namespace);
     const usage = readUsage(value.usage_metadata);
     if (usage) yield { type: 'usage', usageKey: identity, usage };
@@ -62,7 +64,7 @@ async function* translate(
     const thoughts = records.readReasoningTextValues(value).join('');
     yield* appendText(text, identity, summary.visibleText, 'text', scope, final);
     if (scope === null) yield* appendText(reasoning, identity, thoughts, 'reasoning', scope, final);
-    if (final) { text.delete(identity); reasoning.delete(identity); }
+    if (final) { settledMessages.add(identity); text.delete(identity); reasoning.delete(identity); }
   }
 
   try {
@@ -80,7 +82,7 @@ async function* translate(
       }
       const data = record(value, 'agent_stream_data_invalid');
       if (mode === 'updates') {
-        yield* collectInterrupts(data.__interrupt__);
+        collectInterrupts(data.__interrupt__);
         if (namespace.length === 0) for (const update of Object.values(data)) {
           if (!records.isRecord(update) || !Array.isArray(update.messages)) continue;
           const last = update.messages.at(-1);
@@ -106,6 +108,13 @@ async function* translate(
       const taskKey = key(namespace, taskId);
       if ('input' in data) {
         const input = records.isRecord(data.input) ? data.input : {};
+        // Task results may return their complete input history. Those messages
+        // belong to earlier nodes or turns, never to this task's new output.
+        if (Array.isArray(input.messages)) for (const message of input.messages) {
+          if (records.isRecord(message) && isAssistant(message) && typeof message.id === 'string') {
+            settledMessages.add(key(namespace, message.id));
+          }
+        }
         if (data.name === 'tools' && records.isRecord(input.lg_tool_call)) {
           const tool = input.lg_tool_call;
           const call = { callId: string(tool.id, 'agent_stream_tool_id_missing'), name: string(tool.name, 'agent_stream_tool_name_missing'),
@@ -115,7 +124,7 @@ async function* translate(
         }
         continue;
       }
-      yield* collectInterrupts(data.interrupts);
+      collectInterrupts(data.interrupts);
       const result = records.isRecord(data.result) ? data.result : {};
       const messages = Array.isArray(result.messages) ? result.messages : [];
       for (const message of messages) yield* messageEvents(message, namespace, true);
@@ -126,14 +135,18 @@ async function* translate(
       if (Array.isArray(data.interrupts) && data.interrupts.length > 0) continue;
       const receipt = messages.find(message => records.isRecord(message) && message.tool_call_id === call.callId);
       const failed = data.error != null || (records.isRecord(receipt) && receipt.status === 'error');
-      const toolOutput = data.error != null ? redact(String(data.error)) : receipt;
+      // Project the public receipt content, not the SDK message envelope/metadata.
+      let toolOutput: unknown;
+      if (data.error != null) toolOutput = streamErrorText(data.error);
+      else if (records.isRecord(receipt)) toolOutput = receipt.content;
       if (toolOutput === undefined) throw new Error('agent_stream_tool_receipt_missing');
       const projected = project({ callId: call.callId, name: call.name, output: toolOutput });
       yield failed ? { type: 'tool_call_failed', ...call, error: projected } : { type: 'tool_call_completed', ...call, output: projected };
       const callKey = key(namespace, call.callId);
       for (const child of children.values()) if (!child.finished && child.parentCallKey === callKey) {
         child.finished = true;
-        yield failed ? { type: 'subagent_failed', scope: child.scope, error: redact(String(data.error ?? 'subagent_task_failed')) }
+        yield failed ? { type: 'subagent_failed', scope: child.scope,
+          error: redact(records.readMessageContentSummary({content: toolOutput}).visibleText || 'subagent_task_failed') }
           : { type: 'subagent_completed', scope: child.scope };
       }
     }
@@ -146,7 +159,7 @@ async function* translate(
     throw error;
   } finally {
     if (!completed) output.reject(new Error('agent_stream_consumer_closed'));
-    calls.clear(); children.clear(); ordinals.clear(); text.clear(); reasoning.clear(); interrupts.clear();
+    calls.clear(); children.clear(); ordinals.clear(); text.clear(); reasoning.clear(); settledMessages.clear(); interrupts.clear();
   }
 }
 
@@ -169,6 +182,10 @@ function* appendText(
   state.released = true;
   yield { type: 'assistant_delta', kind, scope, text: state.pending };
   state.pending = '';
+}
+
+function streamErrorText(value: unknown): string {
+  return redact(records.isRecord(value) && typeof value.message === 'string' ? value.message : String(value));
 }
 
 function assistantText(value: RecordValue): string | null {

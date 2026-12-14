@@ -361,7 +361,7 @@ function fixture(trial, { schemaError = false, summary = false } = {}) {
   const wire = transport(trial), successful = trial.output.results.filter(result => result.status === 'success');
   assert.equal(successful.length, wire.calls.filter(call => call.status === 'success').length);
   const calls = [
-    ...(schemaError ? [{ id: 'unit-schema-error', args: { key: 42 }, content: 'mcp_tool_input_invalid', status: 'error' }] : []),
+    ...(schemaError ? [{ id: 'unit-schema-error', args: { key: 42 }, content: 'mcp_tool_input_invalid', status: 'error', schemaRejected: true }] : []),
     ...successful.map(result => ({ ...result, args: result.artifact.structuredContent
       ? { key: result.artifact.structuredContent.key } : undefined }))
   ];
@@ -429,7 +429,8 @@ function fixture(trial, { schemaError = false, summary = false } = {}) {
     // Production durable results retain content/status/metadata. The original
     // MCP artifact remains independently observable in the real checkpoint.
     const stored = { kind: 'tool_message', toolCallId: call.id, name: 'lookup_record', content: call.content, status: call.status };
-    insert('agent_tool_effects', {
+    // Schema rejection precedes external dispatch, so no effect is reserved.
+    if (!call.schemaRejected) insert('agent_tool_effects', {
       run_id: runId, thread_id: threadId, tool_call_id: call.id, execution_path: 'main', tool_name: 'lookup_record',
       input_hash: inputHash, identity_version: 1, canonicalization_version: 'roc-json-sort-v1',
       canonical_tool_identity: policy.canonicalIdentity, tool_version: policy.toolVersion, operation_id: operationId,

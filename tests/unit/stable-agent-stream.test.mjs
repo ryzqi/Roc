@@ -51,7 +51,7 @@ test('stable modes retain main/child text, real Tool Call IDs, receipts and usag
   assert.equal(events.filter(e => e.type === 'assistant_delta' && e.scope?.name === 'child').map(e => e.text).join(''), 'child done');
   assert.deepEqual(events.filter(e => e.type === 'tool_call_started').map(e => e.callId), ['task-call', 'probe-call']);
   assert.deepEqual(events.filter(e => e.type === 'tool_call_completed').map(e => e.callId).sort(), ['probe-call', 'task-call']);
-  assert.equal(events.find(e => e.type === 'tool_call_completed' && e.callId === 'probe-call').output.content, 'receipt:abc');
+  assert.equal(events.find(e => e.type === 'tool_call_completed' && e.callId === 'probe-call').output, 'receipt:abc');
   assert.deepEqual(events.filter(e => e.type.startsWith('subagent_')).map(e => e.type), ['subagent_started', 'subagent_completed']);
   assert.ok(events.some(e => e.type === 'usage' && e.usage.totalTokens === 12));
 });
@@ -64,6 +64,21 @@ for (const disableStreaming of [false, true]) test(`real graph hides internal co
   const { events, output } = await consume(await graph.stream({ messages: [new HumanMessage('user')] }, modes));
   assert.equal(events.filter(e => e.type === 'assistant_delta').map(e => e.text).join(''), 'actual answer');
   assert.equal(output, 'actual answer');
+});
+
+for (const disableStreaming of [false, true]) test(`stable task snapshots do not replay earlier assistant text or previous thread turns (${disableStreaming})`, async () => {
+  const model = new FakeListChatModel({responses: ['first answer', 'second answer', 'second answer'], disableStreaming});
+  const graph = new StateGraph(MessagesAnnotation)
+    .addNode('model', async state => ({messages: [await model.invoke(state.messages)]}))
+    .addNode('passthrough', state => ({messages: state.messages}))
+    .addEdge(START, 'model').addEdge('model', 'passthrough').addEdge('passthrough', END)
+    .compile({checkpointer: new MemorySaver()});
+  const config = {...modes, configurable: {thread_id: 'snapshot-dedup'}};
+  for (const expected of ['first answer', 'second answer', 'second answer']) {
+    const {events, output} = await consume(await graph.stream({messages: [new HumanMessage('next')]}, config));
+    assert.equal(events.filter(event => event.type === 'assistant_delta').map(event => event.text).join(''), expected);
+    assert.equal(output, expected);
+  }
 });
 
 test('stable interrupt projection resumes its saved node once without repeating a completed effect', async () => {
@@ -80,6 +95,28 @@ test('stable interrupt projection resumes its saved node once without repeating 
   const resumed = await consume(await graph.stream(new Command({ resume: true }), config));
   assert.equal(resumed.output, 'approved');
   assert.equal(effects, 1);
+});
+
+test('failed child receipts retain the reported error and redact credentials', async () => {
+  const message = '[ToolRuntimeError] Error: 503 child_unavailable sk-stream-fixture';
+  const {events} = await consume((async function* () {
+    yield [[], 'tasks', {id: 'parent-task', name: 'tools', input: {lg_tool_call: {id: 'delegate', name: 'task', args: {}}}}];
+    yield [['child'], 'tasks', {id: 'child-model', name: 'model', input: {},
+      metadata: {lc_subagent_tool_call_id: 'delegate', lc_agent_name: 'child'}}];
+    yield [[], 'tasks', {id: 'parent-task', result: {messages: [
+      {type: 'tool', tool_call_id: 'delegate', status: 'error', content: message}
+    ]}}];
+  })());
+  assert.equal(events.find(event => event.type === 'subagent_failed').error,
+    '[ToolRuntimeError] Error: 503 child_unavailable [REDACTED]');
+});
+
+test('serialized task errors preserve their message instead of an object string', async () => {
+  const {events} = await consume((async function* () {
+    yield [[], 'tasks', {id: 'failed-tool', name: 'tools', input: {lg_tool_call: {id: 'read', name: 'read_file', args: {}}}}];
+    yield [[], 'tasks', {id: 'failed-tool', error: {name: 'Error', message: 'workspace_changed sk-stream-fixture'}}];
+  })());
+  assert.equal(events.find(event => event.type === 'tool_call_failed').error, 'workspace_changed [REDACTED]');
 });
 
 test('source errors and consumer cancellation settle output and close the source', async () => {

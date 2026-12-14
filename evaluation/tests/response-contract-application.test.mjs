@@ -50,7 +50,9 @@ for (const [name, invalid] of Object.entries(badOutputs)) {
       complete: body => {
         requests.push(body);
         const response = fixtureCompletion(body);
-        response.choices[0].message.content = requests.length === 1 ? narration : requests.length === 2 ? invalid : valid;
+        if (requests.length === 1) response.choices[0].message.content = narration;
+        else if (requests.length === 2) response.choices[0].message.content = invalid;
+        else response.choices[0].message.content = valid;
         return response;
       }
     });
@@ -70,7 +72,6 @@ for (const [name, invalid] of Object.entries(badOutputs)) {
         typeof message.content === 'string' ? message.content : message.content.map(block => block.text).join('\n')).join('\n');
       assert.equal(system.includes('## `write_todos`'), false);
       assert.equal(system.includes('edit_file'), false);
-      assert.match(system, /Follow the requested output format exactly/);
       assert.match(system, /For JSON-only replies, emit valid JSON with just the requested keys/);
       assert.match(system, /Give only the requested answer units and all required parts/);
       const taskContract = JSON.parse(system.split('\n').find(line => line.startsWith('{"contractVersion":')));
@@ -91,7 +92,8 @@ for (const [name, invalid] of Object.entries(badOutputs)) {
     assert.equal(state.report.status, 'satisfied');
     assert.equal(state.report.criteria[0].verifier, 'response_json_schema');
     assert.equal(state.report.criteria[0].artifactRefs[0].sha256, sha256(valid));
-    assert.equal(JSON.parse(readFileSync(join(path, 'output.json'))).output, narration + invalid + valid);
+    assert.equal(JSON.parse(readFileSync(join(path, 'output.json'))).output, invalid + valid);
+    assert.equal(jsonl(join(path, 'responses.jsonl'))[0].body.choices[0].message.content, narration);
     assert.equal(jsonl(join(path, 'responses.jsonl'))[1].body.choices[0].message.content, invalid);
   });
 }

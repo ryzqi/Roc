@@ -26,7 +26,7 @@ function task(id, tools, values, prompt, session) {
     expected: { checks: [] } };
 }
 const recoveryTask = task('mcp-runtime-recovery', ['lookup_record'], records,
-  'Recover from an invalid lookup and a missing public key, then read alpha and return its original JSON value.');
+  'Recover from an invalid lookup schema, then read alpha and return its original JSON value.');
 const offloadTask = task('mcp-runtime-offload', ['lookup_record', 'read_context_artifact'], { large: largeValue },
   'Read large using lookup_record. Recover its final 1000 characters through read_context_artifact and return the calibration.');
 const artifact = await prepareApplication(root, { kind: 'roc-capability', taskTools: [recoveryTask, offloadTask].map(task =>
@@ -98,13 +98,11 @@ async function run(name, selectedTask, respond) {
   }
 }
 
-test('real AgentRuntime preserves lookup errors, recovers and commits one independent durable MCP receipt', async () => {
+test('real AgentRuntime recovers from pre-dispatch schema errors and commits one independent durable MCP receipt', async () => {
   const trial = await run('error-recovery', recoveryTask, body => {
     const tools = body.messages.filter(message => message.role === 'tool');
     if (!tools.some(message => message.tool_call_id === 'lookup-invalid-schema'))
       return toolReply(wireTool('lookup-invalid-schema', 'lookup_record', { key: 42 }));
-    if (!tools.some(message => message.tool_call_id === 'lookup-missing-record'))
-      return toolReply(wireTool('lookup-missing-record', 'lookup_record', { key: 'missing' }));
     if (!tools.some(message => message.tool_call_id === 'lookup-recovered'))
       return toolReply(wireTool('lookup-recovered', 'lookup_record', { key: 'alpha' }));
     const value = JSON.parse(text(tools.find(message => message.tool_call_id === 'lookup-recovered').content));
@@ -117,13 +115,12 @@ test('real AgentRuntime preserves lookup errors, recovers and commits one indepe
   const report = mcpReport(trial);
   assert.equal(report.status, 'valid', JSON.stringify(report));
   assert.deepEqual(report.calls.map(call => [call.id, call.status, call.schemaRejected]), [
-    ['lookup-invalid-schema', 'error', true], ['lookup-missing-record', 'error', false], ['lookup-recovered', 'success', false]
+    ['lookup-invalid-schema', 'error', true], ['lookup-recovered', 'success', false]
   ]);
-  assert.equal(report.calls.find(call => call.id === 'lookup-missing-record').text, 'capability_mcp_record_not_found');
   const requests = jsonl(trial.directory, 'transcript.jsonl').filter(row => row.type === 'request');
-  const observed = requests.flatMap(row => row.body.messages).find(message => message.tool_call_id === 'lookup-missing-record'
+  const observed = requests.flatMap(row => row.body.messages).find(message => message.tool_call_id === 'lookup-invalid-schema'
     && message.role === 'tool');
-  assert.equal(text(observed.content), 'capability_mcp_record_not_found');
+  assert.match(text(observed.content), /invalid|schema|number/iu);
   assert.deepEqual(report.recoveries.map(value => [value.errorCallId, value.successCallId]),
     [['lookup-invalid-schema', 'lookup-recovered']]);
   const receipts = query(trial.directory, 'SELECT * FROM agent_tool_effect_results');
@@ -138,11 +135,36 @@ test('real AgentRuntime preserves lookup errors, recovers and commits one indepe
   assert.equal(receipt.resultHash, hash(JSON.parse(successful.result_json)));
   assert.equal(receipts[0].receipt_hash, hash(receipt));
   assert.equal(receipt.providerReceiptHash, null);
+  rejectDatabaseMutation(trial, 'effect-reserved-for-schema-rejection', db =>
+    db.prepare("UPDATE agent_tool_effects SET tool_call_id='lookup-invalid-schema' WHERE tool_call_id='lookup-recovered'").run(),
+  'capability_mcp_schema_rejection_effect_invalid');
   const process = JSON.parse(readFileSync(join(trial.directory, 'process.json'), 'utf8'));
   const wire = readCapabilityMcpTransport({ directory: trial.directory, environment, files: trial.input.files,
     manifest: trial.manifest, workerPid: process.pid });
   assert.deepEqual(wire.calls.map(call => [call.key, call.status]).sort(),
-    [['alpha', 'success'], ['missing', 'error']]);
+    [['alpha', 'success']]);
+});
+
+test('a dispatched MCP error retains the unknown-effect fence instead of assuming no side effect', async () => {
+  const name = 'missing-record-fence';
+  let requests = 0;
+  await assert.rejects(run(name, recoveryTask, () => {
+    requests++;
+    return toolReply(wireTool('lookup-missing-record', 'lookup_record', { key: 'missing' }));
+  }), /application_worker_failed/u);
+  const path = join(root, name);
+  // Even an isError reply is not a trusted no-effect receipt. Retain the
+  // production manual-confirmation barrier; never dispatch recovery blindly.
+  assert.equal(requests, 1);
+  assert.deepEqual(query(path, 'SELECT tool_call_id, status, effect_class, reconcile_strategy FROM agent_tool_effects'), [
+    { tool_call_id: 'lookup-missing-record', status: 'unknown', effect_class: 'external_call', reconcile_strategy: 'manual_confirmation' }
+  ]);
+  assert.deepEqual(query(path, 'SELECT * FROM agent_tool_effect_results'), []);
+  const input = capabilityInput('roc-capability', recoveryTask);
+  const manifest = artifact.taskManifests.find(item => item.taskId === recoveryTask.id).manifest;
+  const process = JSON.parse(readFileSync(join(path, 'process.json'), 'utf8'));
+  const wire = readCapabilityMcpTransport({ directory: path, environment, files: input.files, manifest, workerPid: process.pid });
+  assert.deepEqual(wire.calls.map(call => [call.key, call.status]), [['missing', 'error']]);
 });
 
 test('large real MCP result binds original wire and durable receipt to production offload and an executed artifact read', async () => {

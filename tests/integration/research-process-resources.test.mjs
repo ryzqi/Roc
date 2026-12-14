@@ -150,7 +150,7 @@ int main(int argc, char **argv) {
       signal(SIGTERM, SIG_IGN);
       if (grandchild > 0) {
         FILE *file = fopen(argv[2], "w"); if (file == NULL) _exit(16);
-        fprintf(file, "%d %d %d", getppid(), getpid(), grandchild); fclose(file);
+        fprintf(file, "%d %d %d\\n", getppid(), getpid(), grandchild); fclose(file);
       }
       for (;;) usleep(10000);
     }
@@ -159,7 +159,7 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "crash") == 0) { signal(SIGTERM, SIG_IGN); for (;;) usleep(10000); }
   FILE *file = fopen(argv[2], "w");
   if (file == NULL) return 6;
-  fprintf(file, "%d %d", getpid(), child); fclose(file);
+  fprintf(file, "%d %d\\n", getpid(), child); fclose(file);
   if (strcmp(argv[1], "orphan") == 0) { usleep(300000); return 0; }
   for (;;) usleep(10000);
 }
@@ -208,8 +208,15 @@ async function request(mode, overrides = {}) {
 async function pids(marker) {
   const end = Date.now() + 3000;
   while (Date.now() < end) {
-    try { return (await readFile(marker, 'utf8')).split(' ').map(Number); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    try {
+      const record = await readFile(marker, 'utf8');
+      // fopen publishes the file before fprintf/fclose publishes its contents.
+      // The trailing newline commits the full record, including the final PID.
+      if (/^[1-9]\d* [1-9]\d*(?: [1-9]\d*)?\n$/u.test(record)) {
+        const ids = record.trim().split(' ').map(Number);
+        if (ids.every(pid => Number.isSafeInteger(pid) && pid > 1)) return ids;
+      }
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
     await new Promise(resolve => setTimeout(resolve, 20));
   }
   throw new Error('native_process_marker_timeout');
@@ -217,6 +224,7 @@ async function pids(marker) {
 
 async function gone(ids) {
   for (const pid of ids) {
+    assert.ok(Number.isSafeInteger(pid) && pid > 1, 'cleanup requires an individual process ID');
     const end = Date.now() + 2000;
     let missing = false;
     while (Date.now() < end) {
@@ -244,6 +252,23 @@ test('actual monitored process reports observed group resources and retains deni
     assert.equal(connections, 0);
     receipts.push({ scenario: 'network-denied', output: denied.stdout, connections });
   } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test('PID markers wait for a complete terminated record instead of returning process zero', async () => {
+  const marker = join(await mkdtemp(join(root, 'marker-')), 'pids');
+  await writeFile(marker, '');
+  let settled = false;
+  const reading = pids(marker).finally(() => { settled = true; });
+  try {
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(settled, false, 'an empty marker is not a process record');
+    await writeFile(marker, '123 45');
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(settled, false, 'a partial PID is not a complete record');
+  } finally {
+    await writeFile(marker, '123 456\n');
+    assert.deepEqual(await reading, [123, 456]);
+  }
 });
 
 test('CPU limit measures the busy descendant and terminates the whole real process group', async () => {

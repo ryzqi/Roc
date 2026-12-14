@@ -30,6 +30,12 @@ function rejectEditTransaction(error: string): FileEditTransactionRejection {
   return {error, state: 'rejected', effectOutcome: 'not_applied'};
 }
 
+/** A definite validation rejection before edit staging; preserve direct-backend error results. */
+function rejectEditBeforePublication(error: string): EditResult {
+  if (getCapabilityOperationContext() !== undefined) throw new ToolEffectNotAppliedError(error);
+  return {error};
+}
+
 /** Keep upstream path/MIME handling for staging; publish complete bytes with a same-directory rename. */
 export class AtomicFilesystemBackend extends FilesystemBackend {
   constructor(
@@ -90,13 +96,14 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
         }
         const parts = raw.data.content.split(oldString);
         const occurrences = parts.length - 1;
-        if (occurrences === 0) return { error: 'edit_old_string_not_found' };
-        if (occurrences > 1 && !replaceAll) return { error: 'edit_old_string_ambiguous' };
+        if (occurrences === 0) return rejectEditBeforePublication('edit_old_string_not_found');
+        if (occurrences > 1 && !replaceAll) return rejectEditBeforePublication('edit_old_string_ambiguous');
         const content = replaceAll ? parts.join(newString) : raw.data.content.replace(oldString, () => newString);
         const result = await this.publish(path, target, content, expected, await this.resolveParent(target));
         if (result.error !== undefined) return result;
         return { path, filesUpdate: null, occurrences: replaceAll ? occurrences : 1 };
       } catch (error) {
+        if (error instanceof ToolEffectNotAppliedError) throw error;
         return { error: formatWriteError(error) };
       }
     });

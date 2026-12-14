@@ -8,6 +8,25 @@ let api;
 before(async () => { api = await loadResearchTestApi(); });
 after(() => api.dispose());
 
+test('invalid workspace paths are rejected before reserving worker effects and do not fence valid work', async () => {
+  const directory = await realpath(await mkdtemp(join(tmpdir(), 'roc-path-validation-')));
+  const f = createResearchFixture(api, 'experiment', directory);
+  try {
+    const files = new api.ResearchWorkspaceFileService(f.db, f.repository, () => f.run.createdAt);
+    const effects = new api.ResearchProductionEffectService(f.repository, files);
+    const tools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
+      repository: f.repository, capabilities: {}, effects, signal: new AbortController().signal});
+    const save = tools.find(tool => tool.name === 'save_workspace_file');
+    for (const path of ['../secret.txt', '/tmp/secret.txt', 'nested/../secret.txt', 'nested\\secret.txt']) {
+      await assert.rejects(save.invoke({path, content: 'must not write', expectedHash: null}), /research_relative_path_invalid/u);
+      assert.equal(f.agentDb.prepare('SELECT COUNT(*) FROM agent_tool_effects').pluck().get(), 0);
+    }
+    const valid = await save.invoke({path: 'allowed.txt', content: 'allowed', expectedHash: null});
+    assert.equal(valid.path, 'allowed.txt');
+    assert.equal(f.agentDb.prepare("SELECT COUNT(*) FROM agent_tool_effects WHERE status='succeeded'").pluck().get(), 1);
+  } finally { f.close(); await rm(directory, {recursive: true, force: true}); }
+});
+
 test('actual start tool replays unchanged work but executes revised source and input bytes at the same paths', async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'roc-start-identity-')));
   const f = createResearchFixture(api, 'experiment', directory);

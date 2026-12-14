@@ -4,9 +4,10 @@ import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { createSmokePaths, seedSmokeSkillSource, seedSmokeWorkspace, startSmokeProvider } from '../tests/smoke/lib/fixtures.mjs';
 import { resolveSmokeTarget } from '../tests/smoke/lib/smoke-target.mjs';
+import { createSmokeStorageFixture } from '../tests/smoke/lib/storage-fixture.mjs';
 import { createGateRecorder, finishGate, navigate, prepareArtifactDir } from './lib/gate-harness.mjs';
 import { captureGateWindow } from './lib/capture-gate-window.mjs';
-import {withBenchmarkTimeout} from './performance/electron-lifecycle.mjs';
+import {closeBenchmarkElectron, withBenchmarkTimeout} from './performance/electron-lifecycle.mjs';
 
 /**
  * P4 验收闸门的自动化实测（真应用 / 真 IPC / 真 DeepAgent run / 真工具执行）。
@@ -33,6 +34,7 @@ const { results, record, fail, assertCheck } = createGateRecorder();
 const smokeModelId = 'p4-smoke-model';
 const smokeProviderId = 'p4-smoke-provider';
 const smokeModelKey = `${smokeProviderId}:${smokeModelId}`;
+const storageFixture = createSmokeStorageFixture();
 
 /** Gate 6 target. The plan says "500 条消息"; see the deviation note in the report. */
 const gate6TargetMessages = 500;
@@ -78,7 +80,7 @@ async function trackFinishedRuns(targetPage) {
 }
 
 async function launchSmokeApp() {
-  const launched = await electron.launch({
+  const launched = await storageFixture.launch(electron, {
     executablePath: target.executablePath,
     args: [...target.launchArgs, `--user-data-dir=${join(dataRoot, 'electron-profile')}`],
     env: {
@@ -87,7 +89,7 @@ async function launchSmokeApp() {
       ROC_DATA_ROOT: dataRoot,
       ROC_SMOKE_API_KEY: 'smoke-test-key'
     }
-  });
+  }, dataRoot);
   const launchedPage = await launched.firstWindow();
   observeRendererErrors(launchedPage);
   return { app: launched, page: launchedPage };
@@ -455,7 +457,7 @@ try {
   }
   assertCheck('0 准备', '默认模型指向 smoke provider', configured.defaultModelId === smokeModelKey, configured.defaultModelId);
   assertCheck('0 准备', '审批模式为 default（delete_file 需要审批）', configured.permissionMode === 'default', configured.permissionMode);
-  assertCheck('0 准备', 'provider 密钥已写入 safeStorage', configured.secretStored === true, '');
+  assertCheck('0 准备', `provider 测试密钥已加密保存（${storageFixture.mode}）`, configured.secretStored === true, '');
 
   const project = await page.evaluate(
     async ({ workspacePath }) =>
@@ -828,18 +830,29 @@ try {
     10
   );
   const renderedRows = await page.locator('[data-testid^="assistant-message-"]').count();
-  // `windowMessages >= 40` is a floor, not a target: it must be comfortably larger than what the
-  // viewport can display, otherwise “rows < window” could hold because the window was tiny
-  // rather than because the list is virtualised. Measured acceptance run: window=134 rows=27.
-  assertCheck(
-    '6 虚拟化',
-    '转录窗口里持有的消息数远大于同时渲染的 DOM 行数',
-    windowMessages >= 40 && renderedRows > 0 && renderedRows < windowMessages,
-    `window=${windowMessages} rows=${renderedRows}`
-  );
-  // 这条是**既定设计的偏离**（登记在 `phases/P4-assistant.md` 的偏离表）：会话继续增长时，
-  // 转录窗口按**事件数**（`maxRetainedPersistedEvents = 400`）保留，而不是把 500 条全挂在树上；
-  // 更早的消息仍可向上分页取回（闸门 5）。所以 window 必须 < 总消息数，否则“窗口”名不副实。
+  // A run emits many durable events. The history window is capped by events,
+  // so its projected message count cannot prove 500-item DOM virtualization.
+  // Exercise the actual transcript component independently with all 500 messages.
+  const virtualizationPath = join(artifactDir, 'virtualization-500.json');
+  const virtualization = spawnSync(process.execPath, ['--test',
+    '--test-name-pattern=dense event history|five hundred retained|prepending unequal', 'tests/renderer/lifecycles.test.mjs'], {
+    cwd: resolve('.'), encoding: 'utf8', timeout: 90_000, maxBuffer: 4 * 1024 * 1024,
+    env: {...process.env, ROC_TRANSCRIPT_VERIFICATION_OUTPUT: virtualizationPath}
+  });
+  writeFileSync(join(artifactDir, 'virtualization-renderer.log'), (virtualization.stdout ?? '') + (virtualization.stderr ?? ''));
+  assertCheck('6 虚拟化', '真实 Renderer 的密集事件分页与 500 条消息回归通过', virtualization.status === 0,
+    virtualization.error?.message ?? (virtualization.stdout ?? '').trim().slice(-500));
+  const virtualized = JSON.parse(readFileSync(virtualizationPath, 'utf8'));
+  assertCheck('6 虚拟化', '持有全部 500 条消息时只挂载可视区域附近的 DOM 行',
+    virtualized.messages === gate6TargetMessages && virtualized.returnedToLatest === true
+      && [virtualized.head, virtualized.tail].every(value => value.mountedCount > 0 && value.mountedCount < 50)
+      && virtualized.head.firstVisible?.text === 'Message 0' && virtualized.tail.lastVisible?.text === 'Message 499',
+    `messages=${virtualized.messages} headRows=${virtualized.head.mountedCount} tailRows=${virtualized.tail.mountedCount}`);
+  assertCheck('6 虚拟化', '真实长会话的当前分页窗口可见且 DOM 行数不超过持有消息数',
+    windowMessages > 0 && renderedRows > 0 && renderedRows <= windowMessages,
+    `window=${windowMessages} rows=${renderedRows}`);
+  // History retains at most 400 raw events; earlier events remain pageable.
+  // The dense-event regression above checks the exact event budget and cursors.
   assertCheck(
     '6 虚拟化',
     '窗口有界（回放窗口按事件数保留，不随会话无限增长）',
@@ -855,11 +868,50 @@ try {
     ''
   );
   await page.fill('[data-testid="assistant-composer-input"]', '');
+  assertCheck('6 虚拟化', '长会话仍可向前读取更早的历史',
+    await page.getAttribute('[data-testid="assistant-transcript"]', 'data-has-more-before') === 'true');
+  // The Renderer regression opens another Electron process. Restore this window
+  // before native wheel input, and target the scroller gutter outside nested payloads.
+  await page.bringToFront();
+  await app.evaluate(({BrowserWindow}) => {
+    for (const window of BrowserWindow.getAllWindows()) { window.show(); window.focus(); }
+  });
+  const scroller = page.getByTestId('assistant-transcript');
+  // Earlier pagination can leave the retained window at its head. Establish a
+  // real latest position before testing a new top-edge crossing with the wheel.
+  const latestButton = page.getByTestId('assistant-scroll-bottom');
+  if (await latestButton.isVisible()) await latestButton.click();
+  await page.waitForFunction(() => {
+    const node = document.querySelector('[data-testid="assistant-transcript"]');
+    return node !== null && node.scrollTop > 0
+      && node.scrollHeight - node.clientHeight - node.scrollTop <= 4
+      && node.dataset.loadingOlder === 'false'
+      && node.querySelector('[data-testid="virtuoso-item-list"]')?.checkVisibility({visibilityProperty: true});
+  }, undefined, {timeout: 15_000});
   const rowsBeforeWheel = await page.locator('[data-testid^="assistant-message-"]').count();
-  // 真滚一下：光标先移到转录上（`wheel` 只作用于光标下的元素），上滚后「回到最新」按钮是
-  // 一个**可观察**的状态（`atBottomStateChange`），比“那个 div 还在不在”有意义得多。
-  await page.locator('[data-testid="assistant-transcript-host"]').hover();
-  await page.mouse.wheel(0, -4000);
+  const prependBeforeWheel = Number(await scroller.getAttribute('data-prepend-revision'));
+  const beforeWheel = await scroller.evaluate(node => ({
+    top: node.scrollTop, height: node.scrollHeight, client: node.clientHeight,
+    prepend: node.dataset.prependRevision, loading: node.dataset.loadingOlder
+  }));
+  const scrollerBounds = await scroller.boundingBox();
+  if (scrollerBounds === null) throw new Error('gate6_transcript_scroller_missing');
+  await page.mouse.move(scrollerBounds.x + 8, scrollerBounds.y + scrollerBounds.height / 2);
+  await page.mouse.wheel(0, -Math.max(4000, beforeWheel.height + beforeWheel.client));
+  try {
+    await page.waitForFunction(previous => {
+      const node = document.querySelector('[data-testid="assistant-transcript"]');
+      return Number(node?.getAttribute('data-prepend-revision')) > previous && node?.getAttribute('data-loading-older') === 'false';
+    }, prependBeforeWheel, {timeout: 15_000});
+  } finally {
+    const afterWheel = await scroller.evaluate(node => ({
+      top: node.scrollTop, height: node.scrollHeight, client: node.clientHeight,
+      prepend: node.dataset.prependRevision, loading: node.dataset.loadingOlder,
+      hasMore: node.dataset.hasMoreBefore
+    }));
+    writeFileSync(join(artifactDir, 'history-scroll.json'), JSON.stringify({beforeWheel, afterWheel}, null, 2) + '\n');
+  }
+  assertCheck('6 虚拟化', '真实上滚完成更早一页的读取并更新窗口', true);
   const scrollBottomAppeared = await page
     .waitForSelector('[data-testid="assistant-scroll-bottom"]', { timeout: 5_000 })
     .then(() => true)
@@ -888,7 +940,7 @@ try {
   // This callback resumes native scrolling when the user releases the viewport.
   // Match its complete body so a timer that generates transcript state still fails.
   const scrollRecovery = `manualScrollTimer.current = window.setTimeout(() => {
-    if (manualScrollPending.current && scrollerRef.current === scroller
+    if (manualScrollPending.current && prependAnchor.current === null && scrollerRef.current === scroller
       && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 4) {
       setFollowOutput(true);
     }
@@ -903,7 +955,7 @@ try {
       if (!/setInterval|setTimeout/u.test(line)) return;
       const hit = `${file}:${index + 1}`;
       assistantTimerHits.push(hit);
-      if (allowedTimerFiles.some(allowed => file.endsWith('/' + allowed))) return;
+      if (allowedTimerFiles.some(allowed => file.endsWith(`/${allowed}`))) return;
       if (file.endsWith('/assistant/transcript-panel.tsx')
         && lines.slice(index).join('\n').replace(/\s+/gu, '').startsWith(scrollRecovery)) return;
       unexpectedTimerHits.push(hit);
@@ -941,7 +993,7 @@ try {
     artifactDir,
     results,
     rendererErrors,
-    extra: { gate6: seeding, providerRequests: smokeProvider.requests.length },
+    extra: { storage: storageFixture.mode, gate6: {...seeding, windowMessages, renderedRows, virtualization: virtualized}, providerRequests: smokeProvider.requests.length },
     // 声明的闸门段落。跑到少一段就是失败。
     expectedGates: [
       '0 启动',
@@ -963,7 +1015,27 @@ try {
   if (!restartOnlyFinished) finishGate({ label: 'P4', artifactDir, results, rendererErrors, error });
 } finally {
   if (app !== undefined) {
-    await app.close();
+    const child = app.process();
+    let error = null;
+    try { await closeBenchmarkElectron(app); }
+    catch (failure) {
+      process.exitCode = 1;
+      error = failure instanceof Error ? failure.message : String(failure);
+      console.error('[P4:teardown]', error);
+    }
+    const shutdown = {passed: error === null && child.exitCode === 0 && child.signalCode === null,
+      exitCode: child.exitCode, signal: child.signalCode, error};
+    if (!shutdown.passed) process.exitCode = 1;
+    writeFileSync(join(artifactDir, 'shutdown.json'), JSON.stringify(shutdown, null, 2) + '\n');
+    const reportPath = join(artifactDir, 'report.json');
+    if (existsSync(reportPath)) {
+      const report = JSON.parse(readFileSync(reportPath, 'utf8'));
+      report.shutdown = shutdown;
+      report.passed &&= shutdown.passed;
+      writeFileSync(reportPath, JSON.stringify(report, null, 2) + '\n');
+    }
+    const appLog = join(dataRoot, 'logs/app.jsonl');
+    if (existsSync(appLog)) writeFileSync(join(artifactDir, 'app.jsonl'), readFileSync(appLog));
   }
   await smokeProvider.close();
   if (process.env.P4_KEEP_DATA_ON_FAILURE === '1' && process.exitCode !== 0) {

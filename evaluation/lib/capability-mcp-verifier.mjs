@@ -12,7 +12,7 @@ import { isContextSummarySystemPrompt } from './context-summary-contract.mjs';
 // production usage settlement and durable result receipts under frozen tools.
 const serverId = 'evaluation-mcp', toolName = 'lookup_record';
 const artifactToolName = 'read_context_artifact';
-const artifactReadDescription = 'Recover a bounded slice of retained context evidence in the current thread/workspace using artifactId and sha256 from its reference. The preview is incomplete. Start at offset 0, then pass nextOffset unchanged to continue; complete=true and nextOffset=null mark the end. Read only the pages needed for the task.';
+const artifactReadDescription = 'Recover a bounded slice of retained context evidence in the current thread/workspace using artifactId and sha256 from its reference. The preview is incomplete. Start at offset 0, then pass nextOffset unchanged to continue; escaped or non-ASCII text can shorten a page; complete=true and nextOffset=null mark the end. Read only the pages needed for the task.';
 // Independently freeze the trusted builtin tool's full provider projection,
 // including instructions for integrity, scope and UTF-16 pagination.
 const artifactReadSchema = {
@@ -25,7 +25,7 @@ const artifactReadSchema = {
     offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER,
       description: "Zero-based UTF-16 character offset, not a line or byte offset. Default 0; use the previous page's nextOffset to continue." },
     limit: { type: 'integer', exclusiveMinimum: 0, maximum: 12000,
-      description: 'Maximum UTF-16 characters to return. Default 4000; maximum 12000.' }
+      description: 'Maximum UTF-16 units to return, subject to the response byte limit. Default 4000; maximum 12000.' }
   },
   required: ['artifactId', 'sha256'], additionalProperties: false
 };
@@ -374,8 +374,27 @@ function resultIn(checkpoint, callId) {
 }
 function effectBinding(state, run, call, policy) {
   const effects = state.effects.filter(row => row.run_id === run.id && row.tool_call_id === call.id);
+  const inputHash = hash({ name: toolName, args: call.args });
+  if (!argsValid(call.args)) {
+    // Provider-schema rejection happens before dispatch and must not reserve
+    // an external effect. Still bind the actual proposal, immediate error
+    // checkpoint, usage settlement and subsequent model wire independently.
+    requireEvidence(effects.length === 0, 'capability_mcp_schema_rejection_effect_invalid');
+    const after = state.checkpoints.filter(row => {
+      const before = state.checkpoints.find(parent => parent.thread_id === run.thread_id
+        && parent.checkpoint_id === row.parent_checkpoint_id);
+      return row.thread_id === run.thread_id && resultIn(row, call.id).length === 1
+        && resultIn(before, call.id).length === 0 && proposalIn(before, call);
+    });
+    requireEvidence(after.length === 1, 'capability_mcp_schema_rejection_checkpoint_invalid');
+    const result = resultIn(after[0], call.id)[0].kwargs, text = textContent(result.content);
+    requireEvidence(result.status === 'error' && text.length > 0
+      && (result.name === undefined || result.name === toolName), 'capability_mcp_schema_rejection_result_invalid');
+    return { effect: null, result, text, checkpointText: text, inputHash, operationId: null, resultHash: null,
+      checkpointId: after[0].parent_checkpoint_id, resultCheckpointId: after[0].checkpoint_id };
+  }
   requireEvidence(effects.length === 1, 'capability_mcp_effect_missing');
-  const effect = effects[0], inputHash = hash({ name: toolName, args: call.args });
+  const effect = effects[0];
   const operationId = hash({ identityVersion: 1, canonicalizationVersion: 'roc-json-sort-v1', runId: run.id,
     threadId: run.thread_id, executionPath: 'main', checkpointId: effect.checkpoint_id, toolCallId: call.id,
     canonicalToolIdentity: policy.canonicalIdentity, toolVersion: policy.toolVersion, parameterHash: inputHash });
@@ -764,7 +783,7 @@ export function verifyCapabilityMcpEvidence({ directory, input, manifest }) {
     }
     requireEvidence(consumedWire.size === transport.calls.length
       && consumedUsage.size === all.calls.filter(row => row.kind === 'tool' && strictJson(row.envelope_json).name === toolName).length
-      && all.effects.filter(row => row.tool_name === toolName).length === report.calls.length
+      && all.effects.filter(row => row.tool_name === toolName).length === report.calls.filter(call => !call.schemaRejected).length
       && all.results.filter(row => all.effects.some(effect => effect.tool_name === toolName && effect.operation_id === row.operation_id))
         .length === report.calls.filter(call => call.status === 'success').length, 'capability_mcp_unbound_execution');
     for (const failure of report.schemaErrors) {

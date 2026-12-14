@@ -1032,7 +1032,7 @@ function validateContextArtifacts(evidence) {
           && row.event.persistedChars === artifact.original_chars);
       // UI output projection also persists real result bytes. That artifact
       // needs its own runtime event; it does not establish model offload.
-      const projected = trace.some(row => row.type === 'event' && row.event.type === 'assistant_block'
+      const projected = call && trace.some(row => row.type === 'event' && row.event.type === 'assistant_block'
         && row.event.runId === artifact.run_id && row.event.block?.kind === 'tool_call'
         && row.event.block.phase === 'end' && row.event.block.callId === artifact.tool_call_id
         && row.event.block.name === artifact.tool_name && equal(row.event.block.input, call?.args)

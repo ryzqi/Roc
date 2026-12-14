@@ -69,6 +69,14 @@ test('all 22 production harness cases pass in separate workspaces with zero infe
   assert.equal(new Set(runs.map(run => run.id)).size, 22);
   assert.equal(new Set(runs.map(run => run.thread_id)).size, 22);
 });
+test('controlled recovery completions retain distinct host request identities across restarts', () => {
+  const path = original('context-compaction-crash');
+  const responses = ['start', 'recover'].flatMap(phase =>
+    readFileSync(join(path, `${phase}.responses.jsonl`), 'utf8').trim().split('\n').map(JSON.parse));
+  assert.equal(responses.length, 2);
+  for (const response of responses) assert.equal(response.body.id, response.requestId);
+  assert.equal(new Set(responses.map(response => response.body.id)).size, responses.length);
+});
 test('supported alternative assistant wording preserves the same independently verified effects', () => {
   const grade = audit('alternative', 'tool-result-replay', path => {
     changeLines(path, 'recover.jsonl', records => {

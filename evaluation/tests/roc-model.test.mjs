@@ -184,6 +184,8 @@ test('QASPER runs through the configured Roc factory, real file tools, checkpoin
     assert.deepEqual(frozen.model, { providerId: 'llama_cpp', modelId: 'test-model' });
     assert.equal(frozen.limits.maxOutputTokens, 128);
     assert.equal(JSON.parse(readFileSync(join(trialRoot, 'final-answer.json'))).output, '{"answer":"25%","evidence":["p1"]}');
-    assert.equal(JSON.parse(readFileSync(join(trialRoot, 'output.json'))).output, "I'll read the paper file first." + '{"answer":"25%","evidence":["p1"]}');
+    assert.equal(JSON.parse(readFileSync(join(trialRoot, 'output.json'))).output, '{"answer":"25%","evidence":["p1"]}');
+    const responses = readFileSync(join(trialRoot, 'responses.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
+    assert.equal(responses[0].body.choices[0].message.content, "I'll read the paper file first.");
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

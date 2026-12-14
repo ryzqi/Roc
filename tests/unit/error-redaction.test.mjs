@@ -45,6 +45,20 @@ test('provider prefixes require a credential suffix and retain surrounding separ
   assert.equal(redactErrorText(redactErrorText(original)), expected);
 });
 
+test('Basic authentication redacts credentials while preserving ordinary scientific prose', () => {
+  const prose = 'The basic unit of knowledge uses Basic concepts and basic unit tests.';
+  assert.equal(redactErrorText(prose), prose);
+  for (const scheme of ['Basic', 'basic', 'BASIC']) {
+    for (const credentials of ['YTpi', 'dXNlcjpwYXNz', 'OnBhc3N3b3Jk']) {
+      assert.equal(redactErrorText(`${scheme} ${credentials}`), '[REDACTED]');
+    }
+    for (const field of ['Authorization:', 'authorization=', 'Proxy-Authorization:']) {
+      assert.equal(redactErrorText(`${field} ${scheme} invalid`), `${field} [REDACTED]`);
+      assert.equal(redactErrorText(`${field} ${scheme} fixture-stack`), `${field} [REDACTED]`);
+    }
+  }
+});
+
 test('IPC domain errors redact underscore-separated credentials in messages and recovery guidance', () => {
   const result = toRocError(new RocDomainError({ code: 'fixture', message: original,
     category: 'validation', retryable: false, userAction: original }));
