@@ -1,5 +1,6 @@
 import { DynamicStructuredTool } from '@langchain/core/tools';
 import { z } from 'zod';
+import { splitsSurrogatePair } from '../../../../shared/utf16';
 
 import type { ContextArtifactStore } from './context-artifact-store';
 
@@ -95,9 +96,4 @@ export function createContextArtifactReadTool(input: {
       return page;
     }
   });
-}
-
-function splitsSurrogatePair(content: string, offset: number): boolean {
-  const previous = content.charCodeAt(offset - 1), next = content.charCodeAt(offset);
-  return previous >= 0xd800 && previous <= 0xdbff && next >= 0xdc00 && next <= 0xdfff;
 }

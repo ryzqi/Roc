@@ -13,7 +13,7 @@ export const researchSkillManifestSchema = z.object({
   schemaVersion: z.literal(1),
   id, version: z.string().regex(/^\d+\.\d+\.\d+$/u), stage: researchStageSchema,
   description: z.string().trim().min(1).max(500),
-  entry: resource, references: z.array(resource).max(20),
+  entry: z.union([resource, z.literal('schema')]), references: z.array(resource).max(20),
   sharedReferences: resource.extend({
     path: resourcePath.refine(path => path.startsWith('shared/'), 'research_skill_shared_path_required'),
     license: z.strictObject({id: licenseId, resource: resource.extend({
@@ -36,7 +36,12 @@ export const researchSkillManifestSchema = z.object({
   evalCases: z.array(resource).min(1).max(20),
   runtimeContract: z.literal('roc-research-stage/v2')
 }).strict().superRefine((value, ctx) => {
-  const paths = [value.entry.path, value.license.resource.path, ...value.references.map(entry => entry.path), ...value.evalCases.map(entry => entry.path)];
+  const paths = [value.license.resource.path, ...value.references.map(entry => entry.path), ...value.evalCases.map(entry => entry.path)];
+  if (value.entry === 'schema') {
+    if (value.stage !== 'discovery' || value.source.kind !== 'project' || value.references.length || value.sharedReferences.length) {
+      ctx.addIssue({code: 'custom', message: 'research_skill_schema_entry_invalid'});
+    }
+  } else paths.push(value.entry.path);
   if (new Set(paths).size !== paths.length) ctx.addIssue({code: 'custom', message: 'research_skill_resources_duplicate'});
   if (new Set(value.sharedReferences.map(resource => resource.path)).size !== value.sharedReferences.length) {
     ctx.addIssue({code: 'custom', message: 'research_skill_resources_duplicate'});
@@ -44,7 +49,8 @@ export const researchSkillManifestSchema = z.object({
   if (value.references.some(resource => resource.path.startsWith('shared/'))) {
     ctx.addIssue({code: 'custom', message: 'research_skill_shared_license_required'});
   }
-  if (value.source.hash !== value.entry.hash) ctx.addIssue({code: 'custom', message: 'research_skill_source_hash_mismatch'});
+  const sourceHash = value.entry === 'schema' ? value.outputs.hash : value.entry.hash;
+  if (value.source.hash !== sourceHash) ctx.addIssue({code: 'custom', message: 'research_skill_source_hash_mismatch'});
   if (value.license.id === 'LicenseRef-Roc-Internal' && value.source.kind !== 'project') {
     ctx.addIssue({code: 'custom', message: 'research_skill_internal_license_requires_project_origin'});
   }

@@ -113,7 +113,8 @@ test('real model receives injection, counterevidence and fixed evaluation only a
     async _generate(messages) {
       captured = messages;
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{id: 'output', name: toolName,
-        args: {title: 'Fixture', markdown: 'Fixture', claims: [], sections: [], verdict: 'ready'}, type: 'tool_call'}],
+        args: {title: 'Fixture', markdown: 'Fixture', claims: [], sections: [], verdict: 'ready',
+          searchPlan: researchSearchPlanFixture(f.run.instruction)}, type: 'tool_call'}],
       usage_metadata: {input_tokens: 20, output_tokens: 10, total_tokens: 30}})}]};
     }
   }

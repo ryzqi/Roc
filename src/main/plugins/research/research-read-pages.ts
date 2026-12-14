@@ -1,4 +1,5 @@
 import {z} from 'zod';
+import {splitsSurrogatePair} from '../../../shared/utf16';
 import {researchArtifactListRequestSchema, researchArtifactSchema} from '../../../shared/schemas/research';
 import {researchEvidenceListRequestSchema, researchEvidenceSchema} from '../../../shared/schemas/research-evidence';
 
@@ -19,7 +20,6 @@ export const artifactCountSchema = count;
 export function evidencePreview<T extends {excerpt: string}>(entry: T, maxChars: 800 | 2000) {
   // Use the same UTF-16 offsets as inspect_evidence_source, without emitting a lone high surrogate.
   let end = Math.min(entry.excerpt.length, maxChars);
-  if (end < entry.excerpt.length && /[\uD800-\uDBFF]/u.test(entry.excerpt.charAt(end - 1)) &&
-    /[\uDC00-\uDFFF]/u.test(entry.excerpt.charAt(end))) end--;
+  if (splitsSurrogatePair(entry.excerpt, end)) end--;
   return {...entry, excerpt: entry.excerpt.slice(0, end), excerptChars: entry.excerpt.length};
 }

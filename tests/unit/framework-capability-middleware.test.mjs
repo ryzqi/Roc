@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { ChatOpenAI } from '@langchain/openai';
 import { getEncoding } from 'js-tiktoken';
-import { createDeepAgent, createMemoryMiddleware } from 'deepagents';
+import { createDeepAgent, createMemoryMiddleware, getHarnessProfile } from 'deepagents';
 
 import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 import { testArtifacts } from '../../evaluation/tests/test-artifacts.mjs';
@@ -172,7 +172,16 @@ test('Roc retains long human input and single-line reads for its own context com
   assert.ok(page[0].text.endsWith(content), 'line pagination must not silently clip source evidence');
 });
 
-test('production middleware stack installs todo guidance only in its authorized main or subagent scope', () => {
+test('both provider profiles disable the built-in summarizer', async () => {
+  const {ensureRocHarnessProfilesRegistered} = await importTypeScriptModule(
+    'src/main/services/deep-agent/harness-profiles.ts', options);
+  ensureRocHarnessProfilesRegistered();
+  for (const provider of ['anthropic', 'openai']) {
+    assert.ok(getHarnessProfile(provider)?.excludedMiddleware.has('SummarizationMiddleware'), provider);
+  }
+});
+
+test('production stacks use one compactor and scope todo guidance to authorized roles', () => {
   const base = {
     backend, usageLedger: {}, usageObserver: {}, modelConfig: {}, model: {},
     contextCompaction: { tokenCounter: {}, capacityProfile: {}, artifactStore: {}, sessionHistory: {}, emitEvent: () => {} },
@@ -190,6 +199,7 @@ test('production middleware stack installs todo guidance only in its authorized 
         const stack = resolveMiddlewareStack({ ...base, executionScope,
           toolPolicy: createEffectiveToolPolicy(capabilityManifest, executionScope, mode), policy: { ...base.policy, mode, capabilityManifest } });
         const names = stack.map(readMiddlewareName);
+        assert.deepEqual(names.filter(name => /compaction|summarization/iu.test(name)), ['RocContextCompactionPipeline']);
         const todo = stack.find(middleware => readMiddlewareName(middleware) === 'todoListMiddleware');
         assert.ok(todo, 'same-name entry must suppress framework profile additions even when disabled');
         assert.equal(typeof todo.wrapModelCall === 'function', scopes.includes(executionScope), `${mode}/${executionScope}/${scopes}`);

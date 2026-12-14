@@ -180,7 +180,8 @@ test('actual stage createAgent accounts repeated provider attempts beyond legacy
 
 test('actual stage createAgent settles successful usage without requiring a chat run', async () => {
   const f = setup();
-  const output = { title: 'Verified fixture', markdown: 'Fixture output', claims: [], sections: [], verdict: 'ready' };
+  const output = { title: 'Verified fixture', markdown: 'Fixture output', claims: [], sections: [], verdict: 'ready',
+    searchPlan: researchSearchPlanFixture(f.run.instruction) };
   let responseToolName;
   class Model extends BaseChatModel {
     _llmType() { return 'successful-modelConfig-fixture'; }
@@ -222,10 +223,49 @@ test('actual stage createAgent settles successful usage without requiring a chat
 });
 
 
+test('discovery corrects missing plans, rewritten questions and dangling queries before publication', async () => {
+  const f = setup({}, false);
+  const plan = researchSearchPlanFixture(f.run.instruction);
+  const output = {title: 'Strategy', markdown: 'Pending approval.', claims: [], sections: [], verdict: 'ready'};
+  const responses = [output, {...output, searchPlan: plan, ideaCanvas: {}}, {...output, searchPlan: {...plan, researchQuestion: 'Rewritten'}},
+    {...output, searchPlan: {...plan, perspectives: [{...plan.perspectives[0], queryIds: ['missing']}]}},
+    {...output, searchPlan: plan}];
+  const errors = ['searchPlan', 'ideaCanvas', 'research_search_question_changed', 'research_search_plan_query_reference_invalid'];
+  let name, calls = 0;
+  class Model extends BaseChatModel {
+    _llmType() { return 'discovery-plan-fixture'; }
+    bindTools(tools) {
+      const schema = tools[0].function?.parameters ?? tools[0].schema;
+      assert.ok(schema.required.includes('searchPlan'));
+      assert.ok(!Object.hasOwn(schema.properties, 'ideaCanvas'));
+      name = tools[0].function?.name ?? tools[0].name;
+      return this;
+    }
+    async _generate(messages) {
+      assert.ok(calls < responses.length);
+      if (calls) assert.ok(messages.some(m => m.type === 'tool' && String(m.content).includes(errors[calls - 1])), errors[calls - 1]);
+      assert.deepEqual(f.repository.listArtifacts(f.project.id), []);
+      const args = responses[calls++];
+      return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [
+        {id: `plan-${calls}`, name, args, type: 'tool_call'}]})}]};
+    }
+  }
+  try {
+    const prepared = await api.createResearchRoleExecutor({async createDefaultModelHandle() {
+      return {providerId: 'fixture', modelId: 'fixture', langChainHandle: {model: new Model({maxRetries: 0})}};
+    }}, f.ledger).prepare({kind: 'app_default'}, f.modelConfig);
+    const result = await prepared.execute({run: f.run, context: f.repository.runs.getContext(f.run.id),
+      tools: [], signal: new AbortController().signal, loadTaskContext: () => null});
+    assert.equal(calls, responses.length);
+    assert.deepEqual(result.output.searchPlan, plan);
+  } finally {await f.close();}
+});
+
 test('actual stage createAgent returns unsupported claim validation to the model before publication', async () => {
   const f = setup({}, false);
   const claim = {experiment: {...unknownExperiment}, subjectType: 'claim', content: 'An unverified interpretation.', status: 'supported', evidenceIds: []};
-  const output = {title: 'Evidence boundary', markdown: 'Unverified interpretation.', claims: [claim], sections: [], verdict: 'uncertain'};
+  const output = {title: 'Evidence boundary', markdown: 'Unverified interpretation.', claims: [claim], sections: [], verdict: 'uncertain',
+    searchPlan: researchSearchPlanFixture(f.run.instruction)};
   let responseToolName, attempts = 0;
   class Model extends BaseChatModel {
     _llmType() { return 'claim-validation-fixture'; }
@@ -352,7 +392,8 @@ test('actual ideation createAgent corrects a discovery-only searchPlan before pu
 
 test('actual stage createAgent corrects an unapproved artifact reference without reading it', async () => {
   const f = setup({}, false);
-  const output = {title: 'No approved inputs', markdown: 'Metadata only; no artifact was read.', claims: [], sections: [], verdict: 'uncertain'};
+  const output = {title: 'No approved inputs', markdown: 'Metadata only; no artifact was read.', claims: [], sections: [], verdict: 'uncertain',
+    searchPlan: researchSearchPlanFixture(f.run.instruction)};
   let responseToolName, requests = 0;
   class Model extends BaseChatModel {
     _llmType() { return 'invalid-artifact-reference-fixture'; }
@@ -396,7 +437,8 @@ test('actual stage createAgent corrects an unapproved artifact reference without
 
 test('actual stage createAgent corrects an evidence ID passed as a claim and continues the stage', async () => {
   const f = setup({}, false);
-  const output = {title: 'Claim references corrected', markdown: 'No relations were available.', claims: [], sections: [], verdict: 'uncertain'};
+  const output = {title: 'Claim references corrected', markdown: 'No relations were available.', claims: [], sections: [], verdict: 'uncertain',
+    searchPlan: researchSearchPlanFixture(f.run.instruction)};
   let responseToolName, requests = 0;
   class Model extends BaseChatModel {
     _llmType() { return 'invalid-claim-reference-fixture'; }

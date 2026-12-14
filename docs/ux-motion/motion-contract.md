@@ -223,18 +223,4 @@ Zotero 暂停与当前题录收录/取消保留独立锁，取消请求等待最
 
 ## 静态约束
 
-禁止 `transition-all` / CSS `transition: all` 与独立数字时长。CSS 和 JSX utility 都声明明确属性并使用共享 token。几何使用 transform；不动画 width/height、top/left/inset、margin/padding、grid/flex/gap 或字体排版属性，高频路径不动画 filter、blur、shadow。原生披露保留语义且不插值尺寸。
-
-`pnpm audit:motion` 检查静态 JSX 类及 CSS transition/transition-property/keyframes，并拒绝解析失败；CSS 解析复用现有 Vite 的 PostCSS，不新增依赖。它不能证明动态 WAAPI/Motion、CSS 变量最终值、跨模块类计算、焦点或画面连续性，仍须真实运行验收。
-
-CI 入口见 [macOS PR 工作流](../../.github/workflows/verify-mac.yml)。
-
-共享状态组件只处理文字、图标、可访问属性和短反馈，不持有业务服务、权限判断、请求身份或编辑草稿。失败原因和授权内容常驻可达；技术版本、请求 ID 与完整原值进入明确的诊断或来源入口。
-
-
-## 交付验收
-
-按[连续性验收矩阵](continuity-verification.md)选择受影响流程，在真实 macOS Electron 窗口、
-隔离数据根下执行共同标准与相关回归。该矩阵统一维护命令、证据格式和人工缺口；
-[状态清单](surface-inventory.md)提供业务合同编号，[采样协议](benchmark-protocol.md)规定性能测量边界。
-记录实际通过、失败和跳过项，提交已授权的完成部分并清理任务临时产物。
+[动效审计](../../scripts/ui-audit/audit-motion-rules.mjs)检查静态 JSX 和 CSS。动态动画、焦点和画面连续性见[实机验收矩阵](continuity-verification.md)，性能测量见[采样协议](benchmark-protocol.md)。

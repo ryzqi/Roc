@@ -24,7 +24,8 @@ for (const stage of researchStageSchema.options) {
   const manifest = researchSkillManifestSchema.parse(JSON.parse(read('skill.manifest.json')));
   if (manifest.stage !== stage) throw new Error('research_skill_stage_mismatch');
   bundle.manifests.push(manifest);
-  for (const resource of [manifest.entry, ...manifest.references, manifest.license.resource, ...manifest.evalCases]) {
+  const entries = manifest.entry === 'schema' ? [] : [manifest.entry, ...manifest.references];
+  for (const resource of [...entries, manifest.license.resource, ...manifest.evalCases]) {
     bundle.resources[`${stage}/${resource.path}`] = read(resource.path);
   }
   for (const shared of manifest.sharedReferences) {

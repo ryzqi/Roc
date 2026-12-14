@@ -34,7 +34,19 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Verify renderer foundation contracts
-        run: node scripts/check-renderer-foundations.mjs && pnpm check:renderer-boundaries
+        run: node scripts/check-renderer-foundations.mjs && pnpm check:renderer-boundaries && node scripts/ui-audit/index-interactions.mjs --check
+
+      - name: Verify generated IPC, skill and tool contracts
+        run: pnpm check:ipc && pnpm check:skills && node scripts/generate-tool-inventory.mjs --check
+
+      - name: Test agent context, research roles and approval boundaries
+        run: |
+          node --test --test-concurrency=2 \
+            tests/unit/context-{compaction-pipeline,contract-audit,prompt-policy}.test.mjs \
+            tests/unit/research-{skill-registry,stage-readiness,stage-inputs,search-plan,task-usage,task-facts,tool-pagination,batch-tools}.test.mjs \
+            tests/unit/{dynamic-tool-menu,tool-roles-runtime,research-tool-consolidation,research-batch-runtime}.test.mjs \
+            tests/unit/memory-{runtime,lifecycle,retrieval,preview,backend-edit}.test.mjs \
+            tests/unit/{secret-storage,surfaces,renderer-routes,renderer-project-store}.test.mjs
 
       - name: Install pinned developer uv
         run: bash .github/scripts/install-developer-uv.sh

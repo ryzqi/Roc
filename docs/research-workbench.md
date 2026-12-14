@@ -46,27 +46,7 @@ Roc 默认打开**项目门户**（`page=research`，未选项目）。进入某
 
 ## 面表：壳里有哪些面
 
-当前画布目的地与 URL 由 `src/renderer/app/routes.ts` 维护；共享能力与抽屉分类由 `src/shared/surfaces.ts` 维护，`resolveSurface` 区分可用、parked 和未知面，供渲染层、preload 与检查脚本共用。
-
-| 落点 | 面 | 说明 |
-| --- | --- | --- |
-| 活动栏目的地 / 画布视图（`?view=`） | 总览与发现 / 文献与知识 / 论文写作 / 会话与任务 | `overview/library/writing/runs`；发现为 `view=overview&subview=discover`，知识为 `view=library&subview=knowledge` |
-| 写作上下文 | 文件树与文件预览 | `view=writing&tool=files`；`file=<相对路径>` 固定选择，预览使用浮层 |
-| 写作工具 | 终端 | `view=writing&tool=terminal`，保留同一写作上下文 |
-| 顶栏抽屉 | Git | `tool=git`，使用当前项目和画布上下文 |
-| 管理抽屉 | 记忆 / 技能 / MCP / 任务 | `drawerSectionIds`；`tool=memory/skills/mcp` 打开相应分区，项目内的 `tool=tasks` 归一到 `view=runs`；管理抽屉沿用同一任务数据 |
-| 助手列 / 窄窗抽屉 | 研究助手 | `assistant=1`，与当前画布并存 |
-| 工件浮层 | 来源、结果与人工审核 | 在当前项目壳内打开确切工件；选择不进入 URL，见[工件检查器](research-artifact-inspector.md) |
-| 设置浮层 | 设置中心 | `page=settings`，保留项目与画布上下文 |
-| 瞬时浮层 | ⌘K 搜索、表单与确认框 | 不进入 URL；关闭后返回原上下文 |
-
-缺少或未知的画布视图（包括旧 `view=discover/knowledge`）回退到 `overview`。同项目内的组件保留遵循[画布宿主保留预算](#画布宿主保留预算)，离开项目则重置。
-
-冷视图加载时保留旧内容并显示目标名称，目标 ready 后通过稳定容器的局部 View Transition 交接。
-活动栏及子导航复用实例隔离的选中指示条；导航守卫、阅读位置与草稿按宿主保留合同处理，
-动效不额外重挂编辑器。具体生命周期见[壳体与内容接线](ux-motion/motion-contract.md#壳体与内容接线)。
-
-分类在面表，URL形状在routes.ts，导航图标与色相在AppNavigation；视觉token和动效规范见 [ADR0023](adr/0023-visual-and-motion-spec.md)。
+[路由](../src/renderer/app/routes.ts)定义画布目的地。[共享面表](../src/shared/surfaces.ts)区分已开放、暂未开放和未知能力，见[跨层回归](../tests/unit/surfaces.test.mjs)。
 
 ## 画布宿主保留预算
 
@@ -150,40 +130,11 @@ Git 推送等待和取消请求分别说明，取消按钮保持可聚焦；提�
 
 ## URL 契约
 
-`src/renderer/app/routes.ts` 是唯一读写入口：
-
-```text
-?page=research|research-new|settings  外层与新建项目请求
-  &project=<id>                     有值即「在项目内」
-  &view=overview|library|writing|runs 画布视图
-  &subview=discover|knowledge        发现或知识子视图
-  &tool=files|git|terminal|memory|skills|mcp|tasks  项目工具
-  &file=<workspace 相对路径>         左栏文件树里选中并预览的文件
-  &assistant=1                      助手列打开
-  &layoutPreset=research|writing|review  布局预设
-```
-
-`page=research-new`（菜单「新建研究项目」）在内存中解析为 `page: 'research'` 与 `newProject: true`，由门户展开创建表单；序列化仍使用 `page=research-new`，没有 `newProject=1` URL 参数。`tool=tasks` 归一到 `view=runs` 并清除工具参数。
-`?stage=` 曾经是契约的一部分；阶段面删除后**不再读写**——来的值直接忽略，所以原生菜单与旧深链不会报错。
-旧 URL `page=chat` 按普通研究页解析，助手是否打开取决于 `assistant=1`；原生菜单的 chat 意图才保留当前项目并打开助手。
-
-**重载后应当还在的面进 URL**（画布视图、Git 抽屉、设置、助手列）；**瞬时选择器不进**（⌘K 搜索、各类表单浮层）。
+[路由解析与序列化](../src/renderer/app/routes.ts)及[往返回归](../tests/unit/renderer-routes.test.mjs)定义可分享的视图状态。
 
 ## 本机界面偏好
 
-持久界面偏好统一经过 [ui-state.ts](../src/renderer/app/ui-state.ts)，使用 `roc.ui.` 前缀；存储不可用时回退默认值。项目内容、密钥、编辑草稿与记忆预览不进入这些偏好。画布视图和助手开关以 URL 为准，不另存同义状态。
-
-| 偏好 | 保存与显示规则 |
-| --- | --- |
-| 布局模式 | `roc.ui.workspace.layouts` 按项目和研究/写作/审阅分别保存左栏 200–340px、助手 280–520px 与左栏折叠，最多 60 组；首次沿用旧全局宽度，之后互不覆盖。当前模式重置为 232/344px，研究显示左栏，写作/审阅折叠；助手开关仍来自 URL |
-| 项目门户 | `roc.ui.project.view` 保存卡片／列表；`roc.ui.project.starred` 只保存本机置顶 ID。`roc.ui.project.recent` 保留最近成功打开的最多 12 个项目 ID，门户按当前后端列表解析并显示最多 3 个未归档项目；删除或归档项目不显示，更新时间不代表打开时间 |
-| 记忆分类 | `roc.ui.memory.category` 只保存五类分类标识。首次进入或已存分类不可用时，有工作目录绑定则显示项目记忆，否则显示全局长期记忆；抽屉和画布共用同一实现 |
-| 设置分区 | `roc.ui.settings.section` 只保存有效分区 ID，在草稿守卫允许后写入；分区决定所属领域，不存设置值或草稿 |
-| 内容显示 | `roc.ui.content.preferences` 保存紧凑／舒适密度、阅读字号 14／16（默认 16）和代码字号 12／13／14（默认 12）。默认舒适；设置立即更新 token，不进入后端设置草稿，UI 正文为 14px，紧凑元数据为 12px |
-
-侧栏宽度与折叠、助手宽度、主题覆盖及按项目保存的文件树展开状态也由此模块维护，侧栏内容由当前路由驱动。「重置本地界面偏好」仅移除 `roc.ui.` 命名空间；业务数据由各自服务管理。
-
-分栏拖动将同一帧内的指针移动合并为一次宽度更新，松手时立即应用尚未绘制的最后位置。Escape 或指针取消恢复拖动前宽度；分隔条卸载时取消待执行帧。方向键微调和 Home 重置即时生效。
+[界面偏好](../src/renderer/app/ui-state.ts)只保存本机显示选择。项目内容、密钥、草稿和记忆预览留在各自的数据域。见[布局回归](../tests/unit/renderer-layout-preferences.test.mjs)。
 
 ## 助手与阶段
 
@@ -286,31 +237,7 @@ LaTeX 文件预览按工作目录与相对路径缓存。只有可写项目中�
 
 ## 阶段角色
 
-`src/main/plugins/research/role-profiles.ts` 为每个阶段固定 role、Skill 与能力白名单。Skill 正文在
-`resources/research-skills/`。
-
-| 阶段 | Skill | 结构化产出 |
-| --- | --- | --- |
-| discovery | `roc-research-discovery` | 检索策略 |
-| retrieval | `roc-literature-retrieval` | 文献集 |
-| reading | `roc-paper-reading` | 阅读笔记 |
-| ideation | `roc-research-ideation` | Idea Canvas |
-| planning | `roc-research-planning` | 研究方案 |
-| experiment | `roc-experiment-provenance` | 实验运行 |
-| figure | `roc-scientific-figure` | 图稿 |
-| writing | `roc-academic-writing` | 正文 |
-| review | `roc-peer-review` | 审稿意见 |
-| revision | `roc-revision-coach` | 修订正文 |
-| export | `roc-manuscript-export` | 导出包 |
-
-模型不能指定项目身份，也不能跳过人工批准或直接写最终 ZIP。未发布的真实工件不会被空产物顶替。
-
-## 没有独立路由的域
-
-七个域**保留服务合同和数据，没有独立阶段路由**（取舍见 [ADR 0022](adr/0022-single-frontend-after-cutover.md)），
-声明在 `src/shared/surfaces.ts` 的 `PARKED_CAPABILITIES`：**构思、实验、图稿、正文、导出、模板包、阶段策略**。
-`resolveSurface` 将这些独立页面标记为 `parked`；验证脚手架拒绝将它们当作可用页面。用户 URL 中的这些 `?view=` 值由路由解析器归一到默认 `overview` 视图。
-能力由助手调度，已有工件可在[工件检查器](research-artifact-inspector.md)查看来源、结果并进行人工审核；这些检查器没有新增阶段页面。专题合同见[文档索引](README.md)。
+[角色配置](../src/main/plugins/research/role-profiles.ts)与[阶段清单](builtin-skills.md#阶段-skill)定义科研执行能力。阶段可由助手调度，是否有独立页面由[面表](../src/shared/surfaces.ts)决定。
 
 ## 快捷键
 

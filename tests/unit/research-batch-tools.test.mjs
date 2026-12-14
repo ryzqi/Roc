@@ -94,7 +94,7 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
       case 'research.library.getImportOperation': return metadata;
       case 'research.artifacts.get': return {id: request.id, projectId: 'project', stage: 'reading',
         kind: 'reading_notes', title: 'Notes', status: 'draft', path: 'notes.md', updatedAt: time};
-      case 'research.artifacts.content': return {output: {title: 'Notes', verdict: 'ready', markdown: 'abcdefghij', claims: [], sections: []}};
+      case 'research.artifacts.content': return {output: {title: 'Notes', verdict: 'ready', markdown: 'abcd🧪ghij', claims: [], sections: []}};
       case 'research.wiki.section': return section;
       default: assert.fail(`unexpected capability ${name}`);
     }
@@ -113,8 +113,8 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
   assert.equal(result.results[0].data.indexing[0].status, 'blocked');
   assert.equal(result.results[0].data.parsing[0].status, 'unknown');
   assert.equal(result.results[0].data.processing.nextOffset, 2);
-  assert.equal(result.results[1].data.markdown, 'cde');
-  assert.equal(result.results[1].data.nextMarkdownOffset, 5);
+  assert.equal(result.results[1].data.markdown, 'cd');
+  assert.equal(result.results[1].data.nextMarkdownOffset, 4);
   assert.deepEqual(result.results[2].data, section);
   assert.deepEqual(real.calls.map(value => value.name), ['research.library.getImportOperation',
     'research.library.listAcquisition', 'research.artifacts.get', 'research.artifacts.content', 'research.wiki.section']);
@@ -127,6 +127,9 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
   assert.equal(recorder.finishes.length, 3);
   assert.equal(new Set(result.results.map(value => value.receipt.callId)).size, 3);
   assert.ok(result.results.every(value => value.receipt.execution === 'settled' && /^[a-f0-9]{64}$/.test(value.receipt.outputHash)));
+  const next = await batch.invoke({operations: [artifactOperation('notes', {markdownOffset: result.results[1].data.nextMarkdownOffset})]});
+  assert.equal(next.results[0].data.markdown, '🧪ghij');
+  assert.equal(next.results[0].data.nextMarkdownOffset, null);
 });
 
 test('Wiki section batches bind the authorized consolidated reader and preserve exact legacy bindings', async () => {

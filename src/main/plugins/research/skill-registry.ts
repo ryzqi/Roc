@@ -68,7 +68,8 @@ export class ResearchSkillRegistry {
         cases: z.array(z.object({id: z.string().min(1), requirement: z.string().min(1)}).strict()).min(1)}).strict().parse(JSON.parse(read(evaluation)));
       if (cases.stage !== stage) throw new Error('research_skill_eval_stage_mismatch');
     }
-    const resources = [manifest.entry, ...manifest.references].map(resource => ({path: `${stage}/${resource.path}`, content: read(resource)}));
+    const resources = manifest.entry === 'schema' ? [] : [manifest.entry, ...manifest.references]
+      .map(resource => ({path: `${stage}/${resource.path}`, content: read(resource)}));
     resources.push(...manifest.sharedReferences.map(resource => ({path: resource.path, content: read(resource, '')})));
     const approved = new Set(resources.map(resource => resource.path));
     for (const resource of resources) {

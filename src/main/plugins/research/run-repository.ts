@@ -39,7 +39,7 @@ const storedWritingHandleSchema = z.object({
 
 const executionContextSchema = z.object({
   project: researchProjectSchema,
-  skillInstructions: z.string().min(1),
+  skillInstructions: z.string(),
   skillPin: researchSkillPinSchema,
   scientificInput: scientificReviewInputSchema.optional(),
   inputVersions: z.array(executionInputVersionSchema),
@@ -51,7 +51,7 @@ const executionContextSchema = z.object({
     ideaCanvas: researchIdeaCanvasSchema.nullable(),
     writingContexts: z.array(storedWritingHandleSchema).max(4).optional()
   }).strict())
-}).strict();
+}).strict().refine(context => context.skillPin.stage === 'discovery' || context.skillInstructions.length > 0);
 
 export type ResearchExecutionContext = z.infer<typeof executionContextSchema>;
 
@@ -424,6 +424,7 @@ export class ResearchRunRepository {
         if (output.searchPlan.researchQuestion !== run.instruction) throw new Error('research_search_question_changed');
         output = researchStageOutputSchema.parse({...output, markdown: output.markdown + searchPlanReviewMarkdown(output.searchPlan)});
       } else if (output.searchPlan !== undefined) throw new Error('research_search_plan_stage_invalid');
+      if (output.ideaCanvas !== undefined && run.outputKind !== 'idea_canvas') throw new Error('research_idea_canvas_stage_invalid');
       const artifacts = this.outputArtifacts(run, output);
       const timestamp = this.now();
       for (const artifact of artifacts) this.attachOutput(run, artifact, output, timestamp);

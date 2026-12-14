@@ -11,8 +11,24 @@ before(async () => {
   api = await loadResearchTestApi();
 });
 after(() => api.dispose());
-const changed = edit => {const value = structuredClone(bundle); edit(value, value.manifests[0]); return value;};
-const load = value => new registryApi.ResearchSkillRegistry(value).load(value.manifests[0].stage);
+const changed = (edit, stage = 'reading') => {
+  const value = structuredClone(bundle);
+  edit(value, value.manifests.find(m => m.stage === stage));
+  return value;
+};
+const load = value => new registryApi.ResearchSkillRegistry(value).load('reading');
+
+test('discovery uses only its pinned schema, without an additional skill prompt', () => {
+  const skill = new registryApi.ResearchSkillRegistry(bundle).load('discovery');
+  assert.equal(skill.manifest.entry, 'schema');
+  assert.equal(skill.instructions, '');
+  assert.equal(skill.manifest.source.hash, registryApi.researchSkillContractHashes().outputs);
+  assert.throws(() => load(changed((_, m) => {m.entry = 'schema';})), /research_skill_schema_entry_invalid/);
+  assert.throws(() => load(changed((_, m) => {m.source.hash = '0'.repeat(64);}, 'discovery')), /source_hash_mismatch/);
+  assert.throws(() => load(changed((value, m) => {
+    m.sharedReferences = value.manifests.find(item => item.stage === 'reading').sharedReferences;
+  }, 'discovery')), /research_skill_schema_entry_invalid/);
+});
 
 test('all 11 stages load approved resources and routing exposes only the catalog', () => {
   const registry = new registryApi.ResearchSkillRegistry(bundle);
@@ -96,7 +112,7 @@ test('writing preparation is an evidence write and unified scientific tools bind
 
 test('an existing pin cannot silently load a changed version, license, or body with new hashes', () => {
   const registry = new registryApi.ResearchSkillRegistry(bundle);
-  const stage = bundle.manifests[0].stage;
+  const stage = 'reading';
   const {pin} = registry.load(stage);
   for (const change of ['version', 'license', 'body']) {
     const value = changed((value, manifest) => {

@@ -1,4 +1,1 @@
-# Repository instructions
-
-Preserve unrelated work and user data. Ask before destructive or shared writes.
-Make the smallest complete change. Report measured checks and remaining gaps honestly.
+Preserve unrelated work and user data. Ask before destructive or shared writes. Keep changes minimal. Report measured checks and gaps.

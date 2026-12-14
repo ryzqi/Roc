@@ -83,7 +83,10 @@ test('independent markdown and claim pages reconstruct complete artifact content
   }
   assert.equal(markdown, output.markdown); assert.deepEqual(claims, output.claims);
   const small = await read.invoke({artifactId: artifact.id, markdownOffset: 3, markdownLimit: 7, claimsOffset: 42, claimsLimit: 1});
-  assert.equal(small.markdown, output.markdown.slice(3, 10)); assert.equal(small.nextMarkdownOffset, 10);
+  assert.equal(small.markdown, 'otes\n中'); assert.equal(small.nextMarkdownOffset, 9);
+  assert.equal((await read.invoke({artifactId: artifact.id, markdownOffset: 9, markdownLimit: 2})).markdown, '😀');
+  await assert.rejects(read.invoke({artifactId: artifact.id, markdownOffset: 10}), /offset_splits_code_point/);
+  await assert.rejects(read.invoke({artifactId: artifact.id, markdownOffset: 9, markdownLimit: 1}), /limit_splits_code_point/);
   assert.deepEqual(small.claims, [output.claims[42]]); assert.equal(small.nextClaimsOffset, null);
   const end = await read.invoke({artifactId: artifact.id, markdownOffset: output.markdown.length, claimsOffset: output.claims.length});
   assert.equal(end.markdown, ''); assert.deepEqual(end.claims, []);
@@ -93,6 +96,27 @@ test('independent markdown and claim pages reconstruct complete artifact content
   for (const args of [{markdownOffset: -1}, {markdownLimit: 12001}, {claimsOffset: 0.5}, {claimsLimit: 0}, {claimsLimit: 41}, {projectId: 'other'}]) {
     await assert.rejects(read.invoke({artifactId: artifact.id, ...args}));
   }
+});
+
+test('markdown cursors make progress across the default UTF-16 boundary and preserve lone units', async () => {
+  const artifact = {id: 'notes', projectId: 'project', kind: 'reading_notes', stage: 'reading', title: 'Notes',
+    status: 'draft', path: null, updatedAt: '2026-11-03T00:00:00.000Z'};
+  const markdown = '中'.repeat(11999) + '🧪𠮷'.repeat(9000) + 'a\udc00';
+  const output = {title: 'Notes', markdown, claims: [], sections: [], verdict: 'uncertain'};
+  const read = connect(async name => name === 'research.artifacts.get' ? artifact : {output})('research_read_artifact');
+  let text = '', offset = 0;
+  do {
+    const page = await modelRead(read, {artifactId: artifact.id, markdownOffset: offset});
+    assert.ok(page.markdown.length > 0 && page.markdown.length <= 12000);
+    text += page.markdown;
+    if (page.nextMarkdownOffset !== null) {
+      assert.ok(page.markdown.isWellFormed());
+      assert.equal(page.nextMarkdownOffset, text.length);
+    }
+    offset = page.nextMarkdownOffset;
+  } while (offset !== null);
+  assert.equal(text, markdown);
+  assert.equal((await read.invoke({artifactId: artifact.id, markdownOffset: markdown.length - 1, markdownLimit: 1})).markdown, '\udc00');
 });
 
 test('manuscript pages preserve inspected versions, full claims and sections without changing stored content', async () => {

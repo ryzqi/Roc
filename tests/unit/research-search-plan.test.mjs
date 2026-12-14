@@ -1,4 +1,5 @@
 import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
+import {ideaCanvasContentFixture} from './fixtures/research-idea-plan.mjs';
 import assert from 'node:assert/strict';
 import {createResearchTestRoleTools, withResearchTestWorker, captureResearchArtifactVersions} from './fixtures/research-test-kit.mjs';
 import { after, before, test } from 'node:test';
@@ -40,6 +41,16 @@ test('discovery refuses an untyped search proposal before creating an artifact',
 
     assert.equal(f.repository.runs.get(f.run.id, f.project.id).status, 'running');
   } finally { f.close(); }
+});
+
+test('discovery cannot store an unrelated idea canvas alongside a valid search plan', async () => {
+  const f = createResearchFixture(api, 'discovery');
+  try {
+    assert.equal(f.repository.runs.getContext(f.run.id).skillInstructions, '');
+    const value = {...output, searchPlan: researchSearchPlanFixture(f.run.instruction), ideaCanvas: ideaCanvasContentFixture()};
+    assert.throws(() => f.withWorker(() => f.repository.runs.complete(f.run.id, f.project.id, value)), /research_idea_canvas_stage_invalid/);
+    assert.deepEqual(f.repository.listArtifacts(f.project.id), []);
+  } finally {await f.close();}
 });
 
 test('an initial typed search plan preserves a positive revision supplied by the caller', () => {

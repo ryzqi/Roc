@@ -1,4 +1,5 @@
 import {artifactPageSchema, evidencePageSchema, artifactCountSchema} from '../research/research-read-pages';
+import {splitsSurrogatePair} from '../../../shared/utf16';
 import {selectedResearchBinding} from './research-tool-compatibility';
 import {createWritingTools, WRITING_TOOL_DESCRIPTORS} from './writing-tools';
 import {createPaperDeepTools, PAPER_DEEP_TOOL_DESCRIPTORS} from './paper-deep-tools';
@@ -405,15 +406,20 @@ export function createResearchTools(input: {
       if (content === null) {
         return artifactReadResult.parse({ artifact: artifactSummary(artifact), hasContent: false, note: '该产物没有结构化内容，请直接读取工作目录文件。' });
       }
+      const {markdown} = content.output;
+      if (splitsSurrogatePair(markdown, markdownOffset)) throw new Error('research_artifact_markdown_offset_splits_code_point');
+      let end = Math.min(markdown.length, markdownOffset + markdownLimit);
+      if (splitsSurrogatePair(markdown, end)) end--;
+      if (end === markdownOffset && end < markdown.length) throw new Error('research_artifact_markdown_limit_splits_code_point');
       return artifactReadResult.parse({
         artifact: artifactSummary(artifact),
         hasContent: true,
         title: content.output.title,
         verdict: content.output.verdict,
-        markdown: content.output.markdown.slice(markdownOffset, markdownOffset + markdownLimit),
+        markdown: markdown.slice(markdownOffset, end),
         markdownOffset,
-        markdownChars: content.output.markdown.length,
-        nextMarkdownOffset: markdownOffset + markdownLimit < content.output.markdown.length ? markdownOffset + markdownLimit : null,
+        markdownChars: markdown.length,
+        nextMarkdownOffset: end < markdown.length ? end : null,
         claimsOffset,
         totalClaims: content.output.claims.length,
         nextClaimsOffset: claimsOffset + claimsLimit < content.output.claims.length ? claimsOffset + claimsLimit : null,
