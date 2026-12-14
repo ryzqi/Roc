@@ -415,11 +415,11 @@ test('independent20-item list/version/check/alert pages use authoritative counts
   for (let index = 0; index < 20; index++) monitor = f.save('Paged monitor', monitor);
   for (let index = 0; index < 20; index++) f.save(`Other ${index}`);
   await mount(f); await open();
-  assert.equal(await page.getByTestId('literature-monitor-list').locator('li').count(), 20);
+  await expect(page.getByTestId('literature-monitor-list').locator('li')).toHaveCount(20);
   await page.getByRole('button', {name: '监控列表下一页', exact: true}).click();
   await page.getByTestId('literature-monitor-list').getByRole('button', {name: /Paged monitor/}).waitFor(); await select('Paged monitor');
   await page.getByRole('radio',{name:'查询版本历史',exact:true}).click();
-  assert.equal(await page.getByTestId('literature-monitor-versions').locator('li').count(), 20);
+  await expect(page.getByTestId('literature-monitor-versions').locator('li')).toHaveCount(20);
   await page.getByRole('button', {name: '查询版本下一页', exact: true}).click();
   await expect(page.getByTestId('literature-monitor-versions').locator('li')).toHaveCount(1);
   await page.getByRole('radio',{name:'检查历史',exact:true}).click();
