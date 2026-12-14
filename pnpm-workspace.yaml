@@ -52,7 +52,9 @@ overrides:
 
 allowBuilds:
   better-sqlite3: false
-  esbuild: true
+  # The locked @esbuild/darwin-arm64 package supplies the executable. Keep
+  # esbuild's launcher intact even when installing against a read-only store.
+  esbuild: false
   node-pty: true
   onnxruntime-node: false
 

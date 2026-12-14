@@ -33,12 +33,8 @@ function targetArchitectures(contextArch) {
 }
 
 export default async function beforePack(context) {
-  const langgraphSdkSanitize = sanitizeLanggraphSdkForPackaging();
-  if (langgraphSdkSanitize.rewrittenFiles.length > 0) {
-    console.log(
-      `Sanitized @langchain/langgraph-sdk bundled pnpm imports in ${langgraphSdkSanitize.rewrittenFiles.length} file(s) for packaging.`
-    );
-  }
+  const count = sanitizeLanggraphSdkForPackaging({ framework: context.packager.info.framework });
+  if (count > 0) console.log(`Rewriting bundled pnpm imports in ${count} LangGraph SDK file(s) for the ASAR.`);
   verifyWorkspaceBetterSqlite3({
     run: (command, args, options) =>
       runCommand(command, args, {

@@ -76,6 +76,7 @@
     "verify:native-packaging": "node scripts/verify-native-packaging.mjs",
     "verify:arm64-only": "node scripts/verify-arm64-only.mjs",
     "verify:paths": "node scripts/verify-paths.mjs",
+    "verify:store": "\"$npm_execpath\" store status",
     "sync:builtin-skills": "node scripts/sync-builtin-skills.mjs",
     "sync:ripgrep": "node scripts/fetch-ripgrep.mjs",
     "check:renderer-boundaries": "node scripts/check-renderer-boundaries.mjs"

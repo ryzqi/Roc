@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,6 +11,7 @@ import {
   findLanggraphSdkPackageRoots,
   hasBundledPnpmRelativeImports,
   rewriteBundledPnpmRelativeImports,
+  sanitizeLanggraphSdkForPackaging,
   verifyWorkspaceBetterSqlite3
 } from '../../scripts/lib/native-packaging.mjs';
 
@@ -62,6 +63,27 @@ test('SDK packaging resolves one active dependency instance and tolerates an abs
   const roots = findLanggraphSdkPackageRoots();
   assert.equal(roots.length, 1);
   assert.equal((await stat(join(roots[0], 'package.json'))).isFile(), true);
+});
+
+test('SDK import rewrites only affect the packaged bytes', async t => {
+  const root = await runtimeRoot(t);
+  const graph = join(root, 'node_modules/@langchain/langgraph');
+  const sdk = join(root, 'node_modules/@langchain/langgraph-sdk');
+  await mkdir(graph, { recursive: true });
+  await writeFile(join(graph, 'index.js'), '');
+  await mkdir(join(sdk, 'dist'), { recursive: true });
+  await writeFile(join(sdk, 'package.json'), '{}');
+  const entry = join(sdk, 'dist/client.cjs');
+  const source = 'require("../node_modules/.pnpm/p-retry@7.1.1/node_modules/p-retry/index.cjs");';
+  await writeFile(entry, source);
+  const framework = { createTransformer: () => () => 'other transform' };
+
+  sanitizeLanggraphSdkForPackaging({ projectRoot: root, framework });
+  assert.equal(await readFile(entry, 'utf8'), source);
+  const transform = framework.createTransformer();
+  assert.equal(transform(entry), 'require("p-retry");');
+  assert.equal(transform(join(graph, 'index.js')), 'other transform');
+  assert.equal(await readFile(entry, 'utf8'), source);
 });
 
 test('packaging fetch reaches Electron downloads through an environment proxy', async t => {

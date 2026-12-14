@@ -9,6 +9,7 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync
@@ -109,10 +110,11 @@ function listPackagingCandidateFiles(packageRoot) {
 }
 
 export function sanitizeLanggraphSdkForPackaging({
+  framework,
   projectRoot: targetProjectRoot = projectRoot
-} = {}) {
+}) {
   const packageRoots = findLanggraphSdkPackageRoots(targetProjectRoot);
-  const rewrittenFiles = [];
+  const replacements = new Map();
 
   for (const packageRoot of packageRoots) {
     for (const filePath of listPackagingCandidateFiles(packageRoot)) {
@@ -129,15 +131,27 @@ export function sanitizeLanggraphSdkForPackaging({
         throw new Error(`Residual bundled pnpm imports remain in ${filePath}.`);
       }
 
-      writeFileSync(filePath, rewritten, 'utf8');
-      rewrittenFiles.push(filePath);
+      replacements.set(filePath, rewritten);
     }
   }
 
-  return {
-    packageRootCount: packageRoots.length,
-    rewrittenFiles
-  };
+  // electron-builder reads these bytes when writing the ASAR. Keep pnpm's
+  // installed files intact even if packaging is interrupted.
+  if (replacements.size > 0) {
+    const createTransformer = framework.createTransformer?.bind(framework);
+    framework.createTransformer = () => {
+      const transform = createTransformer?.();
+      return file => {
+        // The builder can pass the symlinked path instead of Node's resolved path.
+        if (file.includes('/@langchain/langgraph-sdk/dist/')) {
+          const replacement = replacements.get(realpathSync(file));
+          if (replacement !== undefined) return replacement;
+        }
+        return transform?.(file) ?? null;
+      };
+    };
+  }
+  return replacements.size;
 }
 
 export function createPackagingEnvironment(baseEnvironment = process.env) {
