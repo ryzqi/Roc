@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { basename, join, resolve } from 'node:path';
 import { _electron as electron, expect } from '@playwright/test';
 import { projectRoot } from './lib/project-paths.mjs';
+import { macSmokeShutdownEvidence } from './lib/mac-smoke-shutdown-evidence.mjs';
 import { closeBenchmarkElectron } from './performance/electron-lifecycle.mjs';
 
 if (process.platform !== 'darwin') {
@@ -466,16 +467,17 @@ try {
   // Graceful shutdown flushes the shared log after the Worker exits.
   const closeStartedAt = Date.now();
   const child = application.process();
-  await closeBenchmarkElectron(application);
-  application = undefined;
+  try {
+    await closeBenchmarkElectron(application);
+    application = undefined;
+  } finally {
+    // Preserve durable diagnostics even if the close timeout kills the test
+    // process before the strict exit verification below runs.
+    shutdownEvidence = macSmokeShutdownEvidence(child, join(runRoot, 'data/logs/app.jsonl'));
+  }
   const appLog = appEvents();
-  const shutdownFailures = appLog.filter(event => event.eventName === 'app.shutdown.failed')
-    .map(({ error, metadata }) => ({ error, phase: metadata?.phase, causes: metadata?.causes }));
-  shutdownEvidence = { exitCode: child.exitCode, signal: child.signalCode,
-    completed: appLog.some(event => event.eventName === 'app.shutdown.completed'), failures: shutdownFailures,
-    workerExits: workerEvents(appLog).filter(event => event.eventName === 'research.query_worker.exit').length };
   assert.equal(child.signalCode, null, `Roc terminated by signal: ${child.signalCode}`);
-  assert.equal(child.exitCode, 0, `Roc did not shut down successfully: ${JSON.stringify(shutdownFailures)}`);
+  assert.equal(child.exitCode, 0, `Roc did not shut down successfully: ${JSON.stringify(shutdownEvidence.failures)}`);
   const shutdownIndex = appLog.findIndex(event => event.eventName === 'app.shutdown.completed');
   assert.ok(shutdownIndex !== -1, 'Roc exited without durable shutdown evidence');
   const events = workerEvents(appLog);
@@ -494,7 +496,7 @@ try {
   Object.assign(researchWorkerResult, { workersStopped: Number(!diagnosticRollback), shutdown: 'verified', events,
     diagnosticFlags: diagnosticRollback ? Object.fromEntries(diagnosticFlags.map(flag => [flag, '0'])) : {} });
 
-  const result = { passed: true, checkedAt: new Date().toISOString(), appPath, rendererReadyMs, signature: 'verified', toolchainStatus: toolchainStatus.data, appearance: { accentColor: expectedAccent, notificationReceived: true, themesChecked }, native, workflow, bibtex, researchWorker: researchWorkerResult, windowControls, layout, lifecycle, resources, errors };
+  const result = { passed: true, checkedAt: new Date().toISOString(), appPath, rendererReadyMs, signature: 'verified', toolchainStatus: toolchainStatus.data, appearance: { accentColor: expectedAccent, notificationReceived: true, themesChecked }, native, workflow, bibtex, researchWorker: researchWorkerResult, windowControls, layout, lifecycle, resources, shutdown: shutdownEvidence, errors };
   writeFileSync(join(artifactDir, 'result.json'), `${JSON.stringify(result, null, 2)}\n`, 'utf8');
   console.log(JSON.stringify(result, null, 2));
 } catch (error) {

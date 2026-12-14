@@ -136,11 +136,14 @@ export class ResearchDocumentImportBatches {
     if (this.controller.signal.aborted) return;
     if (this.timer) clearTimeout(this.timer);
     this.timer = null;
+    // Candidates and their next wake must use the same cutoff. A retry can
+    // become due between the stage scans and the timer query.
+    const cutoff = Date.now();
     for (const stage of Object.keys(workerLimits) as QueueStage[]) {
       while (this.running[stage] < workerLimits[stage]) {
         const entry = this.db.prepare(`SELECT e.*,b.project_id,b.target_library_item_id FROM research_document_import_entries e
           JOIN research_document_import_batches b ON b.id=e.batch_id WHERE e.status=? AND e.retry_at<=?
-          ORDER BY e.retry_at,b.created_at,b.rowid,e.position LIMIT 1`).get(stage, Date.now()) as Entry | undefined;
+          ORDER BY e.retry_at,b.created_at,b.rowid,e.position LIMIT 1`).get(stage, cutoff) as Entry | undefined;
         if (!entry) break;
         this.transition(entry.id, stage, activeStatus[stage]);
         this.running[stage]++;
@@ -155,7 +158,7 @@ export class ResearchDocumentImportBatches {
       }
     }
     const next = this.db.prepare(`SELECT min(retry_at) FROM research_document_import_entries
-      WHERE status IN ('queued','saved','waiting_parse') AND retry_at>?`).pluck().get(Date.now()) as number | null;
+      WHERE status IN ('queued','saved','waiting_parse') AND retry_at>?`).pluck().get(cutoff) as number | null;
     if (next !== null) {
       this.timer = setTimeout(() => {
         try {this.wake();}
