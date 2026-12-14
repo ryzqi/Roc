@@ -1,9 +1,10 @@
-import { ShutdownDeadline, ShutdownTask } from '../services/shutdown-deadline';
+import { ShutdownDeadline } from '../services/shutdown-deadline';
 import type {
   CapabilityDescriptor,
   CapabilityHandler,
   RocCapabilityRegistry,
   RocEventBus,
+  RocEventEnvelope,
   RocPlugin,
   RocPluginContext,
   RocPluginHealth
@@ -22,10 +23,40 @@ type PluginLoaderOptions = {
 
 type PluginOwnership = {
   plugin: RocPlugin;
-  acceptingWork: boolean;
-  stop: ShutdownTask;
+  work: PluginWorkScope;
+  disposal: Promise<readonly unknown[]> | null;
+  disposed: boolean;
   subscriptions: Set<() => void>;
 };
+
+/** Deadlines bound the caller's wait, not the lifetime of already accepted work. */
+class PluginWorkScope {
+  private accepting = true;
+  private active = 0;
+  private drained: ReturnType<typeof Promise.withResolvers<void>> | null = null;
+
+  assertAccepting(): void {
+    if (!this.accepting) throw new Error('plugin_context_closed');
+  }
+
+  async run<T>(handler: () => T | Promise<T>): Promise<T> {
+    this.assertAccepting();
+    this.active++;
+    try {
+      return await handler();
+    } finally {
+      if (--this.active === 0) this.drained?.resolve();
+    }
+  }
+
+  seal(): void { this.accepting = false; }
+
+  drain(): Promise<void> {
+    if (this.active === 0) return Promise.resolve();
+    this.drained ??= Promise.withResolvers<void>();
+    return this.drained.promise;
+  }
+}
 
 export class PluginLoader {
   private readonly status: PluginLoaderStatus = { plugins: {} };
@@ -48,7 +79,7 @@ export class PluginLoader {
         continue;
       }
       const ownership: PluginOwnership = {
-        plugin, acceptingWork: true, stop: new ShutdownTask(), subscriptions: new Set()
+        plugin, work: new PluginWorkScope(), disposal: null, disposed: false, subscriptions: new Set()
       };
       // Even a partially initialized plugin may already own workers or timers.
       this.ownedPlugins.push(ownership);
@@ -58,16 +89,16 @@ export class PluginLoader {
           root: this.options.capabilities,
           capabilityOwners: this.capabilityOwners,
           initializedPluginIds: this.initializedPluginIds,
-          assertActive: () => this.assertActive(ownership)
+          work: ownership.work
         });
         const baseContext = this.options.createContext(plugin, capabilities);
         const subscriptions = ownership.subscriptions;
         const eventBus: RocEventBus = {
           publish: event => baseContext.eventBus.publish(event),
-          subscribe: (type, handler) => {
-            this.assertActive(ownership);
-            const unsubscribe = baseContext.eventBus.subscribe(type, handler);
-            const release = () => { unsubscribe(); subscriptions.delete(release); };
+          subscribe: <TPayload>(type: string, handler: (event: RocEventEnvelope<TPayload>) => void | Promise<void>) => {
+            ownership.work.assertAccepting();
+            const unsubscribe = baseContext.eventBus.subscribe<TPayload>(type, event => ownership.work.run(() => handler(event)));
+            const release = () => { if (subscriptions.delete(release)) unsubscribe(); };
             subscriptions.add(release);
             return release;
           }
@@ -89,40 +120,64 @@ export class PluginLoader {
 
   async shutdown(deadline = new ShutdownDeadline(this.options.shutdownTimeoutMs)): Promise<void> {
     const failures: unknown[] = [];
+    // The reverse order is necessary but insufficient: if a dependent exceeds
+    // the deadline, its hard dependencies must remain available for its drain.
+    // Optional/cyclic capability-call edges are not startup/lifetime dependencies.
     for (const ownership of [...this.ownedPlugins].reverse()) {
+      const resource = ownership.plugin.manifest.id;
+      const blockers = this.ownedPlugins.filter(other =>
+        !other.disposed && other.plugin.manifest.dependencies.includes(resource));
+      if (blockers.length > 0) {
+        failures.push(Object.assign(new Error(`plugin_shutdown_dependency_pending:${resource}`), {
+          code: 'plugin_shutdown_dependency_pending', resource,
+          blockers: blockers.map(other => other.plugin.manifest.id)
+        }));
+        continue;
+      }
       try { await this.stopPlugin(ownership, deadline); } catch (error) { failures.push(error); }
     }
-    this.initializedPluginIds.clear();
     if (failures.length > 0) throw new AggregateError(failures, 'plugin_shutdown_failed');
   }
 
   hasOutstandingShutdown(): boolean { return this.ownedPlugins.length > 0; }
 
   private async stopPlugin(ownership: PluginOwnership, deadline: ShutdownDeadline): Promise<void> {
-    const { plugin } = ownership;
-    ownership.acceptingWork = false;
-    this.initializedPluginIds.delete(plugin.manifest.id);
+    const {plugin} = ownership;
+    const resource = plugin.manifest.id;
+    if (ownership.disposal === null) {
+      ownership.work.seal();
+      this.initializedPluginIds.delete(resource);
+      // Install the promise before running any hooks, so retries and reentrant
+      // observers can only join the same cleanup. Do not replay a plugin hook.
+      ownership.disposal = Promise.resolve().then(async () => {
+        const failures: unknown[] = [];
+        for (const unsubscribe of [...ownership.subscriptions]) {
+          try { unsubscribe(); } catch (error) { failures.push(error); }
+        }
+        try { this.options.capabilities.unregister(resource); } catch (error) { failures.push(error); }
+        // The hook is responsible for signalling cancellation; a handler might
+        // not be able to drain until the hook aborts its Worker, PTY or request.
+        try { await plugin.shutdown(); } catch (error) { failures.push(error); }
+        await ownership.work.drain();
+        return failures;
+      }).finally(() => { ownership.disposed = true; });
+    }
     const failures: unknown[] = [];
     try {
-      await deadline.wait(ownership.stop.run(() => plugin.shutdown()), plugin.manifest.id);
-    } catch (error) { failures.push(error); }
-    for (const unsubscribe of [...ownership.subscriptions]) {
-      try { unsubscribe(); } catch (error) { failures.push(error); }
-    }
-    try { this.options.capabilities.unregister(plugin.manifest.id); } catch (error) { failures.push(error); }
-    if (ownership.stop.isComplete()) {
-      const index = this.ownedPlugins.indexOf(ownership);
-      if (index !== -1) this.ownedPlugins.splice(index, 1);
+      failures.push(...await deadline.wait(ownership.disposal, resource));
+    } catch (error) {
+      failures.push(error);
+    } finally {
+      if (ownership.disposed) {
+        const index = this.ownedPlugins.indexOf(ownership);
+        if (index !== -1) this.ownedPlugins.splice(index, 1);
+      }
     }
     if (failures.length > 0) {
       throw Object.assign(new AggregateError(failures, 'plugin_dispose_failed'), {
-        code: 'plugin_dispose_failed', resource: plugin.manifest.id
+        code: 'plugin_dispose_failed', resource
       });
     }
-  }
-
-  private assertActive(ownership: PluginOwnership): void {
-    if (!ownership.acceptingWork) throw new Error('plugin_context_closed');
   }
 
   getStatus(): PluginLoaderStatus {
@@ -159,14 +214,14 @@ type ScopedCapabilityRegistryOptions = {
   root: RocCapabilityRegistry;
   capabilityOwners: ReadonlyMap<string, string>;
   initializedPluginIds: ReadonlySet<string>;
-  assertActive(): void;
+  work: PluginWorkScope;
 };
 
 class ScopedCapabilityRegistry implements RocCapabilityRegistry {
   constructor(private readonly options: ScopedCapabilityRegistryOptions) {}
 
   declare(pluginId: string, descriptor: CapabilityDescriptor): void {
-    this.options.assertActive();
+    this.options.work.assertAccepting();
     if (pluginId !== this.options.plugin.manifest.id) {
       throw new Error('capability_plugin_mismatch');
     }
@@ -180,11 +235,11 @@ class ScopedCapabilityRegistry implements RocCapabilityRegistry {
     descriptor: CapabilityDescriptor<TInput, TOutput>,
     handler: CapabilityHandler<TInput, TOutput>
   ): void {
-    this.options.assertActive();
+    this.options.work.assertAccepting();
     if (pluginId !== this.options.plugin.manifest.id) {
       throw new Error('capability_plugin_mismatch');
     }
-    this.options.root.register(pluginId, descriptor, handler);
+    this.options.root.register(pluginId, descriptor, (input, context) => this.options.work.run(() => handler(input, context)));
   }
 
   unregister(pluginId: string): void {

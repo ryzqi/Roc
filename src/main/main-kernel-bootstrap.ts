@@ -85,17 +85,22 @@ export type MainKernelBootstrap = {
 };
 
 /** Keep leaf failures visible through nested plugin/kernel AggregateErrors, without logging arbitrary objects. */
-function summarizeShutdownCauses(root: unknown): Array<{message: string; code?: string; resource?: string}> {
+type ShutdownCause = {message: string; code?: string; resource?: string; blockers?: string[]};
+
+function summarizeShutdownCauses(root: unknown): ShutdownCause[] {
   const pending: unknown[] = [root];
   const visited = new Set<Error>();
-  const causes: Array<{message: string; code?: string; resource?: string}> = [];
+  const causes: ShutdownCause[] = [];
   for (let index = 0; index < pending.length && index < 16; index++) {
     const value = pending[index];
     if (!(value instanceof Error) || visited.has(value)) continue;
     visited.add(value);
     const code = 'code' in value && typeof value.code === 'string' ? value.code.slice(0, 128) : undefined;
     const resource = 'resource' in value && typeof value.resource === 'string' ? value.resource.slice(0, 160) : undefined;
-    causes.push({message: value.message.slice(0, 512), code, resource});
+    const blockers = 'blockers' in value && Array.isArray(value.blockers)
+      ? value.blockers.filter((id): id is string => typeof id === 'string').slice(0, 8).map(id => id.slice(0, 160))
+      : undefined;
+    causes.push({message: value.message.slice(0, 512), code, resource, blockers});
     if (value instanceof AggregateError) pending.push(...value.errors.slice(0, 8));
     if (value.cause instanceof Error) pending.push(value.cause);
   }
@@ -177,6 +182,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
   let preparing: Promise<void> | null = null;
   let starting: Promise<void> | null = null;
   let stopping: Promise<void> | null = null;
+  let closeRequested = false;
   let searchStop: Promise<void> | null = null;
   const stopSearch = () => searchStop ??= Promise.resolve().then(() => searchPlatform.shutdown());
   const closeLog = () => {
@@ -196,23 +202,29 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
     providerRuntimeService,
     performanceObserverService,
     start() {
-      if (stopping !== null) return Promise.reject(new Error('main_kernel_startup_cancelled'));
+      if (closeRequested) return Promise.reject(new Error('main_kernel_startup_cancelled'));
       starting ??= (async () => {
         try {
           // Record the preparation promise before the first asynchronous continuation.
           preparing = Promise.resolve().then(() => searchPlatform.initialize());
           await preparing;
-          if (stopping !== null) throw new Error('main_kernel_startup_cancelled');
+          if (closeRequested) throw new Error('main_kernel_startup_cancelled');
           await runtime.start();
-          if (stopping !== null) throw new Error('main_kernel_startup_cancelled');
+          if (closeRequested) throw new Error('main_kernel_startup_cancelled');
         } catch (error) {
           // A concurrent quit owns cleanup. Otherwise write the genuine startup
           // failure before Electron can perform its immediate unsuccessful exit.
-          if (stopping !== null) throw error;
+          if (closeRequested) throw error;
           logService.error('Application startup failed.', toLogError(error), { service: 'main' });
           const failures: unknown[] = [error];
-          try { await stopSearch(); } catch (cleanupError) { failures.push(cleanupError); }
-          try { await closeLog(); } catch (cleanupError) { failures.push(cleanupError); }
+          // If rollback exceeded its budget, the Electron host will still run
+          // the normal shutdown path. Keep shared services usable until then.
+          if (runtime.hasOutstandingResources()) {
+            try { await logService.flush(); } catch (cleanupError) { failures.push(cleanupError); }
+          } else {
+            try { await stopSearch(); } catch (cleanupError) { failures.push(cleanupError); }
+            try { await closeLog(); } catch (cleanupError) { failures.push(cleanupError); }
+          }
           if (failures.length > 1) throw new AggregateError(failures, 'main_kernel_startup_failed', {cause: error});
           throw error;
         }
@@ -223,6 +235,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
       runtime.startDatabaseMaintenance();
     },
     shutdown() {
+      closeRequested = true;
       stopping ??= Promise.resolve().then(async () => {
         const failures: Array<{phase: string; error: unknown}> = [];
         const attempt = async (phase: string, action: () => Promise<void>) => {
@@ -231,8 +244,21 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
         // Only the pre-kernel preparation is joined here. KernelRuntime owns
         // joining (and bounding) any migration/startup work that already began.
         if (preparing !== null) await attempt('prepare_search', () => preparing!);
-        await attempt('runtime', () => runtime.shutdown());
-        await attempt('search_health', stopSearch);
+        try {
+          await runtime.shutdown();
+        } catch (error) {
+          if (!runtime.hasOutstandingResources()) {
+            failures.push({phase: 'runtime', error});
+          } else {
+            logService.warn('Kernel is still draining; retrying cleanup once.', {
+              service: 'main', eventName: 'app.shutdown.retry', metadata: {causes: summarizeShutdownCauses(error)}
+            });
+            // A fresh deadline joins existing work; no plugin hook is replayed.
+            try { await runtime.shutdown(); }
+            catch (retryError) { failures.push({phase: 'runtime', error}, {phase: 'runtime_retry', error: retryError}); }
+          }
+        }
+        if (!runtime.hasOutstandingResources()) await attempt('search_health', stopSearch);
         if (failures.length === 0) {
           logService.info('Application shutdown complete.', {service: 'main', eventName: 'app.shutdown.completed'});
         } else {
@@ -242,8 +268,16 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
             });
           }
         }
-        await attempt('log', closeLog);
+        if (runtime.hasOutstandingResources()) {
+          // A live owner may still log or update search health. Flush diagnostics
+          // now, but don't dispose the services under it or claim a clean exit.
+          await attempt('log_flush', () => logService.flush());
+        } else {
+          await attempt('log', closeLog);
+        }
         if (failures.length > 0) throw new AggregateError(failures.map(failure => failure.error), 'main_kernel_shutdown_failed');
+      }).finally(() => {
+        if (runtime.hasOutstandingResources()) stopping = null;
       });
       return stopping;
     },

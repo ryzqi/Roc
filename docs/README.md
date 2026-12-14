@@ -10,7 +10,7 @@
 | 开发、测试与维护 | [开发指南](development.md)、[原生界面验收](development.md#原生界面验收入口)、[数据库维护](database-storage.md)、[发布](github-releases.md) |
 | 用知识库写论文 | [Wiki 与原文检索](research-rag-wiki.md#论文写作wiki-导航与原文检索互补)、[写作与检查](research-writing-checks.md#agent-写作顺序)、[科研交付](research-exports.md) |
 | 维护 Agent | [上下文与工具](agent-harness.md)、[记忆](agent-memory.md)、[缓存测量](research-performance.md#提示缓存与工具选择) |
-| 理解实现合同 | 下方专题文档；领域术语统一见 [CONTEXT](../CONTEXT.md)，架构取舍见 [ADR](#架构决定) |
+| 理解实现合同 | [架构与升级路径](architecture.md)、下方专题文档；领域术语统一见 [CONTEXT](../CONTEXT.md)，架构取舍见 [ADR](#架构决定) |
 | 运行或复核评测 | [评测指南](../evaluation/README.md)、[Scientific RAG](scientific-rag/README.md)、[语料合同](../evaluation/corpora/scientific-rag/README.md) |
 | 准备随包资源 | [科研工具链](../resources/research-runtime/README.md)、[解析模型](../resources/research-models/README.md)、[内置技能](builtin-skills.md) |
 
@@ -101,6 +101,7 @@ ADR 记录决定、理由与代价，功能操作由上面的专题维护。项�
 | [0028](adr/0028-execution-task-ownership.md) | 执行协议共享，根任务与节点事实归一个持久所有者 |
 | [0029](adr/0029-scientific-verification-boundaries.md) | 科研核验建议与人工证据决定分开保存 |
 | [0030](adr/0030-required-skill-contracts.md) | 十一阶段 Skill 必填 Manifest，共用上下文装配 |
+| [0031](adr/0031-owned-runtime-drain.md) | 异步所有权、依赖保持与有界关停 |
 
 视觉与动效的实现规范是 [tokens.css](../src/renderer/styles/tokens.css) 和 [motion.ts](../src/renderer/shared/motion.ts)；文档不复制一套 token。工具链与许可证见 [research-runtime](../resources/research-runtime/README.md)，阶段技能见 [research-skills](../resources/research-skills)。
 

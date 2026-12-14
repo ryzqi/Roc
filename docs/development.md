@@ -22,6 +22,7 @@ Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查�
 | 属性回归 | `pnpm test:property`；生成输入、历史覆盖清单与失败复跑见[属性测试](property-tests.md) |
 | Renderer | `pnpm test:renderer`；构建后执行 `pnpm check:renderer-chunks`，界面变更检查实际尺寸、键盘和主题 |
 | UI 审计 | `pnpm audit:design`、`pnpm audit:motion`、`pnpm audit:layout`。布局审计会准备隔离夹具。 |
+| Kernel 与插件关停 | `node --test tests/unit/kernel-rollback.test.mjs tests/unit/main-kernel-startup.test.mjs tests/unit/event-bus.test.mjs`；契约见 [ADR 0031](adr/0031-owned-runtime-drain.md)。 |
 | Agent 与 MCP 生命周期 | `node --test tests/unit/chat-run-event-queue.test.mjs tests/unit/agent-active-run-lifecycle.test.mjs tests/unit/mcp-session-lifetime.test.mjs` |
 | 工具目录、发现与角色 | [Agent harness 回归入口](agent-harness.md#回归与评测)；`node scripts/generate-tool-inventory.mjs --check` 核对实际工具清单 |
 | 文献获取 | `pnpm test:literature-acquisition`；完整入库接缝见[文献自动入库](research-literature-acquisition.md) |

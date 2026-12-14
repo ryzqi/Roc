@@ -25,6 +25,12 @@ export type WritingContextDependencies = {
   /** Separate effective identities; callers must not include unrelated configuration revisions. */
   configIdentity?(): {retrieval: unknown; knowledge: unknown};
 };
+// This use case may read the named owners and append its receipt; it does
+// not get a second copy of project, manuscript, task or evidence state.
+type WritingContextStore = Pick<ResearchRepository,
+  'getProject' | 'getArtifact' | 'requireEditableArtifact' | 'getWorkflow' | 'addProvenance' |
+  'evidence' | 'manuscripts' | 'documents' | 'scientificIndex' | 'scientificExtraction' | 'wiki' | 'knowledge'>;
+
 const hash = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const unique = <T>(values: T[]): T[] => [...new Map(values.map(value => [hash(value), value])).values()];
 const errorCode = (error: unknown): string => error instanceof Error ? error.message.split(':')[0] : 'unknown';
@@ -44,7 +50,7 @@ const factSources = (fact: WritingContextReceipt['facts'][number]) => [...fact.e
 
 /** A durable, source-checked preparation receipt. Claims and the manuscript remain their existing owners. */
 export class WritingContextService {
-  constructor(private readonly repository: ResearchRepository, private readonly dependencies: WritingContextDependencies,
+  constructor(private readonly repository: WritingContextStore, private readonly dependencies: WritingContextDependencies,
     private readonly db: Database, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async prepare(input: PrepareWritingContextRequest, signal = new AbortController().signal): Promise<WritingContextResult> {
@@ -54,9 +60,10 @@ export class WritingContextService {
     const projectGoal = [project.title, project.description].filter(Boolean).join('\n');
     const guard = (): void => {
       signal.throwIfAborted();
-      if (hash(this.anchor(request, true)) !== artifactDigest ||
-        hash([this.repository.getProject(request.projectId).title, this.repository.getProject(request.projectId).description]) !==
-        hash([project.title, project.description])) throw new Error('research_writing_artifact_changed');
+      const currentAnchor = this.anchor(request, true);
+      const currentProject = this.repository.getProject(request.projectId);
+      if (hash(currentAnchor) !== artifactDigest || currentProject.title !== project.title ||
+        currentProject.description !== project.description) throw new Error('research_writing_artifact_changed');
       if (hash(this.config()) !== hash(config)) throw new Error('research_writing_config_changed');
     };
     guard();
@@ -69,6 +76,7 @@ export class WritingContextService {
         projectId: request.projectId, query: text, documentIds,
         limit: focused ? 8 : 20, candidateLimit: focused ? 32 : 100, ...(focused ? {planning: 'rules'} : {})
       }), retrievalSignal));
+      retrievalSignal.throwIfAborted();
       guard();
       const scope = new Set(documentIds);
       if (result.projectId !== request.projectId || result.rounds.some(round => round.plan.scope.projectId !== request.projectId)) {
@@ -80,15 +88,36 @@ export class WritingContextService {
       }
       return result;
     };
-    // Discovery runs alongside (and never narrows) the ordinary original-text searches.
-    const [{view: wikiNavigation, stamps: wiki}] = await Promise.all([
-      writingWikiNavigation(this.repository, request, signal),
-      (async () => {
+    // The routes are independent evidence strategies but belong to one operation.
+    // On a hard failure, cancel the sibling, then join it before releasing the
+    // capability and its database lifetime. An optional Wiki miss still degrades normally.
+    const routeStop = new AbortController();
+    const routeSignal = AbortSignal.any([signal, routeStop.signal]);
+    let failure: {error: unknown} | undefined;
+    const runRoute = async <T>(work: () => Promise<T>): Promise<T> => {
+      try {
+        routeSignal.throwIfAborted();
+        return await work();
+      } catch (error) {
+        failure ??= {error};
+        routeStop.abort(failure.error);
+        throw error;
+      }
+    };
+    const [navigation, originals] = await Promise.allSettled([
+      runRoute(() => writingWikiNavigation(this.repository, request, routeSignal)),
+      runRoute(async () => {
         for (const text of [query, `${query}\nlimitations counterevidence negative results 局限性 反面证据`]) {
-          retrievals.push(await retrieve(text, request.documentIds));
+          routeSignal.throwIfAborted();
+          retrievals.push(await retrieve(text, request.documentIds, false, routeSignal));
         }
-      })()
+      })
     ]);
+    signal.throwIfAborted();
+    if (failure !== undefined) throw failure.error;
+    if (navigation.status === 'rejected') throw navigation.reason;
+    if (originals.status === 'rejected') throw originals.reason;
+    const {view: wikiNavigation, stamps: wiki} = navigation.value;
     guard();
     if (wikiNavigation.status !== 'matched') limitations.push(wikiNavigation.status === 'no_match'
       ? '未找到项目和论文范围内可用的当前 Wiki 导航；本次材料由原文检索提供。'

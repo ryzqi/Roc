@@ -183,6 +183,9 @@ export class KernelRuntime {
     return this.shutdownAttempt;
   }
 
+  /** A rejected shutdown can still own a lease, connections or startup work. */
+  hasOutstandingResources(): boolean { return this.startup !== null || this.ownership !== null; }
+
   private async stopResources(deadline: ShutdownDeadline): Promise<void> {
     if (this.startup !== null) {
       // Startup still owns migration/initialization work. Do not close beneath it.
@@ -200,8 +203,17 @@ export class KernelRuntime {
     const stopMaintenance = () => deadline.wait(
       ownership.maintenanceStop.run(() => infrastructure?.maintenanceService.stopAndWait()), 'database_maintenance');
     const stopPlugins = () => infrastructure?.loader.shutdown(deadline);
-    for (const stop of pluginsFirst ? [stopPlugins, stopMaintenance] : [stopMaintenance, stopPlugins]) {
+    const attempt = async (stop: () => Promise<void> | undefined) => {
       try { await stop(); } catch (error) { failures.push(error); }
+    };
+    if (pluginsFirst) {
+      // Startup rollback may have partially constructed the maintenance owner.
+      await attempt(stopPlugins);
+      await attempt(stopMaintenance);
+    } else {
+      // Signal both owners without letting a stalled maintenance job consume
+      // the whole budget before plugin cancellation has even started.
+      await Promise.all([attempt(stopMaintenance), attempt(stopPlugins)]);
     }
     if (ownership.maintenanceStop.isComplete() && !infrastructure?.loader.hasOutstandingShutdown()) {
       try {

@@ -590,3 +590,39 @@ test('a scoped writer gets no Wiki section mixing an excluded paper, even if one
     assert.ok(!JSON.stringify(result).includes('Private mixed scope synthesis'));
   } finally {await f.close();}
 });
+
+test('a failed original retrieval cancels and joins its Wiki sibling without publishing a receipt', async () => {
+  const f = await fixture();
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const failure = new Error('fixture_original_retrieval_failed');
+  let wikiSignal, wikiFinished = false, completed = false;
+  f.repository.wiki.search = async (_project, _query, _offset, _filter, options) => {
+    wikiSignal = options.signal;
+    entered.resolve();
+    await release.promise; // transport cleanup may take time after abort
+    wikiFinished = true;
+    wikiSignal.throwIfAborted();
+    return {pages: [], mode:'list', degradation:null};
+  };
+  f.dependencies.query = async () => { await entered.promise; throw failure; };
+  const result = f.service.prepare(f.request).then(
+    value => { completed = true; return {value}; },
+    error => { completed = true; return {error}; }
+  );
+  try {
+    await entered.promise;
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(wikiSignal.aborted, true);
+    assert.equal(wikiFinished, false);
+    assert.equal(completed, false, 'failure must not detach a live sibling');
+    release.resolve();
+    assert.deepEqual(await result, {error: failure});
+    assert.equal(f.repository.evidence.list(f.project.id).length, 0);
+    assert.equal(f.repository.listProvenance({projectId:f.project.id}).length, 0);
+  } finally {
+    release.resolve();
+    await result;
+    await f.close();
+  }
+});

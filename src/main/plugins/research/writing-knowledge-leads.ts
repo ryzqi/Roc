@@ -10,7 +10,7 @@ const clip = (text: string, limit: number): string => {
 };
 
 /** Preserve generic index discoveries as navigation, never as scientific source refs or saved Evidence. */
-export function writingKnowledgeLeads(repository: ResearchRepository,
+export function writingKnowledgeLeads(repository: Pick<ResearchRepository, 'knowledge'>,
   request: Pick<PrepareWritingContextRequest, 'projectId' | 'documentIds'>,
   retrievals: readonly ScientificQueryResult[]): KnowledgeLead[] {
   // A broad fallback cannot establish membership in an explicitly selected scientific document scope.
@@ -55,7 +55,7 @@ export function writingKnowledgeLeads(repository: ResearchRepository,
 }
 
 /** Effect replay must not return a lead after its indexed version or project ownership changes. */
-export function assertWritingKnowledgeLeadsCurrent(repository: ResearchRepository, projectId: string,
+export function assertWritingKnowledgeLeadsCurrent(repository: Pick<ResearchRepository, 'knowledge'>, projectId: string,
   leads: readonly KnowledgeLead[]): void {
   for (const lead of leads) {
     const current = repository.knowledge.chunkVersion(lead.chunkId, projectId);

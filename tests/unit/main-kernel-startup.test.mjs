@@ -44,6 +44,31 @@ before(async () => {
           });
           assert.deepEqual(order, ['runtime', 'search']);
           process.exit(0);
+        } else if (mode === 'shutdown-recovers-owned-work' || mode === 'shutdown-retains-owned-work') {
+          const order = [];
+          const timeout = new Error('fixture_drain_timed_out');
+          let owned = true, attempts = 0;
+          kernel.runtime.hasOutstandingResources = () => owned;
+          kernel.runtime.shutdown = async () => {
+            order.push('runtime');
+            attempts++;
+            if (attempts === 1 || (attempts === 2 && mode === 'shutdown-retains-owned-work')) throw timeout;
+            owned = false;
+          };
+          kernel.searchPlatform.shutdown = async () => { order.push('search'); };
+          if (mode === 'shutdown-retains-owned-work') {
+            await assert.rejects(kernel.shutdown(), error =>
+              error.message === 'main_kernel_shutdown_failed' && error.errors.includes(timeout));
+            assert.deepEqual(order, ['runtime', 'runtime']);
+            await assert.rejects(kernel.start(), /main_kernel_startup_cancelled/);
+          }
+          await kernel.shutdown();
+          assert.deepEqual(order, mode === 'shutdown-retains-owned-work'
+            ? ['runtime', 'runtime', 'runtime', 'search'] : ['runtime', 'runtime', 'search']);
+          assert.equal(owned, false);
+          await kernel.shutdown();
+          assert.equal(order.filter(item => item === 'search').length, 1);
+          process.exit(0);
         } else if (mode === 'quit-during-preparation') {
           let release;
           let runtimeStarts = 0, runtimeStops = 0, searchStops = 0;
@@ -122,4 +147,18 @@ test('quit during search preparation joins it without starting a late kernel', a
   const {events} = await run('quit-during-preparation', 0);
   assert.equal(events.filter(event => event.eventName === 'app.shutdown.completed').length, 1);
   assert.ok(events.every(event => event.eventName !== 'app.shutdown.failed'));
+});
+
+
+test('application retries a pending kernel drain once and flushes search only after recovery', async () => {
+  const {events} = await run('shutdown-recovers-owned-work', 0);
+  assert.equal(events.filter(event => event.eventName === 'app.shutdown.retry').length, 1);
+  assert.equal(events.filter(event => event.eventName === 'app.shutdown.completed').length, 1);
+});
+
+test('a terminal timeout preserves shared owners and admits no restart; an explicit retry joins cleanup', async () => {
+  const {events} = await run('shutdown-retains-owned-work', 0);
+  assert.equal(events.filter(event => event.eventName === 'app.shutdown.retry').length, 1);
+  assert.ok(events.some(event => event.eventName === 'app.shutdown.failed' && event.metadata.phase === 'runtime_retry'));
+  assert.equal(events.filter(event => event.eventName === 'app.shutdown.completed').length, 1);
 });

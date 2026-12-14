@@ -19,7 +19,7 @@ const compact = (value: string): string => value.toLocaleLowerCase().replace(/\s
 const quantity = (value: string): string => value.replace(/\s+/gu, '').replaceAll('％', '%');
 
 /** Host checks expose observable grounding gaps. They never infer scientific approval from matching text. */
-export function checkWritingClaim(repository: ResearchRepository, claim: ResearchClaim, receipt: WritingContextReceipt,
+export function checkWritingClaim(repository: Pick<ResearchRepository, 'evidence'>, claim: ResearchClaim, receipt: WritingContextReceipt,
   location: Partial<WritingGroundingIssue>): WritingGroundingIssue[] {
   const issues: WritingGroundingIssue[] = [];
   const add = (code: WritingGroundingIssue['code'], message: string,
