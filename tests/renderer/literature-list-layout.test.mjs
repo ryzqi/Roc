@@ -32,6 +32,9 @@ before(async()=>{
         const [all,setAll]=useState(()=>Array.from({length:count},(_,index)=>record(count===1?'paper-layout':'paper-'+index,index)));
         const [category,setCategory]=useState(null),[selectedId,setSelected]=useState(initialSelection),[query,setQuery]=useState(''),[includeArchived,setIncludeArchived]=useState(false),[status,setStatus]=useState('ready');
         const [projectId,setProjectId]=useState('project-layout'),[shown,setShown]=useState(true);
+        const [documentStatuses,setStatuses]=useState(new Map());
+        window.setReadyIds=ids=>setStatuses(new Map(ids.map(id=>[id,{libraryItemId:id,
+          documents:[{status:'ready',currentParseId:'parse',indexStatus:'ready'}]}])));
         const [writable,setWritable]=useState(true);window.setLibraryWritable=value=>flushSync(()=>setWritable(value));
         const items=useMemo(()=>all.filter(item=>item.metadata.title.includes(query)),[all,query]);
         const client=useMemo(()=>({api:{window:{showContextMenu:async menu=>{
@@ -45,8 +48,8 @@ before(async()=>{
         window.replaceLibraryResults=removedId=>flushSync(()=>{setAll(current=>current.filter(item=>item.id!==removedId));setQuery('Agent');});
         window.reverseLibraryTitles=()=>setAll(current=>current.map((item,index)=>({...item,
           metadata:{...item.metadata,title:String(current.length-index)+' Agent paper'}})));
-        const store={items,status,error:status==='error'?'Library unavailable':null,query,selectedId,projectId,includeArchived,writable,
-          total:items.length,hasMore:false,loadingMore:false,loadMoreError:null,loadMore:()=>{},requestImport:()=>{window.importRequested=true;},
+        const store={items,status,documentStatuses,error:status==='error'?'Library unavailable':null,query,selectedId,projectId,includeArchived,writable,
+          total:items.length,hasMore:false,loadingMore:false,loadMoreError:null,loadMore:()=>{},linkItem:async()=>true,requestImport:()=>{window.importRequested=true;},
           documentsStatus:'ready',documents:[{libraryItemId:selectedId,currentParseId:'parse',status:'ready'}],
           action:{error:null},assistant:{pending:false,error:null},setQuery,reload:()=>{window.reloads++;setStatus('ready');},setIncludeArchived,select:id=>{window.opened.push(id);setSelected(id);},
           askAssistantAboutItem:async item=>{window.asked.push(item.id);return true;},client};
@@ -231,6 +234,99 @@ test('literature search shows one outer focus ring for mouse and keyboard focus'
   await expect(frame).toHaveCSS('outline-style','solid');
 });
 
+
+test('literature search hands focus to results, respects composition and recovers from no matches',async()=>{
+  await page.evaluate(()=>mount(3,null));
+  const search=page.getByTestId('literature-search');
+  await search.fill('Agent');
+  await search.dispatchEvent('compositionstart');
+  await page.keyboard.press('ArrowDown');
+  await expect(search).toBeFocused();
+  await search.dispatchEvent('compositionend');
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('literature-row-paper-0')).toBeFocused();
+  assert.deepEqual(await page.evaluate(()=>window.opened),[]);
+  await search.fill('absent');
+  await page.getByRole('button',{name:'清除搜索'}).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await search.fill('Agent');
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+});
+
+test('selected status stays visible at zero and can be cleared without losing the search',async()=>{
+  await page.evaluate(()=>{mount(3,null);window.setReadyIds(['paper-1']);});
+  const search=page.getByTestId('literature-search');
+  await search.fill('Agent');
+  await openFilters();
+  const ready=page.getByTestId('literature-status-filter-ready');
+  await ready.click();
+  await closeFilters();
+  await expect(page.getByTestId('literature-clear-status')).toContainText('就绪 1 篇');
+  await page.evaluate(()=>window.setReadyIds([]));
+  await expect(page.getByTestId('literature-empty')).toContainText('就绪');
+  await openFilters();
+  await expect(ready).toBeChecked();
+  await expect(ready).toHaveAttribute('title','就绪 0 篇');
+  await closeFilters();
+  await page.getByTestId('literature-clear-status').click();
+  await expect(search).toHaveValue('Agent');
+  await expect(page.locator('.library-row')).toHaveCount(3);
+  await expect(page.getByTestId('literature-filter-toggle')).toBeFocused();
+});
+
+test('papers leaving a status filter do not silently rejoin a batch when they return',async()=>{
+  await page.evaluate(()=>{mount(3,null);window.setReadyIds(['paper-0','paper-1']);});
+  await openFilters();
+  await page.getByTestId('literature-status-filter-ready').click();
+  await closeFilters();
+  const bulk=page.getByTestId('literature-bulk-actions');
+  await page.getByTestId('literature-row-paper-0').press('Meta+a');
+  await expect(bulk).toContainText('已选 2 篇');
+  await page.evaluate(()=>window.setReadyIds(['paper-0']));
+  await expect(bulk).toContainText('已选 1 篇');
+  await page.evaluate(()=>window.setReadyIds(['paper-0','paper-1','paper-2']));
+  await expect(page.getByTestId('literature-clear-status')).toContainText('就绪 3 篇');
+  await expect(page.getByTestId('literature-row-paper-1').locator('..').getByRole('checkbox')).not.toBeChecked();
+  await expect(bulk).toContainText('已选 1 篇');
+});
+
+test('bulk controls leave the last paper reachable in narrow and wide lists',async()=>{
+  const audit=await readFile('scripts/ui-audit/clip-audit.js','utf8');
+  for(const [width,count,theme] of [[240,200,'light'],[170,20,'dark'],[720,200,'dark']]){
+    await page.evaluate(({width,count,theme})=>{
+      mount(count,null);
+      document.documentElement.dataset.theme=theme;
+      document.querySelector('[data-testid="navigation"]').style.width=width+'px';
+    },{width,count,theme});
+    const list=page.getByTestId('literature-list');
+    const first=page.getByTestId('literature-row-paper-0');
+    await first.focus();
+    await page.keyboard.press('Meta+a');
+    const bulk=page.getByTestId('literature-bulk-actions');
+    await expect(bulk).toContainText('已选 '+count+' 篇');
+    await page.keyboard.press('End');
+    const last=page.getByTestId('literature-row-paper-'+(count-1));
+    await expect(last).toBeFocused();
+    await page.getByTestId('literature-selection-done').hover();
+    if(process.env.ROC_WORKSPACE_CAPTURE) {
+      await mkdir(process.env.ROC_WORKSPACE_CAPTURE,{recursive:true});
+      await list.screenshot({path:join(process.env.ROC_WORKSPACE_CAPTURE,`selection-${width}.png`)});
+    }
+    const result=await page.evaluate(source=>(0,eval)(source)({root:'#root',viewport:true}),audit);
+    assert.equal(result.cut,0,JSON.stringify(result.issues));
+    assert.equal(await list.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);
+    const row=await last.boundingBox(),bar=await bulk.boundingBox();
+    assert.ok(row.y+row.height<=bar.y+1,JSON.stringify({width,row,bar}));
+    await last.locator('..').getByRole('checkbox').uncheck();
+    await expect(bulk).toContainText('已选 '+(count-1)+' 篇');
+    await page.getByTestId('literature-selection-done').click();
+    await expect(bulk).toHaveCount(0);
+    await expect(page.getByTestId('literature-filter-toggle')).toBeFocused();
+  }
+});
 
 test('literature row hover uses one continuous highlight for selected and unselected papers',async()=>{
   await page.evaluate(()=>mount(2,'paper-0'));

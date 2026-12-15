@@ -97,7 +97,7 @@ export function useLibraryKeyboardNav({literature, scope, focusKey, items, entry
         }
       }
       row.focus({preventScroll: true});
-      if (!current.virtualize) row.scrollIntoView({block: 'nearest'});
+      row.scrollIntoView({block: 'nearest'});
     };
     if (current.virtualize) virtualizerRef.current?.scrollIntoView({index, behavior: 'auto',
       done: () => {requestAnimationFrame(focusMountedRow);}});

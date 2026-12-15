@@ -22,7 +22,7 @@ import {ListMotion} from '../shared/ListMotion';
 import {useScrollPause} from '../shared/hooks/use-scroll-pause';
 import {LibraryLoading} from './LibraryLoading';
 import {AnimatedCount} from '../shared/AnimatedCount';
-import {LibraryToolbar} from './LibraryToolbar';
+import {LibraryToolbar, STATUS_LABELS} from './LibraryToolbar';
 import {BulkCitationActions} from './LibraryBulkCitationActions';
 import {useLibraryKeyboardNav} from './use-library-keyboard-nav';
 import {useLibraryBatchSelection} from './use-library-batch-selection';
@@ -62,13 +62,23 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
   const literature = useLiterature();
   const {scope, writable, mountedRef, isCurrent} = useLibraryListScope(literature, writableOverride);
   const removal = useLibraryRemoval(literature);
-  const {searchDraft, setSearchDraft, sort, setSort, statusGroup, setStatusGroup, filtersOpen, setFiltersOpen} =
-    useLibraryFilters(literature.query, scope);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const filterRef = useRef<HTMLButtonElement>(null);
+  const {sort, setSort, statusGroup, setStatusGroup, filtersOpen, setFiltersOpen} = useLibraryFilters(scope);
+  const clearStatus = (): void => {
+    setStatusGroup('all');
+    filterRef.current?.focus({preventScroll: true});
+  };
+  const clearSearch = (): void => {
+    literature.setQuery('');
+    searchRef.current?.focus({preventScroll: true});
+  };
   const selectionKey = JSON.stringify([literature.query, literature.includeArchived, entryType, statusGroup]);
   const focusKey = JSON.stringify([selectionKey, sort]);
   const {items, statusCounts, requestedIds} = useLibraryListResults(literature, entryType, sort, statusGroup, removal.hiddenIds);
   const {selecting, checkedIds, checkedItems, toggleSelection, setChecked, selectAll, clearSelection} =
-    useLibraryBatchSelection(scope, selectionKey, literature.items, items, removal.hiddenIds);
+    useLibraryBatchSelection(scope, selectionKey, literature.items, items);
+  const selectResults = (enabled: boolean): void => selectAll(enabled ? items.map(item => item.id) : []);
   const checkedItemsKey = checkedItems.map(item => item.id).join(':');
   const selectedDocuments = useMemo(() => literature.documentsStatus === 'ready'
     ? literature.documents.filter(document => document.libraryItemId === literature.selectedId) : undefined,
@@ -85,6 +95,22 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     const cleanup = scrollPause(node);
     return () => {if (listBodyRef.current === node) listBodyRef.current = null; cleanup?.();};
   }, [listBodyRef, scrollPause]);
+  // The actions wrap in the sidebar. Reserve scroll room without resizing the
+  // virtual viewport or shifting rows when the first checkbox is selected.
+  const observeActions = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const body = listBodyRef.current;
+      if (!body || !entry) return;
+      const height = entry.borderBoxSize[0]?.blockSize ?? 0;
+      body.style.setProperty('--library-actions-height', `${height}px`);
+      if (height && body.contains(document.activeElement)) {
+        document.activeElement?.closest('.library-row')?.scrollIntoView({block: 'nearest'});
+      }
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [listBodyRef]);
   const currentRef = useRef({literature, items, onOpenItem, onReadItem, removal, copyItem, setChecked, openMenu});
   currentRef.current = {literature, items, onOpenItem, onReadItem, removal, copyItem, setChecked, openMenu};
   // Idle rows receive one stable action object. Live scopes and data are read at
@@ -106,7 +132,8 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     menu(item, target, point) {currentRef.current.openMenu(item, target, point);}
   }), [navigation.actions]);
   const unfilteredEmpty = literature.status === 'ready' && literature.items.length === 0 &&
-    literature.query.trim().length === 0 && entryType === null && !literature.includeArchived;
+    literature.query.trim().length === 0 && entryType === null && statusGroup === 'all' && !literature.includeArchived && !selecting;
+  const noSearchMatches = literature.query.trim().length > 0 && literature.items.length === 0;
   const feedbackError = menuError ?? currentIngestion?.error ?? removal.error ?? (currentCopy ? copy.error : null) ?? (showActionError ? literature.action.error : null);
   const renderRow = (_index: number, item: ResearchLibraryItem): React.JSX.Element => <LibraryPaperRow item={item}
     selected={item.id === literature.selectedId} selecting={selecting} checked={checkedIds.has(item.id)}
@@ -116,17 +143,31 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
 
   return <div className="library-list" data-compact={compact} data-selecting={selecting} data-testid="literature-list"
     onScrollCapture={() => {if (menu !== null) setMenu(null);}}
+    onKeyDown={event => {
+      if (!selecting || event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing ||
+        event.nativeEvent.keyCode === 229 || filtersOpen || currentMenu || currentDelete ||
+        !(event.target instanceof Node) || !event.currentTarget.contains(event.target) || event.target === searchRef.current) return;
+      event.preventDefault();
+      toggleSelection();
+      if (!listBodyRef.current?.contains(event.target)) filterRef.current?.focus({preventScroll: true});
+    }}
     {...dropHandlers}>
-    <LibraryToolbar empty={unfilteredEmpty} search={searchDraft} onSearch={value => {setSearchDraft(value); literature.setQuery(value);}}
+    <LibraryToolbar empty={unfilteredEmpty} searchRef={searchRef} filterRef={filterRef}
+      focusFirstResult={() => focusRow(0, () => document.activeElement === searchRef.current)}
       statusGroup={statusGroup} statusCounts={statusCounts} setStatusGroup={setStatusGroup} sort={sort} setSort={setSort}
       filtersOpen={filtersOpen} setFiltersOpen={setFiltersOpen} literature={literature} selecting={selecting}
-      onToggleSelection={() => {toggleSelection(); setFiltersOpen(false);}} canSelectAll={items.length > 0}
-      allSelected={items.length > 0 && checkedItems.length === items.length}
-      onSelectAll={enabled => selectAll(enabled ? items.map(item => item.id) : [])}
+      onToggleSelection={() => {toggleSelection(); setFiltersOpen(false);}}
+      resultCount={items.length} selectedCount={checkedItems.length} onSelectAll={selectResults}
       writable={writable} onRequestImport={onRequestImport}/>
     <div ref={setListBody} className="library-list-body" data-testid="literature-list-body" role="group"
       aria-label="文献列表导航" tabIndex={-1} onKeyDown={event => {
-        if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
+        if (event.defaultPrevented || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'a' && items.length > 0) {
+          event.preventDefault();
+          selectResults(true);
+          return;
+        }
+        if (event.target !== event.currentTarget && !(event.target instanceof HTMLInputElement && event.target.type === 'checkbox')) return;
         const next = event.key === 'ArrowDown' ? Math.min(items.length - 1, activeIndex + 1)
           : event.key === 'ArrowUp' ? Math.max(0, activeIndex - 1) : event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 : null;
         if (next !== null) {event.preventDefault(); focusRow(next);}
@@ -142,11 +183,12 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
             </div>
           </div>
             : items.length === 0 && literature.status === 'ready' ? <EmptyState compact icon={BookOpen}
-              title={statusGroup !== 'all' ? '当前状态没有文献'
+              title={noSearchMatches ? '没有匹配的文献'
+                : statusGroup !== 'all' ? `已加载的文献中没有「${STATUS_LABELS[statusGroup]}」的条目`
                 : entryType !== null && literature.hasMore ? '已加载文献中没有当前分类'
                   : literature.query.trim().length > 0 ? '没有匹配的文献' : entryType !== null ? '当前分类没有文献' : '尚无文献'}
-              action={statusGroup !== 'all' ? {label: '清除状态筛选', onClick: () => setStatusGroup('all')}
-                : literature.query.trim().length > 0 ? {label: '清除搜索', onClick: () => literature.setQuery('')} : undefined}
+              action={!noSearchMatches && statusGroup !== 'all' ? {label: '清除状态筛选', onClick: clearStatus}
+                : literature.query.trim().length > 0 ? {label: '清除搜索', onClick: clearSearch} : undefined}
               testId="literature-empty"/>
               : virtualize ? <LazyBoundary fallback={<p role="status" className="p-3 text-ink-muted">正在准备文献列表…</p>}>
                 <LazyLibraryVirtualizedRows ref={setVirtualizerRef} items={items} initialIndex={Math.max(0, selectedIndex)}
@@ -160,19 +202,25 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
     </div>
     {literature.status === 'ready' ? <div className="library-list-footer">
       <span data-testid="literature-count">已加载 <AnimatedCount value={literature.items.length}/> / <AnimatedCount value={literature.total ?? literature.items.length}/> 条</span>
-      {entryType !== null ? <span>当前分类 {items.length.toLocaleString('zh-CN')} 条</span> : null}
-      {statusGroup !== 'all' ? <span>已加载文献状态</span> : null}
+      {entryType !== null ? <span>当前分类 {statusCounts.all.toLocaleString('zh-CN')} 条</span> : null}
+      {statusGroup !== 'all' ? <button type="button" className="library-clear-status" data-testid="literature-clear-status"
+        title="清除状态筛选" aria-label={`清除「${STATUS_LABELS[statusGroup]}」筛选`} onClick={clearStatus}>
+        {STATUS_LABELS[statusGroup]} {items.length.toLocaleString('zh-CN')} 篇 <DesktopIcon glyph={X}/>
+      </button> : null}
       {literature.includeArchived ? <span>含已归档</span> : null}
       {literature.hasMore ? <button type="button" className={formSecondaryButtonClass} data-testid="literature-load-more"
         disabled={literature.loadingMore || literature.refreshing} aria-busy={literature.loadingMore} onClick={literature.loadMore}>
         {literature.loadingMore ? '正在加载…' : literature.loadMoreError === null ? '加载更多' : '重试加载'}
       </button> : null}
     </div> : null}
-    <div className="library-floating-actions">
+    <div ref={observeActions} className="library-floating-actions">
       <AnimatePresence initial={false}>
       {selecting && checkedItems.length > 0 ? <LibraryPresence key="bulk"><BulkCitationActions key={checkedItemsKey} items={checkedItems}
         literature={literature} isCurrent={isCurrent} canRemove={canRemove} pendingRemoval={removal.pending}
-        onRemove={() => removal.remove(checkedItems)} onClear={clearSelection}/></LibraryPresence> : null}
+        onRemove={() => removal.remove(checkedItems)} onClear={() => {
+          clearSelection();
+          listBodyRef.current?.focus({preventScroll: true});
+        }}/></LibraryPresence> : null}
       {removal.undoCount > 0 ? <LibraryPresence key="undo"><div className="library-undo-toast" data-testid="literature-undo-toast" role="status">
         <span>已移除 {removal.undoCount.toLocaleString('zh-CN')} 篇</span>
         {writable ? <button type="button" onClick={event => undoRemoval(event.currentTarget)} disabled={removal.pending} data-testid="literature-undo">

@@ -102,6 +102,47 @@ test('manual pages keep the total honest, retry in place and retain selection wi
   await page.waitForFunction(() => window.store.selected?.id === 'project-a-430');
 });
 
+test('quick selection covers only loaded matches and becomes partial after loading more', async () => {
+  await page.evaluate(() => window.mount());
+  const row = page.getByTestId('literature-row-project-a-0');
+  await row.hover();
+  const first = row.locator('..').getByRole('checkbox');
+  await expect(first).toBeVisible();
+  await first.check();
+  const all = page.getByTestId('literature-select-all');
+  const bulk = page.getByTestId('literature-bulk-actions');
+  await expect(bulk).toContainText('已选 1 篇');
+  await expect(all).toHaveAccessibleName(/200 篇/);
+  assert.equal(await all.evaluate(input => input.indeterminate), true);
+  await first.press('ArrowDown');
+  await expect(page.getByTestId('literature-row-project-a-1')).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(bulk).toContainText('已选 2 篇');
+  await all.check();
+  await expect(bulk).toContainText('已选 200 篇');
+  await page.getByTestId('literature-load-more').click();
+  await expect(all).toHaveAccessibleName(/400 篇/);
+  assert.equal(await all.evaluate(input => input.indeterminate), true);
+  await expect(bulk).toContainText('已选 200 篇');
+  await row.focus();
+  await page.keyboard.press('Meta+a');
+  await expect(all).toBeChecked();
+  await expect(bulk).toContainText('已选 400 篇');
+  await page.keyboard.press('Escape');
+  await expect(bulk).toHaveCount(0);
+  await expect(all).toHaveCount(0);
+  await expect(row).toBeFocused();
+  await page.keyboard.press('Meta+a');
+  await page.getByTestId('literature-bulk-clear').click();
+  await expect(page.getByTestId('literature-list-body')).toBeFocused();
+  await expect(all).not.toBeChecked();
+  await all.check();
+  await all.press('Escape');
+  await expect(all).toHaveCount(0);
+  await expect(page.getByTestId('literature-filter-toggle')).toBeFocused();
+  assert.equal(await page.evaluate(() => window.store.selectedId), null);
+});
+
 test('old pages cannot publish after query edits, reloads or project switches', async () => {
   await page.evaluate(() => window.mount());
   await expect.poll(() => page.getByTestId('literature-count').ariaSnapshot()).toBe('- text: 已加载 200 / 437 条');

@@ -31,6 +31,7 @@ export function BulkCitationActions({items, literature, isCurrent, canRemove, pe
   }), {label: '导出引用'});
   return <div className="library-bulk-pill" data-testid="literature-bulk-actions">
     <span role="status" className="library-bulk-count">{citationCopied ? '引用键已复制' : bibliographyCopied ? 'BibTeX 已复制' : `已选 ${items.length.toLocaleString('zh-CN')} 篇`}</span>
+    <div className="library-bulk-copy">
     <ActionButton variant="compact" disabled={exportAction.pending || bibliographyCopy.pending} loading={citationCopy.pending} loadingLabel="正在复制…"
       onClick={() => {
         if (!isCurrent()) return;
@@ -48,9 +49,10 @@ export function BulkCitationActions({items, literature, isCurrent, canRemove, pe
           if (mounted.current && isCurrent() && currentSelection.current === selectionIdentity && copied) setBibliographyReceipt(selectionIdentity);
         });
       }}><CopyFeedbackIcon copied={bibliographyCopied}/>复制 BibTeX</ActionButton>
-    {canRemove ? <button type="button" className="library-bulk-remove" disabled={pendingRemoval}
+    </div>
+    {canRemove ? <button type="button" className="library-bulk-remove" disabled={pendingRemoval} title="从当前项目移除" aria-label="从当前项目移除"
       data-testid="literature-bulk-remove" onClick={onRemove}><DesktopIcon glyph={LinkBroken}/><span>移除</span></button> : null}
-    <button type="button" className="library-icon-button" onClick={onClear} aria-label="清除选择" data-testid="literature-bulk-clear">
+    <button type="button" className="library-icon-button" onClick={onClear} aria-label="清除选择" title="清除选择" data-testid="literature-bulk-clear">
       <DesktopIcon glyph={X}/>
     </button>
     {citationCopy.error === null && bibliographyCopy.error === null && exportAction.error === null ? null :
