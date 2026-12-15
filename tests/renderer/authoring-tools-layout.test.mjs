@@ -5,6 +5,7 @@ import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import electronPath from 'electron';
+import {build} from 'esbuild';
 import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {recordActivations} from './fixtures/ux-baseline.mjs';
@@ -29,6 +30,7 @@ before(async () => {
     import {TerminalSessionView} from './src/renderer/canvas/terminal/TerminalView';
     import {WorkspaceScopeProvider} from './src/renderer/app/workspace-scope';
     import {requestNavigation} from './src/renderer/app/navigation-guard';
+    import {installWindowLeaveGuard} from './src/renderer/app/window-leave';
     import {useFileTree} from './src/renderer/workspace/use-file-tree';
     import {ViewActivity} from './src/renderer/shared/view-activity';
     const ok = data => ({ok: true, data});
@@ -82,6 +84,7 @@ before(async () => {
           sizeBytes: contents[relativePath].length, truncated: false, mediaType: 'text/plain'}),
         previewPdf: async request => {window.pdfRequests.push(request); return ok({relativePath: request.relativePath, resourceUrl: 'about:blank', sizeBytes: 1024});},
         writeText: async request => {window.writes.push(request);
+          sessionStorage.setItem('lastWrite',request.content);
           if(window.deferWritingCreate&&request.source==='renderer:file-tree-new')await new Promise(resolve=>{window.finishWritingCreate=resolve;});
           contents[request.relativePath] = request.content;
           return ok({relativePath: request.relativePath, bytesWritten: request.content.length,
@@ -168,12 +171,22 @@ before(async () => {
       </LazyMotion></MotionConfig>));
     };
     window.mount('latex');
+    if (window.roc) installWindowLeaveGuard(window.roc.window);
   `});
+  await build({entryPoints:['src/main/window-leave.ts'], outfile:join(directory,'leave.cjs'),
+    platform:'node',bundle:true,external:['electron'],format:'cjs',logLevel:'silent'});
   await writeFile(join(directory, 'main.cjs'), `
-    const {app, BrowserWindow} = require('electron');
+    const {app, BrowserWindow, ipcMain} = require('electron');
+    const {WindowLeaveCoordinator} = require('./leave.cjs');
+    const leave = new WindowLeaveCoordinator(app);
+    ipcMain.handle('roc:window:leave-reply', (event,reply) => ({ok:true,data:leave.reply(BrowserWindow.fromWebContents(event.sender),reply)}));
+    globalThis.openWriter = async () => {
+      const writer = new BrowserWindow({show:false,width:1200,height:800,webPreferences:{preload:${JSON.stringify(join(process.cwd(),'dist/preload/index.cjs'))}}});
+      leave.bind(writer);
+      await writer.loadFile(${JSON.stringify(join(directory, 'index.html'))});
+    };
     app.setPath('userData', ${JSON.stringify(join(directory, 'data'))});
-    app.whenReady().then(() => new BrowserWindow({show: false, width: 1200, height: 800})
-      .loadFile(${JSON.stringify(join(directory, 'index.html'))}));
+    app.whenReady().then(globalThis.openWriter);
   `);
   app = await _electron.launch({executablePath: electronPath, args: [join(directory, 'main.cjs')]});
   page = await app.firstWindow();
@@ -187,6 +200,14 @@ after(async () => {
   finally { if (directory) await rm(directory, {recursive: true, force: true}); }
   assert.deepEqual(errors, []);
 });
+
+async function command(view, keyCode) {
+  const window = await app.browserWindow(view);
+  await window.evaluate(win => {win.show();win.focus();win.webContents.focus();});
+  await window.evaluate((win,keyCode) => {
+    for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({type,keyCode,modifiers:['meta']});
+  }, keyCode);
+}
 
 async function audit() {
   const result = await page.evaluate(source => (0, eval)(source)({root: '#root', viewport: true}), clipSource);
@@ -247,7 +268,7 @@ test('empty writing creates through the focused file form at narrow widths witho
     await expect(page.getByTestId('writing-compile')).toBeEnabled();
     await editor.fill('Existing manuscript');
     await page.getByTestId('writing-new-file').click();
-    await page.getByTestId('latex-unsaved').getByRole('button',{name:'取消',exact:true}).click();
+    await page.getByTestId('latex-unsaved').getByRole('button',{name: '继续编辑',exact:true}).click();
     await expect(editor).toHaveText('Existing manuscript');
     await expect(browser).toBeHidden();
     await page.getByTestId('production-latex-save').click();
@@ -331,7 +352,7 @@ test('explicit deep paths ignore empty scan results and later route changes prot
     const guard=page.getByTestId('latex-unsaved');
     await page.evaluate(() => window.navigateWriting('papers/draft/refs.bib'));
     await expect(guard).toBeVisible();
-    await guard.getByRole('button',{name:'取消',exact:true}).click();
+    await guard.getByRole('button',{name: '继续编辑',exact:true}).click();
     await expect(editor).toHaveText('Keep this draft');
     assert.deepEqual(await page.evaluate(() => window.navigationCalls), []);
     await page.evaluate(() => window.navigateWriting('papers/draft/refs.bib'));
@@ -344,7 +365,7 @@ test('explicit deep paths ignore empty scan results and later route changes prot
     await expect(editor).toHaveText('Keep this draft');
     await editor.fill('Guard direct scope changes too');
     await page.evaluate(() => window.setWritingOpenFile('papers/draft/refs.bib'));
-    await guard.getByRole('button',{name:'取消',exact:true}).click();
+    await guard.getByRole('button',{name: '继续编辑',exact:true}).click();
     await expect(editor).toHaveText('Guard direct scope changes too');
     await expect(guard).toBeHidden();
   } finally {
@@ -365,7 +386,7 @@ test('authoring uses real Markdown math previews and protects drafts when changi
   await page.getByTestId('production-latex-file-main.tex').click();
   const guard = page.getByTestId('latex-unsaved');
   await expect(guard).toBeVisible();
-  await guard.getByRole('button', {name: '取消', exact: true}).click();
+  await guard.getByRole('button', {name: '继续编辑', exact: true}).click();
   await expect(source).toHaveText('# Updated$F=ma$');
   await page.getByTestId('production-latex-save').click();
   await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('已保存');
@@ -388,7 +409,7 @@ test('closing a manuscript from its compact picker protects the draft and keeps 
     await expect(picker).toHaveText('main.tex');
     await editor.fill('Unsaved selection');
     await chooseOption(picker, {label: '关闭文稿'});
-    await confirmation.getByRole('button', {name: '取消', exact: true}).click();
+    await confirmation.getByRole('button', {name: '继续编辑', exact: true}).click();
     await expect(editor).toHaveText('Unsaved selection');
     await expect(picker).toBeFocused();
     await chooseOption(picker, {label: '关闭文稿'});
@@ -668,7 +689,7 @@ for (const retry of [false, true]) {
 test('UX-08 two writing windows veto reload, close and quit without losing either draft', async () => {
   await page.reload();
   const opened = app.waitForEvent('window');
-  await app.evaluate(({BrowserWindow}, url) => new BrowserWindow({show: false, width: 1200, height: 800}).loadURL(url), page.url());
+  await app.evaluate(() => globalThis.openWriter());
   const second = await opened;
   const drafts = [[page, 'Draft A'], [second, 'Draft B']];
   try {
@@ -685,20 +706,55 @@ test('UX-08 two writing windows veto reload, close and quit without losing eithe
       await second.keyboard.press('Escape');
       await expect(prompt).toHaveCount(0);
     }
-    await app.evaluate(({app}) => app.quit());
-    await expect.poll(async () => (await Promise.all(drafts.map(([view]) => view.getByTestId('latex-unsaved').isVisible()))).some(Boolean)).toBe(true);
+    await command(page, 'Q');
+    const prompt = page.getByTestId('latex-unsaved');
+    await expect(prompt.getByRole('button',{name:'继续编辑'})).toBeFocused();
+    await expect(second.getByTestId('latex-unsaved')).toHaveCount(0);
+    await prompt.getByRole('button',{name:'保存并继续'}).click();
+    await expect(second.getByTestId('latex-unsaved')).toBeVisible();
+    await second.keyboard.press('Escape');
+    await expect(second.getByTestId('latex-unsaved')).toHaveCount(0);
     assert.equal(app.windows().length, 2);
     for (const [view, draft] of drafts) {
-      const prompt = view.getByTestId('latex-unsaved');
-      if (await prompt.isVisible()) await prompt.getByRole('button', {name: '取消', exact: true}).click();
       await expect(view.getByTestId('production-latex-content')).toHaveText(draft);
-      assert.equal(await view.evaluate(() => window.writes.length), 0);
+      assert.equal(await view.evaluate(() => window.writes.length), view === page ? 1 : 0);
     }
+    await command(second, 'R');
+    await expect(second.getByTestId('latex-unsaved')).toBeVisible();
+    const loaded = second.waitForEvent('load');
+    await second.getByRole('button',{name:'保存并继续'}).click();
+    await loaded;
+    assert.equal(await second.evaluate(()=>sessionStorage.getItem('lastWrite')), 'Draft B');
+    await second.getByTestId('production-latex-content').fill('Close this window');
+    await command(second, 'W');
+    await expect(second.getByTestId('latex-unsaved')).toBeVisible();
+    const closed = second.waitForEvent('close');
+    await second.getByRole('button',{name:'保存并继续'}).click();
+    await closed;
+    assert.equal(app.windows().length, 1);
   } finally {
     for (const [view] of drafts) if (!view.isClosed()) await view.evaluate(() => window.unmount());
     if (!second.isClosed()) await second.close();
     await page.evaluate(() => window.mount('latex'));
   }
+});
+
+test('UX-08 window close waits for an explicit retry while compiling, and command-S saves once', async () => {
+  await page.evaluate(() => {window.compileMode='pending';window.mount('latex');});
+  const editor = page.getByTestId('production-latex-content');
+  await editor.fill('Compile this');
+  const count = await page.evaluate(() => window.writes.length);
+  await editor.press('Meta+s');
+  await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('已保存');
+  await page.getByTestId('writing-compile').click();
+  await page.waitForFunction(()=>typeof window.finishCompile==='function');
+  try {
+    await command(page, 'W');
+    await expect(page.getByTestId('production-latex-save-note')).toContainText('编译进行中');
+    await expect(page.getByTestId('latex-unsaved')).toHaveCount(0);
+    assert.equal(await page.evaluate(() => window.writes.length),count+1);
+  } finally {await page.evaluate(()=>{window.finishCompile();window.compileMode='ready';});}
+  await expect(page.getByTestId('writing-compile')).toBeEnabled();
 });
 
 test('writing saves before compiling, previews and exports the result, and waits for cancellation', async () => {
@@ -760,7 +816,7 @@ test('bottom problems retain drafts and readable locations in both themes and de
     await editor.fill('Uncommitted notes');
     await page.getByRole('button',{name:'main.tex:3',exact:true}).click();
     await expect(page.getByTestId('latex-unsaved')).toBeVisible();
-    await page.getByTestId('latex-unsaved').getByRole('button',{name:'取消',exact:true}).click();
+    await page.getByTestId('latex-unsaved').getByRole('button',{name: '继续编辑',exact:true}).click();
     await expect(editor).toHaveText('Uncommitted notes');
     await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('未保存');
     for(const theme of ['light','dark'])for(const density of ['compact','comfortable'])for(const width of [1184,1280,1440]){

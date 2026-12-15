@@ -247,9 +247,11 @@ test('Hub query and reviewed file drafts protect unload and reading changes with
     window.otherVeto = event => event.preventDefault(); window.addEventListener('roc:before-navigate', window.otherVeto);
     window.navigateAway();
   });
-  await page.getByTestId('literature-editor-discard-confirm').click();
+  await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', {name: /data\/one.csv/})).toBeChecked();
   assert.equal(await page.evaluate(() => window.navigations), 0);
-  await page.evaluate(() => window.removeEventListener('roc:before-navigate', window.otherVeto));
+  await page.evaluate(() => {window.removeEventListener('roc:before-navigate', window.otherVeto);window.navigateAway();});
+  await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('reader-inspector-toggle')).toBeEnabled();
 });
 

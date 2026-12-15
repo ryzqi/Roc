@@ -3,7 +3,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { ManagementScope } from './management-scope';
 import { useManagementStoresSource } from './use-management-stores';
 import type { ManagementStores, ManagementStoresApi } from './management-stores-types';
-import { BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
+import { cancelNavigation, BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
 import { ConfirmDialog } from '../shell/ConfirmDialog';
 import { discardManagementDrafts, managementDraftState } from './management-draft-state';
 
@@ -39,8 +39,10 @@ export function ManagementStoresSource({
         return;
       }
       if (current.sections.length === 0) return;
-      pendingNavigation.current = request.detail.defer();
-      setDiscardOpen(true);
+      request.detail.confirm(resume => {
+        pendingNavigation.current = resume;
+        setDiscardOpen(true);
+      }, () => {pendingNavigation.current = null; setDiscardOpen(false);});
     };
     const unload = (event: BeforeUnloadEvent): void => {
       const current = managementDraftState(latest.current);
@@ -75,7 +77,7 @@ export function ManagementStoresSource({
     tone="destructive"
     confirmDisabled={drafts.busy}
     testId="mgmt-navigation-discard"
-    onCancel={() => { pendingNavigation.current = null; setDiscardOpen(false); }}
+    onCancel={() => {cancelNavigation(); pendingNavigation.current = null; setDiscardOpen(false); }}
     onConfirm={() => {
       if (managementDraftState(latest.current).busy) return;
       const resume = pendingNavigation.current;

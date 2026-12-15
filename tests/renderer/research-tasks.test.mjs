@@ -529,10 +529,11 @@ test('facts draft protects task selection, native unload and composed project na
   assert.equal(await page.getByTestId('mgmt-task-fact-content').inputValue(), '切换前保留的任务事实');
   assert.equal(await choiceValue(page.getByTestId('mgmt-task-select')), 'task-a');
   await page.evaluate(() => {setNavigationVeto(true); navigateProject();});
-  await discard.waitFor();
-  await discard.getByRole('button', {name: '放弃修改并继续', exact: true}).click();
+  await expect(discard).toHaveCount(0);
+  assert.equal(await page.getByTestId('mgmt-task-fact-content').inputValue(), '切换前保留的任务事实');
   assert.deepEqual(await page.evaluate(() => opened), []);
   await page.evaluate(() => {setNavigationVeto(false); navigateProject();});
+  await discard.getByRole('button', {name: '放弃修改并继续', exact: true}).click();
   assert.deepEqual(await page.evaluate(() => opened), ['project-b']);
   assert.equal(await page.getByTestId('mgmt-task-fact-content').inputValue(), '');
 });

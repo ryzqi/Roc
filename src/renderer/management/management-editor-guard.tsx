@@ -1,6 +1,6 @@
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
+import { cancelNavigation, BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
 import type {AppViewId} from '../app/routes';
 import { ConfirmDialog } from '../shell/ConfirmDialog';
 import { BEFORE_MANAGEMENT_EDITOR_CHANGE, type ManagementEditorChange } from './management-interactions';
@@ -49,7 +49,12 @@ export function ManagementEditorBoundary({ projectId, canvasView, children }: {
     const navigate = (event: Event): void => {
       const request = (event as CustomEvent<NavigationRequest>).detail;
       if (request.next.projectId !== projectId || (canvasView !== undefined && request.next.view !== canvasView)) {
-        defer(event, request);
+        if (busy()) {event.preventDefault(); return;}
+        if (read().some(editor => editor.dirty())) request.confirm(resume => {
+          if (!read().some(editor => editor.dirty())) {resume(); return;}
+          pending.current = resume;
+          setContinuation(() => resume);
+        }, () => {pending.current = null; setContinuation(null);});
       }
     };
     const unload = (event: BeforeUnloadEvent): void => {
@@ -75,7 +80,7 @@ export function ManagementEditorBoundary({ projectId, canvasView, children }: {
       detail="继续将放弃这些录入。"
       confirmLabel="放弃修改并继续" cancelLabel="继续编辑" tone="destructive"
       confirmDisabled={busy()} testId="mgmt-editor-discard"
-      onCancel={() => { pending.current = null; setContinuation(null); }}
+      onCancel={() => {cancelNavigation(); pending.current = null; setContinuation(null); }}
       onConfirm={() => {
         if (busy()) return;
         const resume = pending.current;

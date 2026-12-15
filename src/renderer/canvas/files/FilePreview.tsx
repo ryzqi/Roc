@@ -1,6 +1,6 @@
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import { CopyFeedbackIcon } from '../../shared/CopyFeedbackIcon';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
 import {FileError} from 'reicon-react/icons/FileError';
 import {Save} from 'reicon-react/icons/Save';
@@ -45,6 +45,7 @@ import '../tools-workspace.css';
  * and never reaches this branch.
  */
 
+export type PreviewEditor = {save: () => Promise<string | null>};
 export type FilePreviewProps = {
   client: RocClient;
   projectId: string | null;
@@ -64,6 +65,7 @@ export type FilePreviewProps = {
   onDirtyChange?: (dirty: boolean) => void;
   /** The owner blocks every close path while a write is in flight. */
   onSavingChange?: (saving: boolean) => void;
+  editorRef?: Ref<PreviewEditor>;
   /**
    * Renders a close control at the end of the header row.
    *
@@ -98,6 +100,7 @@ function OrdinaryFilePreview({
   writable,
   onDirtyChange,
   onSavingChange,
+  editorRef,
   onClose
 }: FilePreviewProps): React.JSX.Element {
   const kind = previewKindFor(relativePath);
@@ -118,10 +121,21 @@ function OrdinaryFilePreview({
 
   const [draft, setDraft] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const saveAction = useAsyncAction(
-    (content: string) => writeTextFile(client, { relativePath, content, source: WRITE_SOURCE }),
-    { label: '保存文件' }
-  );
+  const writableRef = useRef(writable);
+  writableRef.current = writable;
+  const saveAction = useAsyncAction(async (content: string, original: string) => {
+    const fresh = await previewFile(client, relativePath);
+    if (!fresh.ok) return fresh;
+    if (fresh.data.relativePath !== relativePath || fresh.data.kind !== 'text' || fresh.data.truncated || fresh.data.content !== original) {
+      return {ok: false as const, error: {message: '文件有外部修改或无法完整读取。请复制草稿后重新打开文件核对。'}};
+    }
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(original));
+    if (!workspacePath || !mountedRef.current || !writableRef.current) {
+      return {ok: false as const, error: {message: '工作目录或写入权限已变化，未保存文件。'}};
+    }
+    const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    return writeTextFile(client, {relativePath, content, source: WRITE_SOURCE, expected: {workspacePath, sha256}});
+  }, { label: '保存文件' });
   const saving = saveAction.pending;
   const savingRef = useRef(false);
   const mountedRef = useRef(true);
@@ -135,7 +149,7 @@ function OrdinaryFilePreview({
   const resource = isPdf ? pdfResource : textResource;
   const loaded = textResource.data;
   const editable = !isPdf && writable && loaded !== null && !loaded.truncated &&
-    isEditablePreviewKind(kind) && loaded.kind !== 'binary';
+    isEditablePreviewKind(kind) && loaded.kind === 'text';
   const content = savedContent ?? loaded?.content ?? '';
   const dirty = draft !== null && draft !== content;
   const discard = (): void => {
@@ -145,7 +159,7 @@ function OrdinaryFilePreview({
   };
 
   // The keyed instance owns one workspace/file, including any pending completion.
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
@@ -158,27 +172,31 @@ function OrdinaryFilePreview({
     if (savedContent !== null && loaded?.content === savedContent) setSavedContent(null);
   }, [loaded, savedContent]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     onDirtyChange?.(dirty);
+    if (!dirty) return;
+    const unload = (event: BeforeUnloadEvent): void => {event.preventDefault(); event.returnValue = '';};
+    window.addEventListener('beforeunload', unload);
+    return () => window.removeEventListener('beforeunload', unload);
   }, [dirty, onDirtyChange]);
 
-  const save = useCallback(async () => {
+  const save = useCallback(async (): Promise<string | null> => {
     if (savingRef.current || draft === null || !dirty || !editable) {
-      return;
+      return null;
     }
     savingRef.current = true;
     onSavingChange?.(true);
-    const result = await saveAction.run(draft);
+    const result = await saveAction.run(draft, content);
     savingRef.current = false;
-    if (!mountedRef.current) return;
+    if (!mountedRef.current) return null;
     onSavingChange?.(false);
-    if (!result.ok) {
-      return;
-    }
+    if (!result.ok) return result.error;
     setSavedContent(draft);
     setSaveReceipt(previous => (previous ?? 0) + 1);
     textResource.reload();
-  }, [draft, dirty, editable, onSavingChange, saveAction, textResource]);
+    return null;
+  }, [draft, content, dirty, editable, onSavingChange, saveAction, textResource]);
+  useImperativeHandle(editorRef, () => ({save}), [save]);
 
   const body = useMemo(() => {
     if (resource.status === 'error' && resource.data === null) return null;
@@ -253,12 +271,18 @@ function OrdinaryFilePreview({
       return <div className="tools-markdown-preview"><LazyBoundary fallback={<ActionStatus state="pending">正在渲染…</ActionStatus>}><ScientificMarkdown text={draft ?? content}/></LazyBoundary></div>;
     }
 
-    if (editable && draft !== null) {
+    if (draft !== null) {
       return (
         <textarea
           dir="ltr"
           value={draft}
+          readOnly={!editable}
           disabled={saving}
+          onKeyDown={event => {
+            if (event.metaKey && event.key.toLowerCase() === 's' && !event.nativeEvent.isComposing) {
+              event.preventDefault(); event.stopPropagation(); void save();
+            }
+          }}
           onChange={(event) => setDraft(event.target.value)}
           spellCheck={false}
           wrap={wrapLines?'soft':'off'}
@@ -281,7 +305,7 @@ function OrdinaryFilePreview({
         {content}
       </pre>
     );
-  }, [resource, isPdf, pdfResource.data, loaded, content, editable, draft, saving, imageFailed, relativePath, textResource.reload, isMarkdown, renderMarkdown, wrapLines]);
+  }, [resource, isPdf, pdfResource.data, loaded, content, editable, draft, save, saving, imageFailed, relativePath, textResource.reload, isMarkdown, renderMarkdown, wrapLines]);
 
   return (
     <div className="tools-file-preview flex h-full min-h-0 flex-col" data-testid="file-preview" data-kind={kind}>

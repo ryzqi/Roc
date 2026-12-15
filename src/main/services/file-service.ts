@@ -605,13 +605,33 @@ export class FileService {
     };
   }
 
+  private readonly previewWrites = new Set<string>();
+
   async writeTextFile(request: FileWriteTextRequest): Promise<FileWriteResult> {
     const workspacePath = this.workspaceService.requireWorkspace().path;
     const relativePath = this.normalizeRelativePath(request.relativePath);
     const absolutePath = this.workspaceService.resolveInsideWorkspace(relativePath);
-    const { recoveryPoint, sourceExisted } = await this.createRecoveryPoint(relativePath, absolutePath, request.source);
+    if (this.previewWrites.has(absolutePath) || (request.expected && request.expected.workspacePath !== workspacePath)) {
+      throw new RocDomainError({code: 'file_write_conflict', message: '工作目录已变化或文件正在写入。',
+        category: 'conflict', retryable: true, userAction: '请核对当前文件后重试。'});
+    }
+    if (request.expected) this.previewWrites.add(absolutePath);
+    try {
+      return await this.writeWithRecovery(request, workspacePath, relativePath, absolutePath);
+    } finally {
+      if (request.expected) this.previewWrites.delete(absolutePath);
+    }
+  }
 
-    await mkdir(dirname(absolutePath), { recursive: true });
+  private async writeWithRecovery(request: FileWriteTextRequest, workspacePath: string, relativePath: string, absolutePath: string): Promise<FileWriteResult> {
+    const { recoveryPoint, sourceExisted } = await this.createRecoveryPoint(relativePath, absolutePath, request.source);
+    if (request.expected) {
+      if (!sourceExisted || recoveryPoint.contentSha256 !== request.expected.sha256 ||
+        this.workspaceService.getCurrentWorkspace()?.path !== workspacePath) {
+        throw new RocDomainError({code: 'file_write_conflict', message: '文件有外部修改或已移除，未覆盖原文件。',
+          category: 'conflict', retryable: false, userAction: '请复制草稿并重新打开文件核对。'});
+      }
+    } else await mkdir(dirname(absolutePath), { recursive: true });
     await writeFile(absolutePath, request.content, 'utf8');
     if (!sourceExisted) this.invalidateFileNameSnapshot(workspacePath, 'files.writeText.created');
 

@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { LazyMotion } from 'motion/react';
 import { App } from './App';
+import { installWindowLeaveGuard } from './app/window-leave';
 import { MotionPreferenceProvider } from './shared/motion-preference';
 import './styles/index.css';
 
@@ -23,6 +24,8 @@ const rootElement = document.getElementById('root');
 if (rootElement === null) {
   throw new Error('Renderer root element is missing.');
 }
+
+if (typeof window.roc?.window?.onLeave === "function") installWindowLeaveGuard(window.roc.window);
 
 createRoot(rootElement).render(
   <React.StrictMode>

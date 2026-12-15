@@ -322,9 +322,11 @@ test('RSS drafts survive source tabs and independently guard project navigation 
   await page.evaluate(() => {
     window.otherVeto=event=>event.preventDefault();window.addEventListener('roc:before-navigate',window.otherVeto);navigateAway();
   });
-  await page.getByTestId('literature-editor-discard-confirm').click();
+  await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
+  await expect(page.getByLabel('订阅名称',{exact:true})).toHaveValue('Draft feed');
   assert.equal(await page.evaluate(() => navigations),0);
-  await page.evaluate(() => window.removeEventListener('roc:before-navigate',window.otherVeto));
+  await page.evaluate(() => {window.removeEventListener('roc:before-navigate',window.otherVeto); navigateAway();});
+  await page.getByTestId('literature-editor-discard-confirm').click();
   await expect(page.getByTestId('literature-editor-discard')).toHaveCount(0);
   await expect(page.getByLabel('订阅名称',{exact:true})).toHaveValue('');
   assert.equal(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload',{cancelable:true}))),false);

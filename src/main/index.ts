@@ -50,6 +50,7 @@ import { buildApplicationMenuTemplate } from './application-menu';
 import { broadcastToWindows, sendToWindow } from './window-messaging';
 import { createTerminalOutputBatcher } from './terminal-output-batcher';
 import { bindNativeContextMenu } from './native-context-menu';
+import { WindowLeaveCoordinator } from './window-leave';
 import { buildSystemAppearanceSnapshot } from './system-appearance';
 import { handleExternalNavigation } from './external-link-policy';
 import {
@@ -186,6 +187,8 @@ function stopApplication(kernel: MainKernelBootstrap, exitCode: 0 | 1): void {
       app.exit(status);
     });
 }
+
+const windowLeave = new WindowLeaveCoordinator(app);
 
 // The renderer may veto beforeunload. Retain the kernel until all windows close.
 app.on('will-quit', (event) => {
@@ -426,6 +429,7 @@ async function attachMainWindow(kernel: MainKernelBootstrap, ready: Promise<void
   bindDisplayBoundsCorrection();
   bindSystemAppearanceBroadcast();
   hostService.bindMainWindow(window);
+  windowLeave.bind(window);
   const terminalOwnerId = window.webContents.id;
   window.webContents.on('render-process-gone', (_event, details) => {
     kernel.logService.append({ level: details.reason === 'clean-exit' ? 'info' : 'error',
@@ -499,6 +503,7 @@ async function attachMainWindow(kernel: MainKernelBootstrap, ready: Promise<void
   if (window.isDestroyed()) return;
   registerIpc(kernel, window, {
     openMainPage: showMainPage,
+    replyToLeave: reply => windowLeave.reply(window, reply),
     closeMainWindow: () => {
       window.close();
     },

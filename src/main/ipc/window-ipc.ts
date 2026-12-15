@@ -5,13 +5,15 @@ import { ipcChannels } from '../../shared/ipc';
 import { wrapIpc } from '../services/errors';
 import { getWindowBounds, getWindowState } from '../window-shell';
 import type { TimedHandle } from './ipc-common';
+import type { WindowLeaveReply } from '../window-leave';
 import type { AppWindowControls } from './register-ipc';
 
 export function registerWindowIpc(
   timedHandle: TimedHandle,
   mainWindow: BrowserWindow,
-  controls: Pick<AppWindowControls, 'closeMainWindow'>
+  controls: Pick<AppWindowControls, 'closeMainWindow' | 'replyToLeave'>
 ): void {
+  timedHandle(ipcChannels.windowLeaveReply, (_event, reply: WindowLeaveReply) => wrapIpc(() => controls.replyToLeave(reply)));
   timedHandle(ipcChannels.windowShowContextMenu, (_event, input: z.infer<typeof windowContextMenuSchema>) =>
     wrapIpc(() => new Promise<string | null>(resolve => {
       const zoom = mainWindow.webContents.getZoomFactor();

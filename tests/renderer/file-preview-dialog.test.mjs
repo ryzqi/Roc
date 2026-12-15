@@ -6,7 +6,6 @@ import { join } from 'node:path';
 import electronPath from 'electron';
 import { _electron, expect } from './fixtures/electron.mjs';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
-import {checkUxContract} from './fixtures/ux-baseline.mjs';
 
 let directory, artifactDirectory, app, page;
 const errors = [];
@@ -51,12 +50,14 @@ before(async () => {
     }};
     function Harness() {
       const [openFile, setOpenFile] = useState(null);
+      const [writable, setWritable] = useState(true);
+      window.setWritable = setWritable;
       const [previewRequest, setPreviewRequest] = useState(null);
       window.askPreview = relativePath => setPreviewRequest({relativePath, nonce: Date.now()});
       return <main style={{display: 'flex', height: '100%'}}>
         <div style={{width: 240, height: '100%'}}>
           <FileSidebarPanel client={client} workspacePathKey="/research" projectId="preview-project"
-            writable openFile={openFile} onOpenFile={setOpenFile}
+            writable={writable} openFile={openFile} onOpenFile={setOpenFile}
             previewRequest={previewRequest} onPreviewRequestConsumed={() => setPreviewRequest(null)} />
         </div>
         <button data-testid="background-action">背景操作</button>
@@ -78,7 +79,6 @@ before(async () => {
   page = await app.firstWindow();
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => errors.push(error.message));
-  page.on('dialog', dialog => dialog.dismiss());
   await page.getByTestId('file-tree-row-notes.md').waitFor();
 });
 
@@ -280,16 +280,64 @@ test('a truncated file preview cannot overwrite the complete source with its vis
   }
 });
 
-test('UX-07 native reload must keep an unsaved file preview', {timeout: 15000}, async t => {
+test('UX-07 save and continue checks disk, preserves the selection on failure and opens the next file once', async () => {
+  await page.reload();
+  await openPreview();
+  const editor = page.getByTestId('file-preview-editor'), save = page.getByTestId('file-preview-unsaved-save');
+  try {
+    await page.getByTestId('file-preview-edit').click();
+    const original = await editor.inputValue();
+    await editor.fill('Edited file');
+    await editor.evaluate(node => node.setSelectionRange(2, 7));
+    await page.evaluate(() => {window.contents='External change';window.askPreview('other.md');});
+    await expect(page.getByTestId('file-preview-unsaved-cancel')).toBeFocused();
+    await save.click();
+    await expect(page.getByTestId('file-preview-unsaved-panel')).toContainText('外部修改');
+    assert.deepEqual(await page.evaluate(() => window.writes), []);
+    await page.keyboard.press('Escape');
+    await expect(editor).toBeFocused();
+    assert.deepEqual(await editor.evaluate(node => [node.selectionStart, node.selectionEnd]), [2,7]);
+    await page.evaluate(original => {window.contents=original;window.throwSave=true;window.askPreview('other.md');},original);
+    await save.click();
+    await expect(page.getByTestId('file-preview-unsaved-panel')).toContainText('Write service unavailable');
+    await expect(editor).toHaveValue('Edited file');
+    await page.evaluate(() => {window.throwSave=false;});
+    await save.evaluate(button => {button.click();button.click();});
+    await expect(page.getByTestId('file-preview-path')).toHaveText('other.md');
+    await expect(page.getByTestId("file-preview-unsaved-panel")).toHaveCount(0);
+    assert.deepEqual(await page.evaluate(() => window.writes.map(w=>[w.relativePath,w.content])),
+      [['notes.md','Edited file'],['notes.md','Edited file']]);
+  } finally {await closePreview();}
+});
+
+test('UX-07 read-only transition keeps text selectable and never overwrites the file', async () => {
+  await page.reload();
+  await openPreview();
+  try {
+    await page.getByTestId('file-preview-edit').click();
+    const editor = page.getByTestId('file-preview-editor');
+    await editor.fill('Keep this draft');
+    await page.evaluate(() => window.setWritable(false));
+    await expect(editor).toHaveAttribute('readonly', '');
+    await expect(editor).toHaveValue('Keep this draft');
+    await page.evaluate(() => window.leaveProject());
+    await expect(page.getByTestId('file-preview-unsaved-cancel')).toBeFocused();
+    await expect(page.getByTestId('file-preview-unsaved-save')).toHaveCount(0);
+    await page.getByTestId('file-preview-unsaved-confirm').click();
+    assert.deepEqual(await page.evaluate(() => [window.writes,window.navigationCalls]), [[],1]);
+    await expect(page.getByTestId("file-preview-modal-panel")).toHaveCount(0);
+  } finally {await closePreview();}
+});
+
+test('UX-07 native reload must keep an unsaved file preview', {timeout: 15000}, async () => {
   await page.reload();
   await page.evaluate(() => sessionStorage.setItem('previewWrites', '0'));
   await openPreview();
   const edit = page.getByTestId('file-preview-edit'), editor = page.getByTestId('file-preview-editor');
   const draft = 'Uncommitted file preview';
-  let original, observed;
+  let observed;
   try {
     await edit.click();
-    original = await editor.inputValue();
     await editor.fill(draft);
     await expect(editor).toHaveValue(draft);
     const win = await app.browserWindow(page);
@@ -305,5 +353,5 @@ test('UX-07 native reload must keep an unsaved file preview', {timeout: 15000}, 
     assert.equal(await page.evaluate(() => sessionStorage.getItem('previewWrites')), '0');
     observed = {blocked, retained: await editor.inputValue()};
   } finally { await closePreview(); }
-  checkUxContract(t, observed, {blocked: true, retained: draft}, {blocked: false, retained: original});
+  assert.deepEqual(observed, {blocked: true, retained: draft});
 });

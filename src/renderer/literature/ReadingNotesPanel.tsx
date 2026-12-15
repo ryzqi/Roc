@@ -3,7 +3,7 @@ import {DesktopIcon} from '../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
 import {ChoiceField} from '../shared/ChoiceField';
-import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useId,useLayoutEffect,useRef,useState} from 'react';
 import {FilePlus} from 'reicon-react/icons/FilePlus';
 import {Link2} from 'reicon-react/icons/Link2';
 import {NoteText} from 'reicon-react/icons/NoteText';
@@ -12,7 +12,7 @@ import type {ReadingNote} from '../../shared/schemas/research-reading';
 import type {ResearchLibraryItem} from '../../shared/types';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction,useAsyncResource} from '../app/use-async-resource';
-import {BEFORE_NAVIGATE} from '../app/navigation-guard';
+import {BEFORE_NAVIGATE,cancelNavigation,type NavigationRequest} from '../app/navigation-guard';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import ReadingNoteEditor from './ReadingNoteEditor';
 import {useViewSelected} from '../shared/view-activity';
@@ -40,19 +40,22 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   const [operation,setOperation]=useState<Operation|null>(null),[discardOpen,setDiscardOpen]=useState(false);
   const [deleting,setDeleting]=useState(false),[deleted,setDeleted]=useState(false);
   const saving=useRef(false),mounted=useRef(true),lastSeed=useRef<string|null>(null);
+  const errorId=useId(),problem=useRef<HTMLParagraphElement>(null);
+  const leave=useRef<{resume:()=>void;request?:NavigationRequest}|null>(null);
   const operationRef=useRef<Operation|null>(null),deletingRef=useRef(false);
   const exportNote=useAsyncAction((note:ReadingNote)=>client.api.research.exportReadingNote({
     projectId,noteId:note.id,expectedRevision:note.revision
   }),{label:'导出笔记'});
   const reread=useAsyncAction(()=>client.api.research.listReadingNotes({projectId}),{label:'重读笔记'});
   const pending=busy||operation!==null;
-  const dirty=draft!==null && (baseline===null || ['title','markdown','itemId','archived'].some(key=>draft[key as keyof Draft]!==baseline[key as keyof ReadingNote]));
+  const dirty=draft!==null && (baseline===null || draft.title.trim()!==baseline.title || draft.markdown!==baseline.markdown ||
+    draft.itemId!==baseline.itemId || draft.archived!==baseline.archived);
   usePreventCanvasEviction(dirty || pending);
   const latest=useRef({projectId,session,draft,baseline,writable});
   latest.current={projectId,session,draft,baseline,writable};
   const save=useCallback(async():Promise<boolean>=>{
     const {draft:current,baseline:previous,session:editing}=latest.current;
-    if(!current || !mounted.current || saving.current || operationRef.current!==null || !latest.current.writable ||
+    if(!current?.title.trim() || !mounted.current || saving.current || operationRef.current!==null || !latest.current.writable ||
       latest.current.projectId!==projectId)return false;
     const expectedRevision=previous?.revision??0;
     const sameEditor=()=>mounted.current && latest.current.projectId===projectId && latest.current.session===editing &&
@@ -108,32 +111,66 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
       setDraft(stored);setBaseline(stored);setConflict(false);setSession(value=>value+1);list.reload();
     }finally{finishOperation();}
   };
-  useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useLayoutEffect(()=>{mounted.current=true;return()=>{
+    mounted.current=false;leave.current?.request?.cancel();leave.current=null;
+  };},[projectId,session]);
   useEffect(()=>{
     if(!selected)return;
     if(draft && focusNewNote.current===draft.id){
       focusNewNote.current=null;titleInput.current?.focus();titleInput.current?.select();
     }else if(deleted && !pending && list.status==='ready'){createButton.current?.focus({preventScroll:true});}
   },[draft?.id,selected,deleted,pending,list.status]);
+  const continueAfterSave=useCallback((resume:()=>void,request?:NavigationRequest):void=>{
+    if(!request)cancelNavigation();
+    leave.current=null;
+    if(operationRef.current!==null || (!saving.current && dirty && (!writable || conflict || !draft?.title.trim()))){
+      request?.cancel();onReveal?.();
+      if(operationRef.current!==null)setError('请先完成或取消当前笔记操作。');
+      else if(!writable)setError('笔记已变为只读，未保存的草稿已保留。');
+      else if(!draft?.title.trim())setError('请填写笔记标题。');
+      requestAnimationFrame(()=>{
+        if(!latest.current.draft?.title.trim())titleInput.current?.focus();
+        else problem.current?.focus();
+      });
+      return;
+    }
+    if(!saving.current && !dirty){resume();return;}
+    leave.current={resume,request};
+    if(!saving.current)void save();
+  },[dirty,writable,conflict,draft,onReveal,save]);
   useEffect(()=>{
+    const next=leave.current;
+    if(next && !busy && !saving.current){
+      leave.current=null;
+      if(!next.request || next.request.isCurrent())continueAfterSave(next.resume,next.request);
+      return;
+    }
     if(!writable || !dirty || pending || conflict || !draft?.title.trim())return;
     const timer=setTimeout(()=>void save(),900);return()=>clearTimeout(timer);
-  },[writable,dirty,pending,conflict,draft,save]);
+  },[writable,dirty,busy,pending,conflict,draft,save,continueAfterSave]);
   useEffect(()=>{
     if(!dirty && !busy && operation!=='delete')return;
-    const navigation=(event:Event):void=>{event.preventDefault();onReveal?.();setError(operation==='delete'?'请先完成或取消删除笔记。':writable?'笔记尚未保存。保存成功后可切换工作区。':'未保存草稿已保留。请先放弃草稿并重读，再切换工作区。');};
+    const navigation=(event:Event):void=>{
+      const request=(event as CustomEvent<NavigationRequest>).detail;
+      if(!request?.defer){event.preventDefault();return;}
+      continueAfterSave(request.defer(),request);
+    };
     const unload=(event:BeforeUnloadEvent):void=>{event.preventDefault();event.returnValue='';};
     window.addEventListener(BEFORE_NAVIGATE,navigation);window.addEventListener('beforeunload',unload);
     return()=>{window.removeEventListener(BEFORE_NAVIGATE,navigation);window.removeEventListener('beforeunload',unload);};
-  },[dirty,busy,operation,onReveal,writable]);
-  const open=(note:ReadingNote):void=>{if(dirty || saving.current || operationRef.current!==null){setError('请先保存当前笔记。');return;}setDraft(note);setBaseline(note);setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);};
-  const create=(title='未命名笔记',markdown=''):void=>{
+  },[dirty,busy,operation,continueAfterSave]);
+  const open=(note:ReadingNote):void=>{
+    if(note.id===draft?.id){cancelNavigation();leave.current=null;return;}
+    continueAfterSave(()=>{
+      setDraft(note);setBaseline(note);setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);
+    });
+  };
+  const create=(title='未命名笔记',markdown=''):void=>continueAfterSave(()=>{
     if(!writable || list.status!=='ready')return;
-    if(dirty || saving.current || operationRef.current!==null){setError('请先保存当前笔记。');return;}
     const existing=list.data??[];let candidate=title;let number=2;while(existing.some(note=>note.title===candidate && !note.archived))candidate=`${title} ${number++}`;
     const id=crypto.randomUUID();focusNewNote.current=id;setFilter('');
     setBaseline(null);setDraft({id,title:candidate,markdown,itemId,archived:false});setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);
-  };
+  });
   useEffect(()=>{
     if(!writable || !seed || seed.id===lastSeed.current || list.status!=='ready' || dirty || pending)return;
     lastSeed.current=seed.id;create('阅读摘录',seed.text);onSeedConsumed?.();
@@ -147,11 +184,11 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   return <ReadingViewBoundary selected={selected} identity={JSON.stringify([projectId,itemId,filter,archived,draft?.id])}
     containerRef={readingRoot} scrollSelectors={['.reading-notes-list','.reading-note-detail']}>
     <section ref={readingRoot} className="reading-notes" data-testid="notes-panel" aria-label="阅读笔记"
-    onKeyDown={event=>{if((event.metaKey||event.ctrlKey)&&event.key==='s'&&!event.nativeEvent.isComposing){event.preventDefault();void save();}}}>
+    onKeyDown={event=>{if((event.metaKey||event.ctrlKey)&&event.key==='s'&&!event.nativeEvent.isComposing){event.preventDefault();if(dirty)void save();}}}>
     <header className="reading-toolbar reading-notes-header">
       <DesktopIcon glyph={NoteText}/><h2>阅读笔记</h2>
       <span className="tabular-nums text-ink-muted">{visibleNotes.length.toLocaleString('zh-CN')} 篇</span>
-      {writable ? <button ref={createButton} type="button" disabled={list.status!=='ready' || dirty || pending} onClick={()=>create()} data-testid="notes-create"><DesktopIcon glyph={FilePlus}/>新建笔记</button> : null}
+      {writable ? <button ref={createButton} type="button" disabled={list.status!=='ready' || operation!==null} onClick={()=>create()} data-testid="notes-create"><DesktopIcon glyph={FilePlus}/>新建笔记</button> : null}
     </header>
     {list.error?<p role="alert" className="p-2">{list.error}<button type="button" onClick={list.reload}>重试</button></p>:null}
     <div className="reading-notes-workspace">
@@ -160,11 +197,11 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
           <input aria-label="搜索笔记" placeholder="搜索笔记" value={filter} onChange={event=>setFilter(event.target.value)}/>
           <label><input type="checkbox" checked={archived} onChange={event=>setArchived(event.target.checked)}/>含归档</label>
         </div>
-        <ChoiceField className="reading-notes-picker" aria-label="选择笔记" value={draft?.id??''} disabled={dirty||pending} onChange={choiceValue =>{const note=list.data?.find(note=>note.id===choiceValue);if(note)open(note);}}>
+        <ChoiceField className="reading-notes-picker" aria-label="选择笔记" value={draft?.id??''} disabled={operation!==null} onChange={choiceValue =>{const note=list.data?.find(note=>note.id===choiceValue);if(note)open(note);}}>
           <option value="">选择笔记</option>{visibleNotes.map(note=><option key={note.id} value={note.id}>{note.archived?'[归档] ':''}{note.title}</option>)}
         </ChoiceField>
         <ul className="reading-notes-list">
-          {selected?visibleNotes.map(note=><li key={note.id}><button type="button" disabled={dirty||pending} aria-current={draft?.id===note.id?'true':undefined} onClick={()=>open(note)}>
+          {selected?visibleNotes.map(note=><li key={note.id}><button type="button" disabled={operation!==null} aria-current={draft?.id===note.id?'true':undefined} onClick={()=>open(note)}>
             <strong>{note.title}</strong>
             <span className="reading-note-excerpt">{note.markdown.replace(/[#*`$>]/g,'').trim().slice(0,140)||'空白笔记'}</span>
             <small>{note.archived?'已归档':note.itemId?'文献笔记':'独立笔记'}</small>
@@ -181,11 +218,13 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
               {busy?'保存中…':'保存 ⌘S'}</ActionButton>
           </div>:null}
         </div>
-        {error||exportNote.error||reread.error?<p role="alert" className="p-2 text-[var(--st-warn)]">{error??exportNote.error??reread.error}</p>:null}
+        {error||exportNote.error||reread.error?<p ref={problem} tabIndex={-1} id={errorId} role="alert" className="p-2 text-[var(--st-warn)]">{error??exportNote.error??reread.error}</p>:null}
         {!draft?<div className="reading-notes-empty"><DesktopIcon glyph={NoteText}/><h3>{visibleNotes.length ? '未选择笔记' : filter ? '没有匹配的笔记' : '暂无笔记'}</h3>
           {writable&&list.status==='ready'?<ActionButton variant="secondary" disabled={pending} onClick={()=>create()} data-testid="notes-empty-create"><DesktopIcon glyph={FilePlus}/>新建笔记</ActionButton>:null}
         </div>:<>
-          <input ref={titleInput} className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} readOnly={!writable} disabled={draft.archived||operation==='reload'||operation==='delete'} onChange={event=>{if(writable)setDraft({...draft,title:event.target.value});}}/>
+          <input ref={titleInput} className="reading-note-title" aria-label="笔记标题" value={draft.title} maxLength={200} readOnly={!writable}
+            aria-invalid={!draft.title.trim()} aria-describedby={error&&!draft.title.trim()?errorId:undefined}
+            disabled={draft.archived||operation==='reload'||operation==='delete'} onChange={event=>{if(writable){if(!conflict)setError(null);setDraft({...draft,title:event.target.value});}}}/>
           <DetailsMotion className="reading-disclosure reading-note-options">
             <summary data-testid="notes-options">笔记信息</summary>
             <div className="reading-toolbar">
@@ -204,7 +243,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
           <ReadingNoteEditor key={`${draft.id}:${session}:${draft.archived}`} markdown={draft.markdown} editable={writable&&!draft.archived&&operation!=='reload'&&operation!=='delete'}
             titles={(list.data??[]).filter(note=>!note.archived&&note.id!==draft.id).map(note=>note.title)}
             onChange={markdown=>{if(writable)setDraft(current=>current?{...current,markdown}:current);}} onLink={link}/>
-          {backlinks.length?<DetailsMotion className="reading-disclosure reading-note-backlinks"><summary><span className="inline-flex items-center gap-2"><DesktopIcon glyph={Link2}/><span>反向链接 {backlinks.length}</span></span></summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={dirty||pending} onClick={()=>open(note)}>{note.title}</button>)}</div></DetailsMotion>:null}
+          {backlinks.length?<DetailsMotion className="reading-disclosure reading-note-backlinks"><summary><span className="inline-flex items-center gap-2"><DesktopIcon glyph={Link2}/><span>反向链接 {backlinks.length}</span></span></summary><div className="reading-toolbar">{backlinks.map(note=><button type="button" key={note.id} disabled={operation!==null} onClick={()=>open(note)}>{note.title}</button>)}</div></DetailsMotion>:null}
         </>}
       </div>
     </div>

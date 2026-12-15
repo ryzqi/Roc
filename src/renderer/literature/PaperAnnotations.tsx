@@ -12,7 +12,7 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncResource} from '../app/use-async-resource';
 import {ErrorBar} from '../shell/ErrorBar';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
-import {BEFORE_NAVIGATE, type NavigationRequest} from '../app/navigation-guard';
+import {cancelNavigation, BEFORE_NAVIGATE, type NavigationRequest} from '../app/navigation-guard';
 import {useImeGuard} from '../shared/hooks/use-ime-guard';
 import {BEFORE_READING_CHANGE, type ReadingChangeRequest} from './reading-interactions';
 
@@ -62,7 +62,9 @@ export default function PaperAnnotations(props: Props): React.JSX.Element {
     };
     const navigation = (event: Event): void => {
       const change = event as CustomEvent<NavigationRequest>;
-      if (change.detail.next.projectId !== projectId) protect(event, change.detail.defer);
+      if (change.detail.next.projectId === projectId) return;
+      if (busy()) {event.preventDefault(); return;}
+      if (editor.current?.dirty()) change.detail.confirm(request, () => {confirmationRef.current = null; setConfirmation(null);});
     };
     const selection = (event: Event): void => {
       const change = event as CustomEvent<ReadingChangeRequest>;
@@ -105,7 +107,7 @@ export default function PaperAnnotations(props: Props): React.JSX.Element {
     <ConfirmDialog open={confirmation !== null} title="放弃未保存的批注？"
       message="当前批注中未保存的说明、类型和解析块选择将被放弃。" confirmLabel="放弃批注并继续"
       tone="destructive" confirmDisabled={busy()} testId="annotation-draft-discard"
-      onCancel={() => {confirmationRef.current = null; setConfirmation(null);}}
+      onCancel={() => {cancelNavigation();confirmationRef.current = null; setConfirmation(null);}}
       onConfirm={() => {
         if (busy()) return;
         const next = confirmationRef.current;

@@ -29,10 +29,16 @@ export const rocApi: RocPreloadApi = {
     minimize: (...args) => ipcRenderer.invoke(ipcChannels.windowMinimize, ...args),
     toggleMaximize: (...args) => ipcRenderer.invoke(ipcChannels.windowToggleMaximize, ...args),
     close: (...args) => ipcRenderer.invoke(ipcChannels.windowClose, ...args),
+    replyToLeave: (...args) => ipcRenderer.invoke(ipcChannels.windowLeaveReply, ...args),
     onHidden: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof callback>[0]) => callback(payload);
       ipcRenderer.on(ipcChannels.windowHidden, listener);
       return () => ipcRenderer.off(ipcChannels.windowHidden, listener);
+    },
+    onLeave: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof callback>[0]) => callback(payload);
+      ipcRenderer.on(ipcChannels.windowLeave, listener);
+      return () => ipcRenderer.off(ipcChannels.windowLeave, listener);
     },
     onResourcePressure: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof callback>[0]) => callback(payload);

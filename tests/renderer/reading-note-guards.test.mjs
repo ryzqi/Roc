@@ -1,5 +1,5 @@
 import {chooseOption,choiceOptions} from './fixtures/choose-option.mjs';
-import {checkUxContract, recordActivations} from './fixtures/ux-baseline.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -19,7 +19,9 @@ before(async () => {
     import { flushSync } from 'react-dom';
     import { LazyMotion, domAnimation, MotionConfig } from 'motion/react';
     import ReadingNotesPanel from './src/renderer/literature/ReadingNotesPanel';
-    import {requestNavigation} from './src/renderer/app/navigation-guard';
+    import {requestNavigation, cancelNavigation} from './src/renderer/app/navigation-guard';
+    window.cancelNavigation = cancelNavigation;
+    window.navigate = target => requestNavigation({page:'research', projectId:target}, () => window.destinations.push(target));
     import {routeForView} from './src/renderer/app/routes';
     import {ViewActivity} from './src/renderer/shared/view-activity';
     import { readingNoteSaveSchema, readingNoteExportSchema, readingNoteDeleteSchema } from './src/shared/schemas/research-reading';
@@ -106,6 +108,7 @@ before(async () => {
     window.mountNotes = (writable = true, withLinks = false, empty = false, paired = false, projectId = 'fixture') => {
       window.listMode = window.saveMode = window.exportMode = window.deleteMode = 'ready';
       window.navigationAttempts = window.navigationCalls = 0;
+      window.destinations = [];
       window.listCalls = window.saveCalls = window.exportCalls = window.deleteCalls = window.seedConsumed = 0;
       stored = {id:'note',projectId,itemId:null,title:'Stored note',markdown:'Stored body',
         archived:false,revision:1,links:[],createdAt:'2026-11-10',updatedAt:'2026-11-10'};
@@ -324,7 +327,7 @@ for (const mode of ['pending', 'refuse']) {
     }
     await page.waitForFunction(() => window.navigationCalls === 1 ||
       document.querySelector('[data-testid="reader-fixture"] [role="status"]')?.textContent === '已保存');
-    if (await page.evaluate(() => window.navigationCalls === 0)) await destination.click();
+    if (mode === 'refuse') await destination.click();
     await expect(notes.locator('.reading-notes-list strong')).toHaveText(title);
     await chooseOption(notes.getByLabel('选择笔记', {exact: true}), {label: title});
     await expect(notes.getByTestId('notes-editor')).toContainText(text);
@@ -337,10 +340,53 @@ for (const mode of ['pending', 'refuse']) {
     assert.equal(saveInput.itemId, 'paper');
     assert.equal(saveInput.markdown, text);
     await report(t);
-    if (mode === 'pending') checkUxContract(t, {navigationAttempts}, {navigationAttempts: 1}, {navigationAttempts: 2});
-    else t.diagnostic(JSON.stringify({navigationAttempts, saveCalls}));
+    assert.equal(navigationAttempts, mode === 'pending' ? 1 : 2);
   });
 }
+
+test('UX-06 navigation flushes edits made during save and continues only to the last project', async () => {
+  await openStoredNote();
+  await page.getByRole('button', {name:'Markdown 源码', exact:true}).click();
+  const source = page.getByLabel('Markdown 源码', {exact:true});
+  await page.evaluate(() => {window.saveMode = 'pending';});
+  await source.fill('A');
+  assert.equal(await page.evaluate(() => {window.navigate('B'); return window.saveCalls;}), 1);
+  await source.fill('A revised');
+  await page.evaluate(() => {window.navigate('C'); window.resolveSave();});
+  await page.waitForFunction(() => window.saveCalls === 2);
+  assert.deepEqual(await page.evaluate(() => [window.expectedRevision, window.saveInput.markdown, window.destinations]), [2, 'A revised', []]);
+  await page.evaluate(() => window.resolveSave());
+  await expect.poll(() => page.evaluate(() => window.destinations)).toEqual(['C']);
+  assert.equal(await page.evaluate(() => window.saveCalls), 2);
+});
+
+test('UX-06 cancelled navigation cannot be resumed by a late save and invalid titles get focus', async () => {
+  await openStoredNote();
+  const title = page.getByLabel('笔记标题', {exact:true});
+  await title.fill('  ');
+  await page.getByTestId('outside-notes').focus();
+  await page.evaluate(() => window.navigate('B'));
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('alert')).toContainText('标题');
+  assert.equal(await page.evaluate(() => window.saveCalls), 0);
+  await page.evaluate(() => {window.saveMode = 'pending';});
+  await title.fill('Corrected');
+  await title.press('Meta+s');
+  await page.evaluate(() => {window.navigate('C'); window.cancelNavigation(); window.resolveSave();});
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+  assert.deepEqual(await page.evaluate(() => [window.saveCalls, window.destinations]), [1, []]);
+});
+
+test('UX-06 switching directly to another note saves the current note once', async () => {
+  await page.evaluate(() => window.mountNotes(true, true));
+  await chooseOption(page.getByLabel('选择笔记', {exact:true}), 'note');
+  const title = page.getByLabel('笔记标题', {exact:true});
+  await title.fill('Changed');
+  await chooseOption(page.getByLabel('选择笔记', {exact:true}), 'linked');
+  await expect(title).toHaveValue('Linked note');
+  assert.deepEqual(await page.evaluate(() => [window.saveCalls, window.saveInput.id, window.saveInput.title]), [1, 'note', 'Changed']);
+});
 
 test('native note export rejects duplicate invocation while the save dialog is open', async () => {
   await openStoredNote();

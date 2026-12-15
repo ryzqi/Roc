@@ -27,7 +27,7 @@ import { readSettingsSection, writeSettingsSection, type ThemeOverride } from '.
 import type { RocClient } from '../shared/roc-client';
 import { SETTINGS_SECTIONS, highImpactChanges, sectionForDraftPath, type SettingsSectionId } from './settings-rules';
 import { useSettingsStore, type SettingsStore } from './settings-scope';
-import { BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
+import { BEFORE_NAVIGATE, cancelNavigation, type NavigationRequest } from '../app/navigation-guard';
 import { SettingsEditorGuardContext, useSettingsEditorGuards } from './settings-editor-guard';
 import { AppSection, TasksSection } from './sections/AppSections';
 import { AuthorizationSection } from './sections/AuthorizationSection';
@@ -202,7 +202,8 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
   const [activeDomain, setActiveDomain] = useState<SettingsDomainId>(() => domainForSection(activeSection).id);
   const [searchQuery, setSearchQuery] = useState('');
   const [discardIntent, setDiscardIntent] = useState<'close' | 'reset' | 'navigate' | null>(null);
-  const [closeAfterDiscard, setCloseAfterDiscard] = useState(false);
+  const [closeAfterCommit, setCloseAfterCommit] = useState(false);
+  const afterSave = useRef<(() => void) | null>(null);
   const editorGuard = useSettingsEditorGuards();
   const navigationContinuation = useRef<(() => void) | null>(null);
   const current = useRef({ open: props.open, store, activeSection });
@@ -244,12 +245,12 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
   const dirty = dirtyCount > 0;
 
   // The shell closes settings through the guarded route. Dispatch only after
-  // discarded drafts commit, so this surface no longer defers its own close.
+  // saved or discarded drafts commit, so this surface no longer defers its own close.
   useLayoutEffect(() => {
-    if (!closeAfterDiscard) return;
-    setCloseAfterDiscard(false);
+    if (!closeAfterCommit) return;
+    setCloseAfterCommit(false);
     if (props.open) props.onClose();
-  }, [closeAfterDiscard, props.open, props.onClose]);
+  }, [closeAfterCommit, props.open, props.onClose]);
   const impacts = highImpactChanges(store.base, store.draft);
   const transientDirty = editorGuard.dirty();
   const busy = store.save.pending || editorGuard.busy();
@@ -261,8 +262,16 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
       if (state.store.save.isPending() || editorGuard.busy()) {
         event.preventDefault();
       } else if (state.store.diff.count > 0 || editorGuard.dirty()) {
-        navigationContinuation.current = (event as CustomEvent<NavigationRequest>).detail.defer();
-        setDiscardIntent('navigate');
+        const request = (event as CustomEvent<NavigationRequest>).detail;
+        request.confirm(resume => {
+          if (!current.current.open || (!current.current.store.diff.count && !editorGuard.dirty())) return resume();
+          navigationContinuation.current = resume;
+          setDiscardIntent('navigate');
+        }, () => {
+          navigationContinuation.current = afterSave.current = null;
+          setDiscardIntent(null);
+          setImpactOpen(false);
+        });
       }
     };
     const unload = (event: BeforeUnloadEvent): void => {
@@ -339,12 +348,16 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
   };
 
   const persist = (): void => {
+    if (store.save.isPending() || editorGuard.busy()) return;
+    const proceed = afterSave.current;
     void store.save.run().then((saved) => {
-      if (saved) {
-        setSaveAttempted(false);
-      } else {
-        setSaveAttempted(true);
-      }
+      setSaveAttempted(!saved);
+      if (!saved) return;
+      setImpactOpen(false);
+      if (proceed === null || afterSave.current !== proceed) return;
+      afterSave.current = navigationContinuation.current = null;
+      setDiscardIntent(null);
+      proceed();
     });
   };
 
@@ -517,8 +530,8 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
         </div>
 
         <ConfirmDialog
-          open={discardIntent !== null}
-          title="放弃未保存的设置？"
+          open={discardIntent !== null && !impactOpen}
+          title={discardIntent === 'reset' || transientDirty ? '放弃未保存的设置？' : '保存设置修改？'}
           message={transientDirty
             ? `${editorGuard.labels.join('、')}尚未保存${dirty ? `，另有 ${dirtyCount} 项设置修改` : ''}。放弃后需要重新填写。`
             : `有 ${dirtyCount} 项设置尚未保存。`}
@@ -526,21 +539,29 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
           cancelLabel="继续编辑"
           tone="destructive"
           testId="settings-discard"
+          saving={store.save.pending}
+          error={store.save.error}
+          onSave={dirty && !transientDirty && discardIntent !== 'reset' && !store.issues.length ? () => {
+            if (store.save.isPending() || editorGuard.busy()) return;
+            afterSave.current = discardIntent === 'close' ? () => setCloseAfterCommit(true) : navigationContinuation.current;
+            requestSave();
+          } : undefined}
           confirmDisabled={busy}
           onCancel={() => {
+            if (discardIntent === 'navigate') cancelNavigation();
             setDiscardIntent(null);
-            navigationContinuation.current = null;
+            afterSave.current = navigationContinuation.current = null;
           }}
           onConfirm={() => {
             if (store.save.isPending() || editorGuard.busy()) return;
             const resume = navigationContinuation.current;
-            navigationContinuation.current = null;
+            afterSave.current = navigationContinuation.current = null;
             setDiscardIntent(null);
             store.discard();
             editorGuard.discard();
             setSaveAttempted(false);
             if (discardIntent === 'close') {
-              setCloseAfterDiscard(true);
+              setCloseAfterCommit(true);
             } else if (discardIntent === 'navigate') {
               resume?.();
             }
@@ -569,14 +590,8 @@ export function SettingsModal(props: SettingsModalProps): React.JSX.Element {
           error={store.save.error}
           confirmLabel="保存设置"
           testId="settings-impact-confirm"
-          onCancel={() => setImpactOpen(false)}
-          onConfirm={() => {
-            if (store.save.isPending()) return;
-            void store.save.run().then((saved) => {
-              setSaveAttempted(!saved);
-              if (saved) setImpactOpen(false);
-            });
-          }}
+          onCancel={() => {afterSave.current = null; setImpactOpen(false);}}
+          onConfirm={persist}
         />
       </ModalShell>
     </SettingsEditorGuardContext.Provider>

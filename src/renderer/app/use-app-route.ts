@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { requestNavigation } from './navigation-guard';
+import { cancelNavigation, requestNavigation } from './navigation-guard';
 import { recordScreenOpen, recordUxEvent } from './ux-metrics';
 import {changeWorkspaceLayout, settleWorkspaceLayout} from './workspace-layout-motion';
 import {useProjectHandoff} from './use-project-handoff';
@@ -80,6 +80,7 @@ export function useAppRoute(): AppRouteController {
     const revision = ++request.current;
     const normalized = normalizeAppRoute(next);
     if (sameAppRoute(routeRef.current, normalized)) {
+      cancelNavigation();
       cancelProjectHandoff();
       options?.onNavigated?.();
       return;

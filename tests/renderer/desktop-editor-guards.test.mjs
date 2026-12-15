@@ -17,6 +17,8 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LazyMotion, domMax, MotionConfig} from 'motion/react';
     import {ImportDialog} from './src/renderer/literature/ImportDialog';
+    import {LiteratureEditorBoundary, useLiteratureEditor} from './src/renderer/literature/literature-editor-guard';
+    import {ManagementEditorBoundary, useManagementEditorDraft} from './src/renderer/management/management-editor-guard';
     import {MemorySection} from './src/renderer/management/sections/MemorySection';
     import {useMemoryFiles} from './src/renderer/management/use-memory';
     import {MEMORY_SLOTS} from './src/renderer/management/memory-model';
@@ -69,6 +71,14 @@ before(async () => {
       window.memoryStore = store;
       return <MemorySection store={store} scope={{client, onAskAssistant: () => {}, onOpenThread: () => {}}} />;
     }
+    function Editors() {
+      const [paper, setPaper] = useState('Paper');
+      const [task, setTask] = useState('Task');
+      useLiteratureEditor({label:'Paper', dirty:()=>Boolean(paper), busy:()=>false, discard:()=>setPaper('')});
+      useManagementEditorDraft({label:'Task', dirty:()=>Boolean(task), busy:()=>false, discard:()=>setTask('')});
+      return <><input aria-label="Paper" value={paper} onChange={e=>setPaper(e.target.value)}/>
+        <input aria-label="Task" value={task} onChange={e=>setTask(e.target.value)}/></>;
+    }
     const root = createRoot(document.getElementById('root'));
     let instance = 0;
     window.mount = (mode, memoryContent = 'Saved') => {
@@ -79,11 +89,12 @@ before(async () => {
       window.throwSessionQuery = false;
       flushSync(() => root.render(<MotionConfig reducedMotion="always"><LazyMotion features={domMax} strict>
         <main key={++instance} style={{padding: 40, height: '100%', boxSizing: 'border-box'}}>
-          {mode === 'memory' ? <MemoryHarness /> : <ImportHarness />}
+          {mode === 'both' ? <LiteratureEditorBoundary projectId="A"><ManagementEditorBoundary projectId="A">
+            <Editors /></ManagementEditorBoundary></LiteratureEditorBoundary> : mode === 'memory' ? <MemoryHarness /> : <ImportHarness />}
         </main>
       </LazyMotion></MotionConfig>));
     };
-    window.navigate = () => requestNavigation({page: 'home'}, () => {window.navigations++;});
+    window.navigate = projectId => requestNavigation({page: 'home', projectId}, () => {window.navigations++;window.destination=projectId;});
     window.blockNavigation = enabled => {
       window.navigationBlocker ??= event => event.preventDefault();
       if (enabled) window.addEventListener(BEFORE_NAVIGATE, window.navigationBlocker);
@@ -104,8 +115,30 @@ before(async () => {
   await page.getByTestId('literature-import-doi').waitFor();
 });
 after(async () => {
-  try {await app?.close();} finally {if (directory) await rm(directory, {recursive: true, force: true});}
+  try {if (page && !page.isClosed()) await page.evaluate(() => window.mount("import")); await app?.close();} finally {if (directory) await rm(directory, {recursive: true, force: true});}
   assert.deepEqual(errors, [], 'editor operations must surface errors in the UI');
+});
+
+test('UX-04 two edited panels ask in sequence, cancellation stops the queue and only the latest navigation runs', async () => {
+  await page.evaluate(() => {window.mount('both'); window.navigate('B');});
+  const first = page.getByTestId('mgmt-editor-discard');
+  const second = page.getByTestId('literature-editor-discard');
+  await expect(first).toBeVisible();
+  await expect(second).toHaveCount(0);
+  await page.getByTestId('mgmt-editor-discard-confirm').click();
+  await expect(first).toHaveCount(0);
+  await expect(second).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(second).toHaveCount(0);
+  await expect(page.getByLabel('Paper')).toHaveValue('Paper');
+  assert.equal(await page.evaluate(() => window.navigations), 0);
+  await page.getByLabel('Task').fill('Revised');
+  await page.evaluate(() => {window.navigate('B'); window.navigate('C');});
+  await expect(second).toHaveCount(0);
+  await page.getByTestId('mgmt-editor-discard-confirm').click();
+  await page.getByTestId('literature-editor-discard-confirm').evaluate(button => {button.click();button.click();});
+  assert.deepEqual(await page.evaluate(() => [window.navigations, window.destination]), [1,'C']);
+  await expect(page.getByLabel('Paper')).toHaveValue('');
 });
 
 test('import drafts require a deliberate discard for Escape, close and project navigation', async () => {
@@ -303,7 +336,8 @@ test('an import discard decision cannot bypass another editor navigation veto', 
   try {
     await page.getByTestId('literature-import-doi').fill('10.1234/guarded');
     await page.evaluate(() => window.navigate());
-    await page.getByTestId('literature-import-discard-confirm').click();
+    await expect(page.getByTestId('literature-import-discard')).toHaveCount(0);
+    await expect(page.getByTestId('literature-import-doi')).toHaveValue('10.1234/guarded');
     assert.equal(await page.evaluate(() => window.navigations), 0);
   } finally {
     await page.evaluate(() => window.blockNavigation(false));

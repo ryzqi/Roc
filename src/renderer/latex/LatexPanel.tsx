@@ -10,7 +10,7 @@ import {Save} from 'reicon-react/icons/Save';
 import type { FilePreviewResult } from '../../shared/types';
 import { useAsyncAction, useAsyncResource } from '../app/use-async-resource';
 import { useWorkspaceScope } from '../app/workspace-scope';
-import { BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
+import { BEFORE_NAVIGATE, cancelNavigation, type NavigationRequest } from '../app/navigation-guard';
 import { ModalShell } from '../shell/ModalShell';
 import { EmptyState } from '../shell/EmptyState';
 import { ErrorBar } from '../shell/ErrorBar';
@@ -46,11 +46,7 @@ const FileSidebarPanel = retryableLazy(async () => ({ default: (await import('..
  *
  *  - **Files come from the workspace** (`files.listTree` + `files.preview`), scoped to the
  *    extensions an author edits; nothing is synthesised.
- *  - **Saving is `files.writeText`** — and that call has **no `expectedHash`**: workspace writes
- *    are guarded by the backend's *recovery point* (`fileWriteResult.recoveryPoint` carries the
- *    pre-write sha256 and a snapshot path), not by optimistic concurrency. Hash-based concurrency
- *    exists only for *template* files (`research.template.saveFile`). The panel says so and shows
- *    the recovery point after a save, instead of claiming a guard the contract does not have.
+ *  - **Saving uses `files.writeText`** and keeps a recovery point for the original bytes.
  *  - **A truncated preview can never be saved.** `filePreviewResult.truncated` means the content
  *    is a prefix; saving it would overwrite the file with a fragment. The editor is read-only in
  *    that case with the reason.
@@ -90,6 +86,8 @@ export function LatexPanel(): React.JSX.Element {
   const [draft, setDraft] = useState<string | null>(null);
   const [baseline, setBaseline] = useState<string | null>(null);
   const [pendingLeave, setPendingLeave] = useState<{ proceed: () => void; kind?: 'unload' } | null>(null);
+  const continueEditing = useRef<HTMLButtonElement>(null);
+  const stay = (): void => {cancelNavigation(); setPendingLeave(null);};
   const savingRef = useRef(false);
   const compilingRef = useRef(false);
   const [compiling, setCompiling] = useState(false);
@@ -331,13 +329,15 @@ export function LatexPanel(): React.JSX.Element {
         if (compilingRef.current) setNote('编译进行中，请等待完成或先取消编译。');
         return;
       }
-      setPendingLeave({ proceed: request.detail.defer() });
+      request.detail.confirm(proceed => requestLeave(proceed), () => setPendingLeave(null));
     };
     const beforeUnload = (event: BeforeUnloadEvent): void => {
       if (!dirtyRef.current && !savingRef.current && !compilingRef.current && !creatingFileRef.current) return;
       event.preventDefault();
       event.returnValue = '';
-      if (!savingRef.current && !compilingRef.current && !creatingFileRef.current) setPendingLeave((current) => current ?? { kind: 'unload', proceed: () => setNote('修改已处理，请重试关闭或刷新窗口。') });
+      if (event.isTrusted && !savingRef.current && !compilingRef.current && !creatingFileRef.current) {
+        setPendingLeave(current => current ?? {kind: 'unload', proceed: () => setNote('修改已处理，请重试原操作。')});
+      }
     };
     window.addEventListener(BEFORE_NAVIGATE, guard);
     window.addEventListener('beforeunload', beforeUnload);
@@ -345,7 +345,7 @@ export function LatexPanel(): React.JSX.Element {
       window.removeEventListener(BEFORE_NAVIGATE, guard);
       window.removeEventListener('beforeunload', beforeUnload);
     };
-  }, [scope.projectId, scope.openFile, selectedPath]);
+  }, [scope.projectId, scope.openFile, selectedPath, requestLeave]);
 
   useEffect(() => {
     if (!active) return;
@@ -413,10 +413,11 @@ export function LatexPanel(): React.JSX.Element {
       testId="latex-unsaved"
       closeOnBackdrop={false}
       beforeClose={() => !savingRef.current}
-      onClose={() => setPendingLeave(null)}
+      initialFocusRef={continueEditing}
+      onClose={stay}
       widthClassName="w-[520px]"
       footer={<>
-        <button type="button" disabled={save.pending} onClick={() => setPendingLeave(null)} className="rounded-control border-[0.5px] border-line-default px-3 py-1">取消</button>
+        <button ref={continueEditing} type="button" disabled={save.pending} onClick={stay} className="rounded-control border-[0.5px] border-line-default px-3 py-1">继续编辑</button>
         <button type="button" disabled={save.pending} onClick={() => {
           const action = pendingLeave;
           setPendingLeave(null);

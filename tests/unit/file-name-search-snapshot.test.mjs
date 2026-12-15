@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
@@ -47,6 +48,23 @@ test('reuses the path snapshot until explicitly invalidated', async () => {
 
   service.invalidateFileNameSnapshot(root);
   assert.deepEqual(names(await service.searchByName({ query: 'second' })), [['second-report.md', 'second-report.md']]);
+});
+
+test('preview writes require the original workspace and complete file bytes at the recovery point', async () => {
+  const root = createWorkspace('preview');
+  const {service} = createFileService(root);
+  const file = join(root, 'notes.md');
+  const expected = {workspacePath: root, sha256: createHash('sha256').update('Original').digest('hex')};
+  const request = {relativePath:'notes.md', content:'Edited', source:'renderer:file-preview', expected};
+  await assert.rejects(service.writeTextFile(request), /外部修改/);
+  writeFileSync(file,'External');
+  await assert.rejects(service.writeTextFile(request), /外部修改/);
+  assert.equal(readFileSync(file,'utf8'), 'External');
+  writeFileSync(file,'Original');
+  await assert.rejects(service.writeTextFile({...request,expected:{...expected,workspacePath:'elsewhere'}}), /工作目录/);
+  const results = await Promise.allSettled([service.writeTextFile(request), service.writeTextFile(request)]);
+  assert.equal(results.filter(result=>result.status==='fulfilled').length,1);
+  assert.equal(readFileSync(file,'utf8'), 'Edited');
 });
 
 test('application file writes invalidate only when the indexed path set changes', async () => {

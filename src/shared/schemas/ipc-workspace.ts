@@ -110,6 +110,7 @@ export const fileWriteTextRequestSchema = z
     relativePath: z.string(),
     content: z.string(),
     source: z.string(),
+    expected: z.strictObject({workspacePath: z.string().min(1), sha256: z.string().regex(/^[a-f0-9]{64}$/)}).optional(),
     threadId: z.string().optional(),
     runId: z.string().optional()
   })

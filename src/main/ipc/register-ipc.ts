@@ -13,6 +13,7 @@ import type {
   Workspace
 } from '../../shared/types';
 import type { MainKernelBootstrap } from '../main-kernel-bootstrap';
+import type { WindowLeaveReply } from '../window-leave';
 import { RocDomainError, wrapIpc } from '../services/errors';
 import { createIpcSenderValidator } from './ipc-sender';
 import { registerFilesDialogIpc } from './files-ipc';
@@ -28,6 +29,7 @@ import { registerWorkspaceDialogIpc } from './workspace-ipc';
 export type AppWindowControls = {
   openMainPage: (page: MenuPage) => void;
   closeMainWindow: () => void;
+  replyToLeave: (reply: WindowLeaveReply) => boolean;
   syncHostSettings: (settings: AppSettings) => void;
   getHostIntegrationStatus: () => HostIntegrationStatus;
   broadcastTaskUpdated: (event?: TaskUpdateEvent) => void;

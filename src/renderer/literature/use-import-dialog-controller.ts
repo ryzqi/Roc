@@ -163,9 +163,11 @@ export function useImportDialogController(props: ImportDialogProps) {
         setMessage({ tone: 'bad', text: '当前操作尚未完成，请稍后切换项目。' });
         return;
       }
-      const proceed = (event as CustomEvent<NavigationRequest>).detail.defer();
-      pendingNavigation.current = () => {onClose(); proceed();};
-      setDiscardOpen(true);
+      const request = (event as CustomEvent<NavigationRequest>).detail;
+      request.confirm(proceed => {
+        pendingNavigation.current = () => {onClose(); proceed();};
+        setDiscardOpen(true);
+      }, () => {pendingNavigation.current = null; setDiscardOpen(false);});
     };
     const unload = (event: BeforeUnloadEvent): void => {
       if (!dirty && !zoteroDraft.current && busy.current === null) return;

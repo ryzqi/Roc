@@ -489,11 +489,11 @@ for(const kind of ['create','section']){
       window.addEventListener('roc:before-navigate',event=>event.preventDefault(),{once:true});
       window.navigateAway();
     });
-    await discard().getByRole('button',{name:'放弃录入并继续',exact:true}).click();
     await discard().waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>window.navigations),0);
-    assert.equal(await page.getByLabel(editor.field,{exact:true}).inputValue(),kind==='create'?'':'Original exact synthetic evidence.');
+    assert.equal(await page.getByLabel(editor.field,{exact:true}).inputValue(),editor.value);
     await page.evaluate(()=>window.navigateAway());
+    await discard().getByRole('button',{name:'放弃录入并继续',exact:true}).click();
     await page.getByTestId('wiki-pages').waitFor({state:'detached'});
     assert.equal(await page.evaluate(()=>window.navigations),1);
   });

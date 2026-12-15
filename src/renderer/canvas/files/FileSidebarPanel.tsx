@@ -11,12 +11,12 @@ import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import { EmptyState } from '../../shell/EmptyState';
 import { ErrorBar } from '../../shell/ErrorBar';
 import { ModalShell } from '../../shell/ModalShell';
-import { BEFORE_NAVIGATE, type NavigationRequest } from '../../app/navigation-guard';
+import { BEFORE_NAVIGATE, cancelNavigation, type NavigationRequest } from '../../app/navigation-guard';
 import { joinRelative, parentRelative, checkRelativePath, pathRejectionMessage } from '../../workspace/paths';
 import { useFileNameSearch } from '../../workspace/use-file-search';
 import { deleteWorkspaceFile, listTree, writeTextFile } from '../../workspace/workspace-store';
 import { workspaceDirectoryIndex } from '../../workspace/directory-index';
-import { FilePreview } from './FilePreview';
+import { FilePreview, type PreviewEditor } from './FilePreview';
 import { FileTreeView } from './FileTreeView';
 
 /**
@@ -134,6 +134,8 @@ export function FileSidebarPanel({
   const [confirmPreviewClose, setConfirmPreviewClose] = useState(false);
   const [previewDirty, setPreviewDirty] = useState(false);
   const [previewSaving, setPreviewSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const editorRef = useRef<PreviewEditor>(null);
   const previewTransitionRef = useRef<(() => void) | null>(null);
   const previewDirtyRef = useRef(false);
   const previewSavingRef = useRef(false);
@@ -170,6 +172,7 @@ export function FileSidebarPanel({
   };
   const requestPreviewTransition = (proceed: () => void): void => {
     if (previewDirtyRef.current || previewSavingRef.current) {
+      setSaveError(null);
       previewTransitionRef.current = proceed;
       setConfirmPreviewClose(true);
       return;
@@ -179,8 +182,7 @@ export function FileSidebarPanel({
   const canClosePreview = (): boolean => {
     if (previewSavingRef.current) return false;
     if (previewDirtyRef.current) {
-      previewTransitionRef.current = closePreview;
-      setConfirmPreviewClose(true);
+      requestPreviewTransition(closePreview);
       return false;
     }
     return true;
@@ -213,10 +215,14 @@ export function FileSidebarPanel({
         event.preventDefault();
         return;
       }
-      const resume = request.detail.defer();
-      requestPreviewTransition(() => {
-        closePreview();
-        resume();
+      request.detail.confirm(resume => {
+        requestPreviewTransition(() => {
+          closePreview();
+          resume();
+        });
+      }, () => {
+        previewTransitionRef.current = null;
+        setConfirmPreviewClose(false);
       });
     };
     window.addEventListener(BEFORE_NAVIGATE, beforeNavigate);
@@ -532,6 +538,7 @@ export function FileSidebarPanel({
             relativePath={previewPath}
             workspacePath={workspacePathKey}
             writable={writable}
+            editorRef={editorRef}
             onDirtyChange={reportPreviewDirty}
             onSavingChange={reportPreviewSaving}
             onClose={requestClosePreview}
@@ -543,8 +550,19 @@ export function FileSidebarPanel({
         title="离开文件预览"
         message={previewSaving
           ? `正在保存「${previewPath ?? '文件'}」，保存完成后再继续。`
-          : `「${previewPath ?? '文件'}」有未保存的修改，继续后将丢弃这些修改。`}
-        confirmLabel="放弃修改并继续"
+          : `「${previewPath ?? '文件'}」有未保存的修改。放弃后无法恢复这些修改。`}
+        confirmLabel="放弃修改"
+        cancelLabel="继续编辑"
+        saving={previewSaving}
+        error={saveError}
+        onSave={writable && previewDirty ? () => {
+          if (previewSavingRef.current || !writableRef.current) return;
+          const transition = previewTransitionRef.current;
+          setSaveError(null);
+          void editorRef.current?.save().then(error => {
+            if (mountedRef.current && transition === previewTransitionRef.current) setSaveError(error);
+          });
+        } : undefined}
         confirmDisabled={previewSaving}
         tone="destructive"
         onConfirm={() => {
@@ -555,6 +573,7 @@ export function FileSidebarPanel({
           proceed?.();
         }}
         onCancel={() => {
+          cancelNavigation();
           previewTransitionRef.current = null;
           setConfirmPreviewClose(false);
           if (previewPath !== null) onOpenFile(previewPath);

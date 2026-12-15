@@ -4,7 +4,7 @@ import {useEffect,useImperativeHandle,useRef,useState,type Ref} from 'react';
 import type {z} from 'zod';
 import type {translationSettingsSchema} from '../../shared/schemas/research-reading';
 import {useAsyncAction,useAsyncResource} from '../app/use-async-resource';
-import {BEFORE_NAVIGATE,type NavigationRequest} from '../app/navigation-guard';
+import {cancelNavigation, BEFORE_NAVIGATE, type NavigationRequest} from '../app/navigation-guard';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import type {RocClient} from '../shared/roc-client';
 import {ActionButton} from '../shared/form-ui';
@@ -48,7 +48,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
       const navigation=event as CustomEvent<NavigationRequest>;
       if(navigation.detail.next.projectId===projectId)return;
       if(operationRef.current==='saving'){event.preventDefault();return;}
-      if(dirty())request(navigation.detail.defer());
+      if(dirty())navigation.detail.confirm(request,()=>setConfirmation(null));
     };
     const beforeUnload=(event:BeforeUnloadEvent):void=>{
       if(operationRef.current!=='saving'&&!dirty())return;
@@ -126,7 +126,7 @@ export default function ReadingTranslationPanel({client,projectId,segments,label
       onClick={()=>onNote(output.map(part=>`## ${part.label}\n\n${part.text}`).join('\n\n'))}>译文存为笔记</ActionButton> : null}</div>:null}
     <ConfirmDialog open={confirmation!==null} title="放弃翻译设置草稿？" message={confirmation?.message??''}
       confirmLabel="放弃草稿" confirmDisabled={operation==='saving'} testId="translation-discard-dialog"
-      onCancel={()=>setConfirmation(null)} onConfirm={()=>{
+      onCancel={()=>{cancelNavigation();setConfirmation(null);}} onConfirm={()=>{
         if(operationRef.current==='saving')return;
         const pending=confirmation;setConfirmation(null);pending?.proceed();
       }}/>

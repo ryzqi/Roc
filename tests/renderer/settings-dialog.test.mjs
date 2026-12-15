@@ -1127,6 +1127,26 @@ test('populated model settings, expanded controls and nested dialogs have zero s
   await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
 });
 
+test('UX-04 saving on close retains high-impact confirmation and retries only the failed batch', async () => {
+  await page.evaluate(() => window.mount([], true));
+  await page.getByTestId('activity-settings').click();
+  await selectSection('app');
+  const input = page.getByTestId('settings-open-at-login');
+  await input.check();
+  await page.keyboard.press('Escape');
+  await page.getByTestId('settings-discard-save').click();
+  await expect(page.getByTestId('settings-impact-confirm-panel')).toBeVisible();
+  assert.deepEqual(await page.evaluate(() => window.settingsSaveRequests), []);
+  await page.evaluate(() => {window.failNextSave = true;});
+  const save = page.getByTestId('settings-impact-confirm-confirm');
+  await save.click();
+  await expect(page.getByTestId('settings-impact-confirm-panel')).toContainText('Save unavailable');
+  await expect(input).toBeChecked();
+  await save.click();
+  await expect(page.getByTestId('settings-modal-panel')).toHaveCount(0);
+  assert.equal(await page.evaluate(() => window.settingsSaveRequests.length), 2);
+});
+
 test('UX-04 history back and forward respect a dirty settings dialog', async () => {
   await page.setViewportSize({width: 900, height: 700});
   await page.evaluate(() => {
@@ -1170,6 +1190,7 @@ for (const draft of ['shared', 'credential']) {
       await input.fill('unsaved fixture credential');
     }
     await page.getByTestId('settings-modal-close').click();
+    if (draft === 'credential') await expect(page.getByTestId('settings-discard-save')).toHaveCount(0);
     await page.getByTestId('settings-discard-cancel').click();
     await page.getByTestId('settings-discard-panel').waitFor({state: 'detached'});
     if (draft === 'shared') assert.equal(await input.isChecked(), true);

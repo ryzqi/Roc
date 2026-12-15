@@ -1,6 +1,6 @@
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {BEFORE_NAVIGATE, type NavigationRequest} from '../app/navigation-guard';
+import {cancelNavigation, BEFORE_NAVIGATE, type NavigationRequest} from '../app/navigation-guard';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {BEFORE_READING_CHANGE, type ReadingChangeRequest} from './reading-interactions';
 
@@ -49,7 +49,11 @@ export function LiteratureEditorBoundary({projectId, children, protectReadingCha
     };
     const navigate = (event: Event): void => {
       const change = (event as CustomEvent<NavigationRequest>).detail;
-      if (change.next.projectId !== projectId) protect(event, change.defer);
+      if (change.next.projectId === projectId) return;
+      if (busy()) {event.preventDefault(); return;}
+      if (read().some(editor => editor.dirty())) change.confirm(resume => protect(event, () => resume), () => {
+        currentTransition.current = null; setTransition(null);
+      });
     };
     const selection = (event: Event): void => {
       const change = (event as CustomEvent<ReadingChangeRequest>).detail;
@@ -74,7 +78,7 @@ export function LiteratureEditorBoundary({projectId, children, protectReadingCha
     <ConfirmDialog open={transition !== null} title="放弃未保存的文献录入？"
       message={transition?.message ?? ''} confirmLabel="放弃录入并继续" cancelLabel="继续编辑"
       tone="destructive" confirmDisabled={busy()} testId="literature-editor-discard"
-      onCancel={() => {currentTransition.current = null; setTransition(null);}}
+      onCancel={() => {cancelNavigation();currentTransition.current = null; setTransition(null);}}
       onConfirm={() => {
         if (busy()) return;
         const next = currentTransition.current;

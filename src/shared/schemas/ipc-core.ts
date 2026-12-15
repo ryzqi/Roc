@@ -203,6 +203,14 @@ export const windowHiddenSnapshotSchema = z
 
 export const windowResourcePressureSchema = z.object({ pressure: z.boolean() }).strict();
 
+export const windowLeaveSchema = z.strictObject({
+  id: z.uuid(), action: z.enum(['close', 'reload', 'quit']), step: z.enum(['prepare', 'verify', 'cancel'])
+});
+export const windowLeaveReplySchema = z.union([
+  z.strictObject({step: z.literal('ready')}),
+  z.strictObject({id: z.uuid(), step: z.enum(['prepare', 'verify']), allowed: z.boolean()})
+]);
+
 export const windowBoundsSnapshotSchema = z
   .object({ x: z.number(), y: z.number(), width: z.number(), height: z.number() })
   .strict();

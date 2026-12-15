@@ -228,7 +228,7 @@ test('the same hit cannot be declared a pair; empty human decision set freezes o
   assert.equal(await tid('artifact-review-dedup-freeze').isDisabled(), true);
   assert.equal(await page.getByLabel('整轮去重审核说明', {exact: true}).isDisabled(), true);
   await tid('artifact-review-duplicate-discard').click();
-  await page.getByRole('button', {name: '取消', exact: true}).click();
+  await page.getByRole('button', {name: '继续编辑', exact: true}).click();
   assert.equal(await tid('artifact-review-duplicate-editor').getByLabel('核查理由', {exact: true}).inputValue(),
     'Synthetic human compared both original metadata reports');
   await tid('artifact-review-duplicate-discard').click();

@@ -191,7 +191,7 @@ test('study drafts retain unjoined report notes and reject saving them as comple
     window.dispatchEvent(event); return event.defaultPrevented;
   }), true);
   await tid('artifact-review-study-report-discard').click();
-  await page.getByRole('button', {name: '取消', exact: true}).click();
+  await page.getByRole('button', {name: '继续编辑', exact: true}).click();
   assert.equal(await page.getByLabel('研究 1报告原文说明', {exact: true}).inputValue(),
     'This source note has not been joined to a report yet.');
   await tid('artifact-review-study-report-discard').click();

@@ -1,3 +1,4 @@
+import {cancelNavigation} from '../app/navigation-guard';
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {useId} from 'react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
@@ -145,7 +146,7 @@ export function ImportDialog(props: ImportDialogProps): React.JSX.Element | null
       confirmDisabled={pending}
       tone="destructive"
       testId="literature-import-discard"
-      onCancel={() => { pendingNavigation.current = null; setDiscardOpen(false); }}
+      onCancel={() => { cancelNavigation(); pendingNavigation.current = null; setDiscardOpen(false); }}
       onConfirm={() => {
         if (busy.current !== null) return;
         const proceed = pendingNavigation.current;

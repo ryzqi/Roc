@@ -1,5 +1,5 @@
 import {createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {BEFORE_NAVIGATE, type NavigationRequest} from '../app/navigation-guard';
+import {cancelNavigation, BEFORE_NAVIGATE, type NavigationRequest} from '../app/navigation-guard';
 import {ConfirmDialog} from '../shell/ConfirmDialog';
 import {formSecondaryButtonClass} from '../shared/form-ui';
 import {BEFORE_ARTIFACT_CHANGE, type ArtifactChangeRequest} from './artifact-interactions';
@@ -57,7 +57,9 @@ export function ArtifactEditorBoundary({projectId, children}: {
       const navigation = event as CustomEvent<NavigationRequest>;
       if (navigation.detail.next.projectId === projectId) return;
       if (busy()) {event.preventDefault(); return;}
-      if (read().some(dirty)) request(navigation.detail.defer());
+      if (read().some(dirty)) navigation.detail.confirm(resume => request(resume), () => {
+        transitionRef.current = null; setTransition(null);
+      });
     };
     const beforeChange = (event: Event): void => {
       const change = event as CustomEvent<ArtifactChangeRequest>;
@@ -82,7 +84,7 @@ export function ArtifactEditorBoundary({projectId, children}: {
     <ConfirmDialog open={transition !== null} title="放弃未保存的工件修改？"
       message={transition?.message ?? ''} confirmLabel="放弃修改并继续" cancelLabel="继续编辑" tone="destructive"
       confirmDisabled={busy()} testId="artifact-draft-discard"
-      onCancel={() => {transitionRef.current = null; setTransition(null);}}
+      onCancel={() => {cancelNavigation();transitionRef.current = null; setTransition(null);}}
       onConfirm={() => {
         if (busy()) return;
         const next = transitionRef.current;

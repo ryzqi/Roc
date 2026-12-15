@@ -1,42 +1,71 @@
 import type { AppRoute } from './routes';
 
 export const BEFORE_NAVIGATE = 'roc:before-navigate';
+type Decision = {show: (resume: () => void) => void; dismiss: () => void};
 export type NavigationRequest = {
   next: AppRoute;
-  /** Acquire one continuation per dirty surface, then resume after its decision. */
+  /** Async work can start immediately. Only one editor may ask for a decision at a time. */
   defer: () => () => void;
+  confirm: (show: Decision['show'], dismiss: Decision['dismiss']) => void;
+  cancel: () => void;
+  isCurrent: () => boolean;
 };
 
-let latestNavigation = 0;
+let active: NavigationRequest | null = null;
 
-/** Navigate once every deferral resumes, unless any surface vetoes the request. */
-export function requestNavigation(next: AppRoute, proceed: () => void): void {
-  const revision = ++latestNavigation;
-  let remaining = 0;
+export function cancelNavigation(): void {
+  active?.cancel();
+}
+
+/** Each editor releases only its own turn. A newer destination retires the entire queue. */
+export function requestNavigation(next: AppRoute, proceed: () => void, onCancel?: () => void): void {
+  cancelNavigation();
+  const queue: Decision[] = [];
+  let current: Decision | undefined;
+  let waiting = 0;
   let dispatched = false;
-  let completed = false;
-  const completeIfReady = (): void => {
-    if (!dispatched || remaining !== 0 || completed || event.defaultPrevented || revision !== latestNavigation) return;
-    completed = true;
-    proceed();
-  };
-  const event = new CustomEvent<NavigationRequest>(BEFORE_NAVIGATE, {
-    cancelable: true,
-    detail: {
-      next,
-      defer: () => {
-        remaining++;
-        let resumed = false;
-        return () => {
-          if (resumed) return;
-          resumed = true;
-          remaining--;
-          completeIfReady();
-        };
-      }
+  const advance = (): void => {
+    if (!dispatched || active !== request || current) return;
+    if (event.defaultPrevented) return request.cancel();
+    const decision = queue.shift();
+    if (decision) {
+      current = decision;
+      decision.show(() => {
+        if (current !== decision) return;
+        current = undefined;
+        advance();
+      });
+    } else if (waiting === 0) {
+      active = null;
+      proceed();
     }
-  });
+  };
+  const request: NavigationRequest = {
+    next,
+    isCurrent: () => active === request && !event.defaultPrevented,
+    cancel: () => {
+      if (active !== request) return;
+      active = null;
+      current?.dismiss();
+      onCancel?.();
+    },
+    confirm: (show, dismiss) => {
+      queue.push({show, dismiss});
+    },
+    defer: () => {
+      waiting++;
+      let resumed = false;
+      return () => {
+        if (resumed) return;
+        resumed = true;
+        waiting--;
+        advance();
+      };
+    }
+  };
+  active = request;
+  const event = new CustomEvent<NavigationRequest>(BEFORE_NAVIGATE, {cancelable: true, detail: request});
   window.dispatchEvent(event);
   dispatched = true;
-  completeIfReady();
+  advance();
 }

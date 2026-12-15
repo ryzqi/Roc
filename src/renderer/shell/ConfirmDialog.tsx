@@ -2,6 +2,7 @@ import {DesktopIcon} from '../shared/DesktopIcon';
 import { useId, useRef } from 'react';
 import {Loader} from 'reicon-react/icons/Loader';
 import { ModalShell } from './ModalShell';
+import {ActionButton} from '../shared/form-ui';
 
 /**
  * Destructive-action confirmation.
@@ -29,6 +30,8 @@ export type ConfirmDialogProps = {
   tone?: 'default' | 'destructive';
   onConfirm: () => void | Promise<void>;
   onCancel: () => void;
+  onSave?: (() => void) | undefined;
+  saving?: boolean;
   testId?: string;
 };
 
@@ -45,6 +48,8 @@ export function ConfirmDialog({
   tone = 'default',
   onConfirm,
   onCancel,
+  onSave,
+  saving = false,
   testId = 'confirm-dialog'
 }: ConfirmDialogProps): React.JSX.Element {
   const messageId = useId();
@@ -52,7 +57,7 @@ export function ConfirmDialog({
   const confirmingRef = useRef(false);
 
   const confirm = async (): Promise<void> => {
-    if (confirmDisabled || pending || confirmingRef.current) return;
+    if (confirmDisabled || pending || saving || confirmingRef.current) return;
     confirmingRef.current = true;
     try {
       await onConfirm();
@@ -67,7 +72,7 @@ export function ConfirmDialog({
       title={title}
       onClose={onCancel}
       closeOnBackdrop={false}
-      closeDisabled={pending}
+      closeDisabled={pending || saving}
       widthClassName="w-[400px]"
       testId={testId}
       initialFocusRef={cancelRef}
@@ -78,7 +83,7 @@ export function ConfirmDialog({
             ref={cancelRef}
             type="button"
             onClick={onCancel}
-            disabled={pending}
+            disabled={pending || saving}
             data-testid={`${testId}-cancel`}
             className="min-h-[var(--control-height)] max-w-full rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
           >
@@ -87,7 +92,7 @@ export function ConfirmDialog({
           <button
             type="button"
             onClick={() => void confirm()}
-            disabled={confirmDisabled || pending}
+            disabled={confirmDisabled || pending || saving}
             aria-busy={pending}
             data-testid={`${testId}-confirm`}
             className={`inline-flex min-h-[var(--control-height)] max-w-full items-center justify-center gap-2 rounded-control border-[0.5px] px-3 disabled:opacity-50 ${
@@ -99,6 +104,8 @@ export function ConfirmDialog({
             {pending ? <DesktopIcon glyph={Loader} className="shrink-0 animate-spin motion-reduce:animate-none" /> : null}
             {confirmLabel}
           </button>
+          {onSave && <ActionButton type="button" variant="primary" loading={saving} disabled={saving || pending}
+            onClick={onSave} data-testid={`${testId}-save`}>保存并继续</ActionButton>}
         </>
       }
     >

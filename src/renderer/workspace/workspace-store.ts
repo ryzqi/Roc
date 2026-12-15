@@ -5,6 +5,7 @@ import type {
   FileSearchResult,
   FileTreeResult,
   FilesWorkbenchPdfPreviewResult,
+  FileWriteTextRequest,
   FileWriteResult,
   Workspace
 } from '../../shared/types';
@@ -88,7 +89,7 @@ export function previewPdf(
  */
 export function writeTextFile(
   client: RocClient,
-  input: { relativePath: string; content: string; source: string; threadId?: string; runId?: string }
+  input: FileWriteTextRequest
 ): Promise<IpcLikeResult<FileWriteResult>> {
   const rejected = reject<FileWriteResult>(input.relativePath);
   if (rejected !== null) {
