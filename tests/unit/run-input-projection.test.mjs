@@ -29,7 +29,10 @@ function fixture(steps, { middleware = [], tools = [] } = {}) {
   const inbox = [], requests = [], checkpointer = new MemorySaver();
   const config = { configurable: { thread_id: 'thread' } };
   const ledger = {
-    readRunInputs: runId => inbox.filter(item => item.runId === runId).map(item => ({ ...item })),
+    claimRunInputs: runId => inbox.filter(item => item.runId === runId).map(item => {
+      if (item.kind === 'steer' && item.status === 'queued') item.status = 'claimed';
+      return {...item};
+    }),
     consumeCorrections: (runId, ids) => inbox.forEach(item => {
       if (item.runId === runId && ids.includes(runInputMessageId(runId, item.submissionId))) item.status = 'consumed';
     }),
@@ -168,4 +171,15 @@ test('a different run cannot inherit a legacy message projection with the same s
   assert.ok(f.requests[0].some(message => message.id === runInputMessageId('run', 'legacy') && message.content === current.content));
   assert.ok(result.messages.some(message => message.id === 'roc-correction:legacy' && message.content === old.content));
   assert.equal(current.status, 'consumed');
+});
+
+
+test('UX-12 withdrawn input is absent from model and restored checkpoints', async () => {
+  const f = fixture([failure(), reply('complete')]);
+  f.enqueue('removed', 'steer', 'withdrawn');
+  f.enqueue('removed-later', 'follow_up', 'withdrawn');
+  await assert.rejects(f.agent().invoke({messages: [original()]}, f.config), /provider_failure/);
+  const result = await f.agent().invoke(null, f.config);
+  for (const messages of [...f.requests, result.messages]) assert.ok(messages.every(item => !item.content.includes('removed')));
+  assert.equal(result.rocRunInputProjection, undefined);
 });

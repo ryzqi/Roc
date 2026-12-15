@@ -25,7 +25,7 @@ function InspectorContent({client, selection, writable, readingLocations, review
   const guard = useArtifactEditorGuard();
   const close = (): void => guard.request(onClose);
   return selection.kind === 'stage' ?
-    <StageArtifactInspector client={client} request={selection.request} writable={writable} onReviewContext={selection.onReviewContext}
+    <StageArtifactInspector key={JSON.stringify(selection.request)} client={client} request={selection.request} writable={writable} onReviewContext={selection.onReviewContext}
       embedded={presentation === 'embedded'} readingLocations={readingLocations} onClose={close}
       onOpenTask={taskId => guard.request(() => onOpenTask(taskId))} /> :
     <LazyBoundary fallback={<p role="status">正在加载综述核查…</p>}>

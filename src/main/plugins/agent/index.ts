@@ -35,6 +35,8 @@ import {
   chatActiveRunRequestSchema,
   chatCancelRunRequestSchema,
   chatCancelRunResultSchema,
+  chatChangeRunInputRequestSchema,
+  chatChangeRunInputResultSchema,
   chatCorrectRunRequestSchema,
   chatCorrectRunResultSchema,
   chatRunInputsRequestSchema,
@@ -83,6 +85,7 @@ const baseAgentCapabilityDescriptors = [
   descriptor('agent.run.start', chatStartRunRequestSchema, chatStartRunResultSchema),
   descriptor('agent.run.cancel', chatCancelRunRequestSchema, chatCancelRunResultSchema),
   descriptor('agent.run.correct', chatCorrectRunRequestSchema, chatCorrectRunResultSchema),
+  descriptor('agent.run.input.change', chatChangeRunInputRequestSchema, chatChangeRunInputResultSchema),
   descriptor('agent.run.inputs', chatRunInputsRequestSchema, chatRunInputsResultSchema),
   descriptor('agent.run.effects.reconcile', chatRunInputsRequestSchema, chatReconcileEffectsResultSchema),
   descriptor('agent.run.resume', chatResumeRunRequestSchema, chatResumeRunResultSchema),
@@ -445,6 +448,8 @@ function registerAgentCapabilities(
     const request = chatCorrectRunRequestSchema.parse(input);
     return runtime.enqueueRunInput(request);
   });
+  context.capabilities.register(pluginId, baseDescriptor('agent.run.input.change'), async input =>
+    runtime.changeRunInput(chatChangeRunInputRequestSchema.parse(input)));
   context.capabilities.register(pluginId, baseDescriptor('agent.run.inputs'), async input =>
     runtime.readRunInputs(chatRunInputsRequestSchema.parse(input)));
   context.capabilities.register(pluginId, baseDescriptor('agent.run.effects.reconcile'), async input =>

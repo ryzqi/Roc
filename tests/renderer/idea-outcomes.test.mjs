@@ -123,6 +123,12 @@ with open(os.path.join(roc.output_dir, "metrics.json"), "w") as output:
     const reply = method === 'inspectArtifact' ? {ok: true, data: f.repository.inspectArtifact(input)} :
       method === 'getGateReviewContext' ? {ok: true, data: f.repository.readGateReviewContext(input)} :
       await bridge.invoke(routes[method][1], [input], windowId);
+    if (method === 'getExperimentResult' && scene.definitions) {
+      const data = structuredClone(reply.data);
+      data.snapshot.request.definitions = scene.definitions;
+      data.snapshot.result.metrics = scene.definitions.map(({id}) => ({...data.snapshot.result.metrics[0], id}));
+      return {ok: true, data};
+    }
     if (method === 'getIdeaOutcome' && !reply.ok) scene.verificationError = reply.error;
     if (scene.mismatch === method) {
       delete scene.mismatch;
@@ -184,6 +190,24 @@ async function fill(verdict = 'contradicts') {
   await page.getByLabel('结果评估审核说明', {exact: true}).fill('Retain observed negative result and frozen expectation.');
 }
 const history = c => f.repository.ideaOutcomes.history({projectId: f.project.id, artifactId: c.artifact.id, versionId: c.frozen.version.id, offset: 0, limit: 100});
+
+test('UX-09 confirms only 18 of 20 one-to-one measurements without evidence writes or a verdict', async () => {
+  const body = ideaPlanBodyFixture();
+  body.metrics = Array.from({length: 20}, (_, i) => ({...body.metrics[0], id: `m${i}`, label: `Measure ${i}`}));
+  const c = await scene(canvas(body));
+  active.definitions = body.metrics.slice(0, 19).map(({expectedOutcome, ...metric}) => metric);
+  active.definitions[18].direction = 'higher';
+  await choose(c);
+  const confirm = page.getByTestId('artifact-idea-confirm-matches');
+  await expect(confirm).toContainText('18');
+  await confirm.click();
+  for (let i = 0; i < 20; ++i) {
+    assert.equal(await choiceValue(page.getByLabel(`Measure ${i} 实测指标`, {exact: true})), i < 18 ? `metric:m${i}` : '');
+  }
+  assert.equal(await choiceValue(page.getByLabel('人工结果评估', {exact: true})), '');
+  assert.equal(calls.filter(({method}) => method === 'captureExperimentResultEvidence').length, 0);
+  await page.evaluate(() => unmount());
+});
 
 test('UX-14 repeated metric names focus the missing reason in the correct row', async () => {
   const body = ideaPlanBodyFixture();

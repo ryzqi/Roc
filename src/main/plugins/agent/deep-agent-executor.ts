@@ -151,7 +151,7 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
       const checkpointState = effectiveResumeFromCheckpoint && input.resumePayload === undefined
         ? await agent.getState({ configurable: { thread_id: input.run.threadId } }) : null;
       const pendingInputs = checkpointState?.next.length === 0
-        ? options.usageLedger.pendingCorrections(input.run.id, true) : [];
+        ? options.usageLedger.pendingCorrections(input.run.id, true, true) : [];
       const runInput =
         input.resumePayload !== undefined
           ? new Command({ resume: input.resumePayload })

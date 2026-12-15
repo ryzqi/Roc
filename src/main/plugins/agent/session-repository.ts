@@ -32,7 +32,8 @@ import { RocSqliteCheckpointer } from '../../services/deep-agent/sqlite-checkpoi
 import { AgentToolEffectStore } from '../../services/deep-agent/tool-effect-store';
 import { TaskContractStore } from '../../services/deep-agent/task-contract-store';
 import { RunUsageLedger, runInputEventId } from '../../services/deep-agent/run-usage-ledger';
-import type { ChatCorrectRunRequest, ChatRunInputsRequest } from '../../../shared/schemas/chat';
+import {hashToolInput as inputHash} from '../../services/deep-agent/tool-effect-store';
+import type { ChatCorrectRunRequest, ChatRunInputsRequest, ChatChangeRunInputRequest } from '../../../shared/schemas/chat';
 import { RocDomainError } from '../../services/errors';
 import { AgentRunEventLog } from './run-event-log';
 import type { PendingInterrupt } from './interrupt-projection';
@@ -521,17 +522,57 @@ export class AgentSessionRepository {
       if (input.submissionId.startsWith('task-handoff:')) throw new Error('run_input_submission_id_reserved');
       const existing = this.usageLedger.readRunInputs(run.id).find(item => item.submissionId === input.submissionId);
       const kind = input.kind ?? 'steer';
-      if (existing !== undefined && (existing.content !== input.content || existing.kind !== kind)) {
-        throw new Error('run_correction_input_drift');
+      const original = inputHash({kind, content: input.content});
+      if (existing) {
+        const saved = this.db.prepare('SELECT original_hash FROM agent_run_input_state WHERE sequence=?')
+          .pluck().get(existing.sequence);
+        if ((saved ?? inputHash({kind: existing.kind, content: existing.content})) !== original) throw new Error('run_correction_input_drift');
+        return {sequence: existing.sequence};
       }
       const sequence = this.usageLedger.enqueueCorrection(run.id, input.submissionId, input.content);
-      if (existing === undefined) {
-        this.insertEvent({ id: runInputEventId(run.id, input.submissionId), runId: run.id, threadId: run.threadId,
-          type: 'message', payload: { role: 'user', content: input.content, runInput: { submissionId: input.submissionId, kind } },
-          createdAt: new Date().toISOString() });
-        this.recordSessionMessage({ threadId: run.threadId, role: 'user', content: input.content });
-      }
+      this.insertEvent({ id: runInputEventId(run.id, input.submissionId), runId: run.id, threadId: run.threadId,
+        type: 'message', payload: { role: 'user', content: input.content, runInput: { submissionId: input.submissionId, kind } },
+        createdAt: new Date().toISOString() });
+      const message = this.recordSessionMessage({ threadId: run.threadId, role: 'user', content: input.content });
+      this.db.prepare(`INSERT INTO agent_run_input_state(sequence, session_message_id, original_hash) VALUES(?,?,?)`)
+        .run(sequence, message.id, original);
       return { sequence };
+    }).immediate();
+  }
+
+  changeRunInput(input: ChatChangeRunInputRequest) {
+    const {runId, threadId, submissionId, expectedRevision, content} = input;
+    return this.db.transaction(() => {
+      const run = this.getRun(runId);
+      if (run.threadId !== threadId) throw new Error('run_input_thread_mismatch');
+      if (submissionId.startsWith('task-handoff:')) throw new Error('run_input_submission_id_reserved');
+      const item = this.usageLedger.readRunInputs(runId).find(entry => entry.submissionId === submissionId);
+      if (!item) throw new Error('run_input_missing');
+      const change = inputHash({content});
+      const previous = this.db.prepare('SELECT change_hash FROM agent_run_input_changes WHERE sequence=? AND revision=?')
+        .pluck().get(item.sequence, expectedRevision);
+      if (previous !== undefined || item.revision !== expectedRevision || item.status !== 'queued' ||
+          !['dispatch_pending','running','recovering','waiting_user'].includes(run.status)) {
+        return {threadId, runId, item, applied: previous === change};
+      }
+      const now = new Date().toISOString();
+      const state = this.db.prepare(`UPDATE agent_run_input_state SET revision=revision+1, withdrawn_at=?
+        WHERE sequence=? AND revision=? AND claimed_at IS NULL AND withdrawn_at IS NULL RETURNING session_message_id`)
+        .get(content === null ? now : null, item.sequence, expectedRevision) as {session_message_id: string} | undefined;
+      if (!state) throw new Error('run_input_change_conflict');
+      const text = content ?? '已撤回补充指令';
+      const inbox = this.db.prepare(`UPDATE agent_run_inbox SET content=? WHERE sequence=? AND run_id=? AND submission_id=? AND consumed_at IS NULL`)
+        .run(text, item.sequence, runId, submissionId);
+      const event = this.db.prepare(`UPDATE agent_events SET payload_json=json_set(payload_json,'$.content',?)
+        WHERE id=? AND thread_id=? AND run_id=? AND type='message'`).run(text, runInputEventId(runId, submissionId), threadId, runId);
+      const message = this.db.prepare(`UPDATE session_messages SET content=? WHERE id=? AND thread_id=? AND role='user'`)
+        .run(text, state.session_message_id, threadId);
+      if (!inbox.changes || !event.changes || !message.changes) throw new Error('run_input_change_conflict');
+      this.db.prepare('INSERT INTO agent_run_input_changes(sequence,revision,change_hash,changed_at) VALUES(?,?,?,?)')
+        .run(item.sequence, expectedRevision, change, now);
+      item.content = text; item.revision++;
+      if (content === null) item.status = 'withdrawn';
+      return {threadId, runId, item, applied: true};
     }).immediate();
   }
 

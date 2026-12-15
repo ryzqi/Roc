@@ -8,7 +8,7 @@ import { useChatRun } from './use-chat-run';
 import { usePersistedThreadHistory, type PersistedThreadHistory } from './use-persisted-thread-history';
 import { attachmentErrorMessage } from './file-attachments';
 import type { ChatRunState } from './run-state';
-import { cancelRun, correctRun, getActiveRun, getRunEventsReplay, getRunInputs, resumeApproval, resumeCheckpoint as resumeCheckpointRequest, resumeQuestion, startRun, type RunInputKind, type RunInputReceipt } from './session-store';
+import { cancelRun, changeRunInput, correctRun, getActiveRun, getRunEventsReplay, getRunInputs, resumeApproval, resumeCheckpoint as resumeCheckpointRequest, resumeQuestion, startRun, type RunInputKind, type RunInputReceipt } from './session-store';
 
 // Keep uncertain submissions stable when the assistant panel closes and reopens.
 // This shares the lifetime of the in-memory composer drafts, without persisting prompt content.
@@ -53,6 +53,7 @@ export type ChatSession = {
   runInputs: RunInputReceipt[];
   runInputsError: string | null;
   refreshRunInputs: () => void;
+  changeInput: (item: RunInputReceipt, content: string | null) => Promise<boolean>;
   send: (input: SendChatInput) => Promise<boolean>;
   sendRunInput: (input: SendChatInput & {kind: RunInputKind}) => Promise<boolean>;
   cancel: () => Promise<void>;
@@ -113,11 +114,20 @@ export function useChatSession(input: {
   const currentInputReceipts = inputReceipts?.scope === scope && inputReceipts.threadId === threadId && inputReceipts.runId === inputsRunId
     ? inputReceipts : null;
 
+  const inputGeneration = useRef(0);
+  useEffect(() => client.api.chat.onRunInputsChanged?.(event => {
+    if (event.runId === inputsRunId && event.threadId === threadId) {
+      inputGeneration.current++;
+      refreshRunInputs();
+    }
+  }), [client, inputsRunId, threadId, refreshRunInputs]);
+
   useEffect(() => {
     if (threadId === null || inputsRunId === null) return;
+    const generation = ++inputGeneration.current;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const isCurrent = () => !cancelled && scopeRef.current === scope && scope.active;
+    const isCurrent = () => !cancelled && generation === inputGeneration.current && scopeRef.current === scope && scope.active;
     const refresh = async (): Promise<void> => {
       try {
         const result = await getRunInputs(client, {runId: inputsRunId, threadId});
@@ -127,7 +137,7 @@ export function useChatSession(input: {
           throw new Error('运行输入记录与当前会话不匹配。');
         }
         setInputReceipts({...result.data, scope, error: null});
-        if (result.data.items.some(item => item.status === 'queued') &&
+        if (result.data.items.some(item => item.status === 'queued' || item.status === 'claimed') &&
           (run.state.status === 'running' || run.state.status === 'recovering' || run.state.status === 'waiting_user')) {
           timer = setTimeout(() => void refresh(), 1500);
         }
@@ -272,12 +282,28 @@ export function useChatSession(input: {
         submissions = new Map();
         pendingInputSubmissions.set(client, submissions);
       }
-      const submissionId = submissions.get(key) ?? crypto.randomUUID();
+      const previous = submissions.get(key);
+      if (previous) {
+        const check = await getRunInputs(client, {runId,threadId:activeThreadId});
+        if (!isCurrent() || getCurrentState().runId !== runId) return false;
+        if (!check.ok || check.data.runId !== runId || check.data.threadId !== activeThreadId) {
+          setError('未能核对上次提交，请重试核对。'); return false;
+        }
+        const accepted = check.data.items.find(item => item.submissionId === previous);
+        if (accepted) {
+          submissions.delete(key); refreshRunInputs();
+          if (accepted.status === 'withdrawn' || accepted.content !== content) {
+            setError('这条指令已被修改或撤回，请核对后重新提交。'); return false;
+          }
+          return true;
+        }
+      }
+      const submissionId = previous ?? crypto.randomUUID();
       submissions.set(key, submissionId);
       const result = await correctRun(client, {
         runId, threadId: activeThreadId, content, kind: input.kind, submissionId
       });
-      if (!isCurrent()) return false;
+      if (!isCurrent() || getCurrentState().runId !== runId) return false;
       if (!result.ok) {
         setError(result.error.message);
         refreshRunInputs();
@@ -288,13 +314,41 @@ export function useChatSession(input: {
         const items = receipts?.scope === scope && receipts.threadId === activeThreadId && receipts.runId === runId ? receipts.items : [];
         return {scope, threadId: activeThreadId, runId, error: null,
           items: items.some(item => item.submissionId === submissionId) ? items : [...items, {
-            submissionId, sequence: result.data.sequence, content, kind: input.kind, status: 'queued'
+            submissionId, sequence: result.data.sequence, content, kind: input.kind, status: 'queued', revision: null
           }]};
       });
       refreshRunInputs();
       return true;
     });
   }, [client, getCurrentState, projectId, refreshRunInputs, run.state.runId, runMutation, scope, setError, threadId, workspacePath]);
+
+  const changeInput = useCallback(async (item: RunInputReceipt, content: string | null): Promise<boolean> => {
+    const {revision, submissionId} = item;
+    if (threadId === null || !inputsRunId || revision == null || item.status !== 'queued' || currentInputReceipts?.error !== null ||
+        getCurrentState().runId !== inputsRunId) return false;
+    return runMutation(async isCurrent => {
+      const request = {runId: inputsRunId, threadId, expectedRevision: revision, submissionId, content};
+      try {
+        const result = await changeRunInput(client, request);
+        if (!isCurrent() || getCurrentState().runId !== inputsRunId) return false;
+        if (!result.ok || result.data.runId !== inputsRunId || result.data.threadId !== threadId ||
+          result.data.item.submissionId !== submissionId || result.data.item.sequence !== item.sequence) throw new Error('run_input_unconfirmed');
+        const {applied, item: updated} = result.data;
+        if (!applied) setError('指令状态已变化，请核对最新内容。');
+        setInputReceipts(current => current?.scope === scope && current.runId === inputsRunId ? {...current,
+          items: current.items.map(value => value.submissionId === submissionId ? updated : value)} : current);
+        return applied;
+      } catch {
+        if (isCurrent() && getCurrentState().runId === inputsRunId) {
+          setInputReceipts(current => current?.scope === scope && current.runId === inputsRunId ?
+            {...current, error: '正在核对修改结果。'} : current);
+        }
+        return false;
+      } finally {
+        if (isCurrent() && getCurrentState().runId === inputsRunId) {inputGeneration.current++; refreshRunInputs();}
+      }
+    });
+  }, [client, currentInputReceipts, getCurrentState, inputsRunId, refreshRunInputs, runMutation, scope, setError, threadId]);
 
   const resumeWithApproval = useCallback(
     async (interruptId: string, decisions: ChatResumeDecision[]): Promise<boolean> => {
@@ -404,6 +458,7 @@ export function useChatSession(input: {
     runInputs: currentInputReceipts?.items ?? [],
     runInputsError: currentInputReceipts?.error ?? null,
     refreshRunInputs,
+    changeInput,
     send,
     sendRunInput,
     cancel,

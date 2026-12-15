@@ -83,7 +83,7 @@ CREATE INDEX idx_database_health_checks_db_checked
 };
 
 export const agentSchema: RocDatabaseSchema = {
-  version: 26,
+  version: 27,
   sql: `
 CREATE TABLE "agent_call_observations" (
   run_id TEXT NOT NULL, call_id TEXT NOT NULL, started_at TEXT NOT NULL,
@@ -274,6 +274,22 @@ CREATE TABLE agent_run_inbox (
   created_at TEXT NOT NULL,
   consumed_at TEXT,
   UNIQUE(run_id, submission_id)
+);
+CREATE TABLE agent_run_input_state (
+  sequence INTEGER PRIMARY KEY REFERENCES agent_run_inbox(sequence) ON DELETE CASCADE,
+  session_message_id TEXT NOT NULL UNIQUE,
+  original_hash TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 0 CHECK(revision >= 0),
+  claimed_at TEXT,
+  withdrawn_at TEXT,
+  CHECK(claimed_at IS NULL OR withdrawn_at IS NULL)
+);
+CREATE TABLE agent_run_input_changes (
+  sequence INTEGER NOT NULL REFERENCES agent_run_input_state(sequence) ON DELETE CASCADE,
+  revision INTEGER NOT NULL,
+  change_hash TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  PRIMARY KEY(sequence, revision)
 );
 CREATE TABLE agent_run_leases (
         thread_id   TEXT PRIMARY KEY,

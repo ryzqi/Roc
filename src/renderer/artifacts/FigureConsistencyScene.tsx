@@ -1,3 +1,4 @@
+import {useReportRefresh} from './artifact-refresh';
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useState} from 'react';
@@ -24,6 +25,7 @@ export function FigureConsistencyScene({client, snapshot, report, editing, writa
   const matches = current !== null && current.report.artifactVersion === report.artifactVersion &&
     current.report.figure.id === report.figure.id && current.report.figure.manifestHash === report.figure.manifestHash &&
     current.report.trace.file.sha256 === report.trace.file.sha256;
+  useReportRefresh(current !== null && !matches, editing || locked || candidateDirty);
   const navigationLocked = locked || candidateDirty || page.status === 'loading';
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-figure-consistency-scene">
     <label className="flex min-w-0 flex-col gap-1 text-ink-muted">场景标记

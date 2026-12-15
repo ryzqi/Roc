@@ -35,6 +35,18 @@ before(async () => {
         getActiveRun: async () => ok(window.activeRun),
         replayRunEvents: async ({runId}) => ok({kind: 'events', runId, events: window.replayEvents}),
         runInputs: async ({runId, threadId}) => ok({runId, threadId, items: window.inputItems.filter(item => item.runId === runId)}),
+        onRunInputsChanged: listener => {window.notifyInputs=listener;return () => {};},
+        changeRunInput: async request => {
+          window.changes.push(request);
+          const item = window.inputItems.find(value=>value.submissionId===request.submissionId);
+          const applied = item.status==='queued' && item.revision===request.expectedRevision;
+          if (applied) {
+            item.revision++;item.content=request.content ?? '已撤回补充指令';
+            if (request.content===null) item.status='withdrawn';
+          }
+          if(window.loseChange){window.loseChange=false;throw new Error('offline');}
+          return ok({runId:request.runId,threadId:request.threadId,item,applied});
+        },
         correctRun: request => {
           window.correctCalls.push(request);
           return new Promise(resolve => {window.finishCorrect = result => {
@@ -83,7 +95,7 @@ before(async () => {
       for (const threadId of [null, 'a', 'b', 'created']) clearAssistantComposerDraft('fixture-project', threadId);
       window.sendCalls = [];
       window.resumeCalls = [];
-      window.correctCalls = [];
+      window.correctCalls = []; window.changes=[];
       window.cancelCalls = [];
       window.inputItems = recovery?.inputs ?? [];
       window.activeRun = recovery?.activeRun ?? null;
@@ -847,3 +859,38 @@ test(`actual assistant ${approval.kind} approval retains focus and shows pending
   assert.equal(statusVisible, 1);
 });
 }
+
+
+test('UX-12 edits, withdrawal lost response and a concurrent claim keep the composer independent', async () => {
+  await mountRunning();
+  await page.evaluate(() => {
+    window.inputItems=[1,2].map(sequence=>({runId:'input-run',submissionId:'input-'+sequence,sequence,
+      content:'原指令 '+sequence,kind:'steer',status:'queued',revision:0}));
+    window.notifyInputs({runId:'input-run',threadId:'a'});
+  });
+  await page.getByTestId('assistant-run-inputs').locator('summary').click();
+  const rows=page.getByTestId('assistant-run-input'), first=rows.first(), second=rows.last();
+  const composer=page.getByTestId('assistant-composer-input');
+  await composer.fill('已有草稿');
+  await first.getByText('编辑',{exact:true}).click();
+  await first.getByRole('textbox').fill('替换同一行');
+  await first.getByText('保存修改').click();
+  await expect(first).toContainText('替换同一行');
+  await page.evaluate(()=>window.loseChange=true);
+  await first.getByText('撤回',{exact:true}).evaluate(button=>{button.click();button.click();});
+  await expect(first).toHaveAttribute('data-status','withdrawn');
+  assert.deepEqual(await page.evaluate(()=>changes.map(item=>item.expectedRevision)),[0,1]);
+  await second.getByText('编辑',{exact:true}).click();
+  await second.getByRole('textbox').fill('保留我刚写的纠正');
+  await page.evaluate(()=>{inputItems[1].status='claimed';notifyInputs({runId:'input-run',threadId:'a'});});
+  await expect(second.getByRole('textbox')).toHaveValue('保留我刚写的纠正');
+  await expect(second.getByText('补充纠正',{exact:true})).toBeVisible();
+  await expect(second.getByText('撤回',{exact:true})).toHaveCount(0);
+  await expect(composer).toHaveValue('已有草稿');
+  assert.deepEqual(await page.evaluate(()=>correctCalls),[]);
+  await second.getByText('补充纠正',{exact:true}).click();
+  await page.waitForFunction(()=>correctCalls.length===1);
+  assert.equal(await page.evaluate(()=>correctCalls[0].content),'保留我刚写的纠正');
+  await page.evaluate(()=>finishCorrect({ok:true,data:{sequence:3}}));
+  await expect(composer).toHaveValue('已有草稿');
+});

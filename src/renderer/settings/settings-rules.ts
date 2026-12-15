@@ -310,7 +310,7 @@ export function modelOptions(providers: readonly ProviderConfig[]): ModelOption[
       label: `${model.displayName}（${provider.name}）${model.enabled ? '' : '（已停用）'}`,
       providerId: provider.id,
       modelId: model.id,
-      enabled: model.enabled
+      enabled: provider.enabled && model.enabled
     }))
   );
 }

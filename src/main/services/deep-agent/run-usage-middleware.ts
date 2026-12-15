@@ -245,7 +245,8 @@ function projectRunInputs(
   const projected = new Set(previousIds);
   const present = new Set(messages.map(message => message.id));
   const pending: HumanMessage[] = [];
-  for (const item of ledger.readRunInputs(runId)) {
+  for (const item of ledger.claimRunInputs(runId)) {
+    if (item.status === 'withdrawn') continue;
     const id = runInputMessageId(runId, item.submissionId);
     const legacyMessage = messages.find(message => message.id === `roc-correction:${item.submissionId}`);
     const legacyPresent = legacyMessage !== undefined && legacyMessage.content === item.content &&

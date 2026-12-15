@@ -1,3 +1,4 @@
+import {RunInputRow} from './RunInputRow';
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import './assistant-workspace.css';
@@ -451,18 +452,14 @@ export function AssistantPanel({
             <DetailsMotion>
               <summary className="text-ink-muted focus-visible:outline-2 focus-visible:outline-focus-ring">
                 补充指令 {session.runInputs.length} 条
-                {session.runInputs.some(item => item.status === 'queued') ? '，有指令尚未送入上下文' : '，已送入上下文'}
+                {session.runInputsError ? '，状态待核对' : session.runInputs.some(item => item.status === 'queued') &&
+                  (activeRun || waitingUser) ? '，有指令尚未送入上下文' : ''}
               </summary>
-              <ol className="mt-2 max-h-32 space-y-2 overflow-y-auto overscroll-contain">
-                {session.runInputs.map(item => (
-                  <li key={item.submissionId} data-testid="assistant-run-input" data-status={item.status}>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-ink-muted">
-                      <span>{item.kind === 'steer' ? '纠正当前任务' : '完成后追加'}</span>
-                      <span>{item.status === 'consumed' ? '已送入上下文' : activeRun || waitingUser ? '已排队' : '未送入上下文，运行已结束'}</span>
-                    </div>
-                    <p className="mt-1 whitespace-pre-wrap wrap-anywhere text-ink-primary">{item.content}</p>
-                  </li>
-                ))}
+              <ol className="mt-2 max-h-40 space-y-2 overflow-y-auto overscroll-contain">
+                {session.runInputs.map(item => <RunInputRow key={JSON.stringify([projectId,threadId,session.runState.runId,item.submissionId])}
+                  item={item} active={activeRun || waitingUser} busy={session.sending || session.cancelling || session.runInputsError !== null}
+                  onChange={session.changeInput} onCorrect={activeRun ? text => session.sendRunInput({text, mode, skillIds: [],
+                    attachments: [], kind: 'steer'}) : undefined}/>)}
               </ol>
             </DetailsMotion>
           )}

@@ -1,3 +1,4 @@
+import {PreviousReport, useReportRefresh} from './artifact-refresh';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
@@ -20,10 +21,16 @@ export function ArtifactResponseMatrix({client, snapshot, writable, locked: exte
   const read = useAsyncResource(`response:inspect:${projectId}:${artifactId}:${snapshot.version}`,
     () => client.api.research.inspectResponseMatrix({projectId, artifactId, expectedHash: baseline.current}), {label: '检查审稿回复'});
   const result = read.status === 'ready' ? read.data : null;
+  const current = writable && read.status === 'ready';
   const history = useAsyncResource(offset === null ? null : `response:history:${projectId}:${artifactId}:${snapshot.version}:${offset}`,
     () => client.api.research.getResponseMatrixHistory({projectId, artifactId, offset: offset!, limit: pageSize}), {label: '读取审稿矩阵历史'});
   useEffect(() => {if (result?.status === 'current') baseline.current = result.reportHash;}, [result]);
   const matchesArtifact = result !== null && result.report.artifactVersion === snapshot.version;
+  useReportRefresh(result !== null && !matchesArtifact, locked || editing || offset !== null || read.status !== 'ready',
+    result?.status === 'stale' ? result.reportHash : undefined, () => {
+      baseline.current = result!.reportHash;
+      read.reload();
+    });
   return <section className="mt-2 flex min-w-0 flex-col gap-3" data-testid="artifact-response-matrix" aria-label="审稿意见与回复">
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="font-semibold">审稿意见与回复</h2>
@@ -31,9 +38,10 @@ export function ArtifactResponseMatrix({client, snapshot, writable, locked: exte
         onClick={() => {setEditing(false); read.reload();}}>重新检查回复</button>
     </div>
     {read.status === 'loading' ? <p role="status">正在核对修改稿与审稿回复…</p> : null}
+    {read.error && read.data && <PreviousReport report={read.data.report}/>}
     {read.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{read.error}</p>}
     {result !== null && !matchesArtifact ? <p role="alert" className="text-[var(--st-warn)]" data-testid="artifact-response-artifact-changed">
-      工件已变化，请先刷新工件。
+      工件版本已变化。编辑和历史视图保留原版本。
     </p> : null}
     {result === null || !matchesArtifact ? null : <>
       {result.status !== 'stale' ? null : <div className="flex flex-col items-start gap-2">
@@ -61,7 +69,7 @@ export function ArtifactResponseMatrix({client, snapshot, writable, locked: exte
       {(writable && result.report.canEdit) || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
         data-testid="artifact-response-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起矩阵编辑' : '编辑审稿矩阵'}</button> : null}
       {!editing ? null : <ResponseMatrixEditor key={result.reportHash} client={client} snapshot={snapshot} report={result.report}
-        writable={writable && result.report.canEdit && !externalLocked && result.status === 'current'}
+        writable={current && result.report.canEdit && !externalLocked && result.status === 'current'}
         onDirty={value => {setDirty(value); onDirty(value);}} onPending={value => {setPending(value); onPending(value);}} onSaved={onSaved}/>}
     </>}
     <button type="button" className={`${button} self-start`} disabled={locked || history.status === 'loading'}

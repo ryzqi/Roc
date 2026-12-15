@@ -357,21 +357,32 @@ test('new parent and changed source refuse saves while preserving the draft unti
   }
 });
 
-test('a report for a newer artifact hides old-snapshot content and requires artifact refresh', async () => {
-  const f = await scene();
-  await declare(f, 1);
-  await page.getByTestId('artifact-tab-verification').click();
-  await page.getByTestId('artifact-consistency-toggle').click();
-  await page.getByTestId('artifact-consistency-artifact-changed').waitFor();
-  for (const id of ['artifact-consistency-hash-trigger', 'artifact-consistency-edit', 'artifact-consistency-unmapped']) {
-    assert.equal(await page.getByTestId(id).count(), 0);
+test('UX-11 a newer report refreshes the artifact once and only on explicit retry after a failure', async () => {
+  for (const fail of [false, true]) {
+    const f = await scene();
+    await declare(f, 1);
+    const hold = f.hold('inspectArtifact', fail);
+    await page.getByTestId('artifact-tab-verification').click();
+    await page.getByTestId('artifact-consistency-toggle').click();
+    await page.getByTestId('artifact-consistency-artifact-changed').waitFor();
+    for (const id of ['artifact-consistency-hash-trigger', 'artifact-consistency-edit', 'artifact-consistency-unmapped']) {
+      assert.equal(await page.getByTestId(id).count(), 0);
+    }
+    await page.getByText('正在读取工件…').waitFor();
+    f.holds.delete('inspectArtifact'); hold.release();
+    if (fail) {
+      await page.getByText('数值审核回执连接中断').waitFor();
+      await page.getByTestId('artifact-consistency').waitFor();
+      assert.equal(calls.filter(call => call.method === 'inspectArtifact').length, 2);
+      await page.getByTestId('artifact-inspector-refresh').click();
+    }
+    await page.getByTestId('artifact-consistency-hash-trigger').waitFor();
+    assert.equal(calls.filter(call => call.method === 'inspectArtifact').length, fail ? 3 : 2);
+    assert.equal(await page.getByTestId('artifact-consistency-artifact-changed').count(), 0);
+    await page.getByTestId('artifact-consistency-history-open').click();
+    await page.getByTestId('artifact-consistency-history').waitFor();
+    assert.equal(await page.getByTestId('artifact-consistency-receipt').count(), 2);
   }
-  await page.getByTestId('artifact-consistency-history-open').click();
-  await page.getByTestId('artifact-consistency-history').waitFor();
-  assert.equal(await page.getByTestId('artifact-consistency-receipt').count(), 1);
-  await page.getByTestId('artifact-inspector-refresh').click();
-  await page.getByTestId('artifact-consistency-hash-trigger').waitFor();
-  assert.equal(await page.getByTestId('artifact-consistency-artifact-changed').count(), 0);
 });
 
 test('long explicit conversion fields and draft mapping fit both narrow themes and reduced motion', async () => {

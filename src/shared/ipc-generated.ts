@@ -532,6 +532,7 @@ export const ipcChannels = {
   chatStartRun: 'roc:chat:start-run',
   chatCancelRun: 'roc:chat:cancel-run',
   chatCorrectRun: 'roc:chat:correct-run',
+  chatChangeRunInput: 'roc:chat:change-run-input',
   chatRunInputs: 'roc:chat:run-inputs',
   chatReconcileEffects: 'roc:chat:reconcile-effects',
   chatResumeRun: 'roc:chat:resume-run',
@@ -583,6 +584,7 @@ export const ipcChannels = {
   workspaceChanged: 'roc:workspace:changed',
   terminalOutput: 'roc:terminal:output',
   terminalExit: 'roc:terminal:exit',
+  chatRunInputsChanged: 'roc:chat:run-inputs-changed',
   chatRunEvent: 'roc:chat:run-event',
   skillsUpdated: 'roc:skills:updated'
 } as const;
@@ -1117,6 +1119,7 @@ export const ipcRequestChannelKeys = [
   'chatStartRun',
   'chatCancelRun',
   'chatCorrectRun',
+  'chatChangeRunInput',
   'chatRunInputs',
   'chatReconcileEffects',
   'chatResumeRun',
@@ -1171,6 +1174,7 @@ export const ipcEventChannelKeys = [
   'workspaceChanged',
   'terminalOutput',
   'terminalExit',
+  'chatRunInputsChanged',
   'chatRunEvent',
   'skillsUpdated'
 ] as const;
@@ -1705,6 +1709,7 @@ export const ipcRequestDefinitions = [
   { key: 'chatStartRun', channel: ipcChannels.chatStartRun, domain: 'chat', method: 'startRun', kind: 'plugin' },
   { key: 'chatCancelRun', channel: ipcChannels.chatCancelRun, domain: 'chat', method: 'cancelRun', kind: 'plugin' },
   { key: 'chatCorrectRun', channel: ipcChannels.chatCorrectRun, domain: 'chat', method: 'correctRun', kind: 'plugin' },
+  { key: 'chatChangeRunInput', channel: ipcChannels.chatChangeRunInput, domain: 'chat', method: 'changeRunInput', kind: 'plugin' },
   { key: 'chatRunInputs', channel: ipcChannels.chatRunInputs, domain: 'chat', method: 'runInputs', kind: 'plugin' },
   { key: 'chatReconcileEffects', channel: ipcChannels.chatReconcileEffects, domain: 'chat', method: 'reconcileEffects', kind: 'plugin' },
   { key: 'chatResumeRun', channel: ipcChannels.chatResumeRun, domain: 'chat', method: 'resumeRun', kind: 'plugin' },
@@ -1759,6 +1764,7 @@ export const ipcEventDefinitions = [
   { key: 'workspaceChanged', channel: ipcChannels.workspaceChanged, domain: 'workspace', method: 'onChanged' },
   { key: 'terminalOutput', channel: ipcChannels.terminalOutput, domain: 'terminal', method: 'onOutput' },
   { key: 'terminalExit', channel: ipcChannels.terminalExit, domain: 'terminal', method: 'onExit' },
+  { key: 'chatRunInputsChanged', channel: ipcChannels.chatRunInputsChanged, domain: 'chat', method: 'onRunInputsChanged' },
   { key: 'chatRunEvent', channel: ipcChannels.chatRunEvent, domain: 'chat', method: 'onRunEvent' },
   { key: 'skillsUpdated', channel: ipcChannels.skillsUpdated, domain: 'skills', method: 'onUpdated' }
 ] as const;
@@ -2258,6 +2264,7 @@ export const pluginCapabilityMappings = [
   { domain: 'chat', preloadMethod: 'chat.startRun', channel: ipcChannels.chatStartRun, capabilityName: 'agent.run.start', inputTransform: { kind: 'first' } },
   { domain: 'chat', preloadMethod: 'chat.cancelRun', channel: ipcChannels.chatCancelRun, capabilityName: 'agent.run.cancel', inputTransform: { kind: 'id', key: 'runId' } },
   { domain: 'chat', preloadMethod: 'chat.correctRun', channel: ipcChannels.chatCorrectRun, capabilityName: 'agent.run.correct', inputTransform: { kind: 'first' } },
+  { domain: 'chat', preloadMethod: 'chat.changeRunInput', channel: ipcChannels.chatChangeRunInput, capabilityName: 'agent.run.input.change', inputTransform: { kind: 'first' } },
   { domain: 'chat', preloadMethod: 'chat.runInputs', channel: ipcChannels.chatRunInputs, capabilityName: 'agent.run.inputs', inputTransform: { kind: 'first' } },
   { domain: 'chat', preloadMethod: 'chat.reconcileEffects', channel: ipcChannels.chatReconcileEffects, capabilityName: 'agent.run.effects.reconcile', inputTransform: { kind: 'first' } },
   { domain: 'chat', preloadMethod: 'chat.resumeRun', channel: ipcChannels.chatResumeRun, capabilityName: 'agent.run.resume', inputTransform: { kind: 'first' } },

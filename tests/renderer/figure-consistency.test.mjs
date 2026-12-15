@@ -277,8 +277,13 @@ test('new parent or actual trace drift refuses a save, keeps draft and leaves st
     assert.equal(await page.getByTestId('artifact-figure-consistency-draft-count').innerText(), '待保存图稿映射，共 1 项');
     assert.equal(await page.getByTestId('artifact-inspector-refresh').isDisabled(), true);
     await page.getByTestId('artifact-figure-consistency-discard').click();
-    await page.getByTestId('artifact-figure-consistency-refresh').click(); await report().getByRole('alert').waitFor();
-    assert.equal(await page.getByTestId('artifact-figure-consistency-hash-trigger').count(), 0);
+    await page.getByTestId('artifact-figure-consistency-refresh').click();
+    if (conflict === 'parent') await page.getByTestId('artifact-figure-consistency-receipt').waitFor();
+    else {
+      await report().getByRole('alert').waitFor();
+      assert.equal(await page.getByTestId('artifact-figure-consistency-hash-trigger').count(), 0);
+      await report().getByText('上次读取的报告（当前来源未复核）').waitFor();
+    }
     await page.getByTestId('artifact-figure-consistency-history-open').click();
     const history = page.getByTestId('artifact-figure-consistency-history'); await history.waitFor();
     assert.match(await history.innerText(), /历史来源未按当前版本复核/u);
@@ -344,17 +349,14 @@ test('late report page metric and save replies cannot populate or refresh a new 
   assert.equal(await page.getByTestId('artifact-figure-consistency-draft-count').innerText(), '待保存图稿映射，共 1 项');
 });
 
-test('a newer scene page hides data until the whole artifact is refreshed', async () => {
+test('UX-11 a newer scene page refreshes the whole artifact without an extra click', async () => {
   const f = await scene(); await openReport(); await declare(f, 1);
+  const reads = calls.filter(call => call.method === 'inspectArtifact').length;
   await chooseOption(choiceByLabel(page, '场景标记', {exact: true}), f.mark.name);
-  await page.getByTestId('artifact-figure-consistency-scene').getByRole('alert').waitFor();
-  assert.equal(await page.getByTestId('artifact-figure-consistency-items').count(), 0);
-  assert.equal(await fields().count(), 0);
-  await page.getByTestId('artifact-figure-consistency-refresh').click();
-  await report().getByText('工件已变化，请先刷新工件。', {exact: true}).waitFor();
-  assert.equal(await page.getByTestId('artifact-figure-consistency-hash-trigger').count(), 0);
-  await page.getByTestId('artifact-inspector-refresh').click();
-  await page.getByTestId('artifact-figure-consistency-hash-trigger').waitFor(); await selectMark(f);
+  await page.waitForFunction(() => document.querySelector('[data-testid="artifact-figure-consistency-history-open"]') &&
+    document.querySelector('[data-testid="artifact-figure-consistency-receipt"]'));
+  assert.equal(calls.filter(call => call.method === 'inspectArtifact').length, reads + 1);
+  await selectMark(f);
   assert.equal(await page.getByTestId('artifact-figure-consistency-items').locator('li').count(), 2);
 });
 

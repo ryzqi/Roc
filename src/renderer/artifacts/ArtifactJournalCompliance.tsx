@@ -1,3 +1,4 @@
+import {PreviousReport, useReportRefresh} from './artifact-refresh';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
@@ -21,10 +22,16 @@ export function ArtifactJournalCompliance({client, snapshot, writable, locked: e
   const read = useAsyncResource(`journal:inspect:${projectId}:${artifactId}:${snapshot.version}`,
     () => client.api.research.inspectJournalCompliance({projectId, artifactId, selection: null, expectedHash: baseline.current}), {label: '检查投稿材料'});
   const result = read.status === 'ready' ? read.data : null;
+  const current = writable && read.status === 'ready';
   const history = useAsyncResource(offset === null ? null : `journal:history:${projectId}:${artifactId}:${snapshot.version}:${offset}`,
     () => client.api.research.getJournalComplianceHistory({projectId, artifactId, offset: offset!, limit: pageSize}), {label: '读取投稿检查历史'});
   useEffect(() => {if (result?.status === 'current') baseline.current = result.reportHash;}, [result]);
   const matchesArtifact = result !== null && result.report.artifactVersion === snapshot.version;
+  useReportRefresh(result !== null && !matchesArtifact, locked || editing || offset !== null || read.status !== 'ready',
+    result?.status === 'stale' ? result.reportHash : undefined, () => {
+      baseline.current = result!.reportHash;
+      read.reload();
+    });
   return <section className="mt-2 flex min-w-0 flex-col gap-3" data-testid="artifact-journal-compliance" aria-label="期刊投稿检查">
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="font-semibold">期刊投稿检查</h2>
@@ -32,8 +39,9 @@ export function ArtifactJournalCompliance({client, snapshot, writable, locked: e
         onClick={() => {setEditing(false); setRestored(null); read.reload();}}>重新检查投稿材料</button>
     </div>
     {read.status === 'loading' ? <p role="status">正在核对投稿规则与材料…</p> : null}
+    {read.error && read.data && <PreviousReport report={read.data.report}/>}
     {read.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{read.error}</p>}
-    {result !== null && !matchesArtifact ? <p role="alert" className="text-[var(--st-warn)]">工件已变化，请先刷新工件。</p> : null}
+    {result !== null && !matchesArtifact ? <p role="alert" className="text-[var(--st-warn)]">工件版本已变化。编辑和历史视图保留原版本。</p> : null}
     {result === null || !matchesArtifact ? null : <>
       {result.status !== 'stale' ? null : <div className="flex flex-col items-start gap-2">
         <p role="alert" className="text-[var(--st-warn)]">投稿检查报告已变化，请核对当前版本。</p>
@@ -54,10 +62,10 @@ export function ArtifactJournalCompliance({client, snapshot, writable, locked: e
           <p className="text-ink-muted">保存的规则与当前材料一致。论文接受仍需人工决定。</p>}
         <JournalReceipt receipt={result.report.review}/>
       </>}
-      {writable || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
+      {current || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
         data-testid="artifact-journal-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起规则编辑' : '编辑投稿规则'}</button> : null}
       {!editing ? null : <JournalEditor key={result.reportHash} client={client} report={result.report}
-        writable={writable && !externalLocked && result.status === 'current'}
+        writable={current && !externalLocked && result.status === 'current'}
         onDirty={value => {setDirty(value); onDirty(value);}} onPending={value => {setPending(value); onPending(value);}} onSaved={onSaved}/>}
     </>}
     {restored === null ? null : <>

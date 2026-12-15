@@ -612,12 +612,18 @@ export const rocApi: RocPreloadApi = {
     startRun: (...args) => ipcRenderer.invoke(ipcChannels.chatStartRun, ...args),
     cancelRun: (...args) => ipcRenderer.invoke(ipcChannels.chatCancelRun, ...args),
     correctRun: (...args) => ipcRenderer.invoke(ipcChannels.chatCorrectRun, ...args),
+    changeRunInput: (...args) => ipcRenderer.invoke(ipcChannels.chatChangeRunInput, ...args),
     runInputs: (...args) => ipcRenderer.invoke(ipcChannels.chatRunInputs, ...args),
     reconcileEffects: (...args) => ipcRenderer.invoke(ipcChannels.chatReconcileEffects, ...args),
     resumeRun: (...args) => ipcRenderer.invoke(ipcChannels.chatResumeRun, ...args),
     getRunEvents: (...args) => ipcRenderer.invoke(ipcChannels.chatGetRunEvents, ...args),
     replayRunEvents: (...args) => ipcRenderer.invoke(ipcChannels.chatReplayRunEvents, ...args),
     getActiveRun: (...args) => ipcRenderer.invoke(ipcChannels.chatGetActiveRun, ...args),
+    onRunInputsChanged: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof callback>[0]) => callback(payload);
+      ipcRenderer.on(ipcChannels.chatRunInputsChanged, listener);
+      return () => ipcRenderer.off(ipcChannels.chatRunInputsChanged, listener);
+    },
     onRunEvent: (callback) => {
       const listener = (_event: Electron.IpcRendererEvent, payload: Parameters<typeof callback>[0]) => callback(payload);
       ipcRenderer.on(ipcChannels.chatRunEvent, listener);

@@ -1,4 +1,5 @@
 import './proxy-runtime';
+import type {ChatRunInputsRequest} from '../shared/schemas/chat';
 import {
   BrowserWindow,
   Menu,
@@ -363,6 +364,9 @@ function startProcessServices(kernel: MainKernelBootstrap): void {
   });
   kernel.subscribeEvent<ResearchTaskUpdated>('research.task.updated', event => {
     broadcastToWindows([mainWindow], ipcChannels.researchTaskUpdated, event.payload);
+  });
+  kernel.subscribeEvent<ChatRunInputsRequest>('agent.run.inputs.changed', event => {
+    broadcastToWindows(BrowserWindow.getAllWindows(), ipcChannels.chatRunInputsChanged, event.payload);
   });
   kernel.subscribeEvent<ChatRunEvent>(agentChatRunEventType, (event) => {
     broadcastToWindows([mainWindow], ipcChannels.chatRunEvent, event.payload, {

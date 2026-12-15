@@ -485,8 +485,15 @@ export const chatRunInputSchema = z.object({
   sequence: z.number().int().positive(),
   content: z.string(),
   kind: z.enum(['steer', 'follow_up']),
-  status: z.enum(['queued', 'consumed'])
+  revision: z.number().int().nonnegative().nullable(),
+  status: z.enum(['queued', 'claimed', 'consumed', 'withdrawn'])
 }).strict();
+export const chatChangeRunInputRequestSchema = chatRunInputsRequestSchema.extend({
+  submissionId: identifierSchema, expectedRevision: z.number().int().nonnegative(),
+  content: chatCorrectRunRequestSchema.shape.content.nullable()
+});
+export type ChatChangeRunInputRequest = z.infer<typeof chatChangeRunInputRequestSchema>;
+export const chatChangeRunInputResultSchema = chatRunInputsRequestSchema.extend({ applied: z.boolean(), item: chatRunInputSchema });
 export const chatRunInputsResultSchema = chatRunInputsRequestSchema.extend({ items: z.array(chatRunInputSchema) });
 export type ChatCorrectRunRequest = z.infer<typeof chatCorrectRunRequestSchema>;
 export type ChatRunInput = z.infer<typeof chatRunInputSchema>;

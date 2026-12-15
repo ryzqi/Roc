@@ -55,6 +55,7 @@ export const researchLegacyChecksums: Readonly<Record<number, string>> = {
 };
 
 export const agentLegacyChecksums: Readonly<Record<number, string>> = {
+  26: 'ae4435d26b8ef9b31521f150de41491a6e50c0287a8e27c6a230fc8b7567f175',
   25: 'b7d2f5514c780bd41c2f95e123065ae393757def37705d14ae7e9f2391fcc8a8'
 };
 
@@ -141,16 +142,21 @@ function migrateAgentToCurrent(db: DatabaseConnection, fromVersion: number): voi
         throw new Error(`database_migration_unexpected_schema_object:${name}`);
       }
     }
-    // This table has no incoming foreign keys. Its rows and one-use approval
-    // references survive unchanged; only the new version may omit a deadline.
-    const indexes = [...before].filter(([name]) => name.startsWith('idx_agent_execution_grants_'));
-    for (const [name] of indexes) db.exec(`DROP INDEX ${name}`);
-    db.exec('ALTER TABLE agent_execution_grants RENAME TO agent_execution_grants_previous');
-    db.exec(objects.get('agent_execution_grants')!);
-    db.exec('INSERT INTO agent_execution_grants SELECT * FROM agent_execution_grants_previous');
-    db.exec('DROP TABLE agent_execution_grants_previous');
-    for (const [name] of indexes) db.exec(objects.get(name)!);
-    db.exec(objects.get('agent_command_sessions')!);
+    if (fromVersion === 25) {
+      // This table has no incoming foreign keys. Its rows and one-use approval
+      // references survive unchanged; only the new version may omit a deadline.
+      const indexes = [...before].filter(([name]) => name.startsWith('idx_agent_execution_grants_'));
+      for (const [name] of indexes) db.exec(`DROP INDEX ${name}`);
+      db.exec('ALTER TABLE agent_execution_grants RENAME TO agent_execution_grants_previous');
+      db.exec(objects.get('agent_execution_grants')!);
+      db.exec('INSERT INTO agent_execution_grants SELECT * FROM agent_execution_grants_previous');
+      db.exec('DROP TABLE agent_execution_grants_previous');
+      for (const [name] of indexes) db.exec(objects.get(name)!);
+      db.exec(objects.get('agent_command_sessions')!);
+    }
+    // Existing rows may already appear in a checkpoint. Keep them readable, never grant retroactive edit rights.
+    db.exec(objects.get('agent_run_input_state')!);
+    db.exec(objects.get('agent_run_input_changes')!);
     db.prepare('UPDATE schema_metadata SET current_version=?,schema_checksum=?,updated_at=? WHERE db_name=?')
       .run(agentSchema.version, checksumSchemaObjects('agent', agentSchema.version, objects), new Date().toISOString(), 'agent');
     initializeDatabaseSchema(db, {dbName: 'agent', schema: agentSchema});

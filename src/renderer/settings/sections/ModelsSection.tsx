@@ -20,6 +20,7 @@ import {
   createModelDraftFromRemote,
   createProviderDraft,
   credentialRefFor,
+  modelOptions,
   testableModelOptions
 } from '../settings-rules';
 import type { SettingsStore } from '../settings-scope';
@@ -39,12 +40,18 @@ import {
   formSecondaryButtonClass
 } from '../../shared/form-ui';
 
+function onlyModel(providers: ProviderConfig[]) {
+  const enabled = modelOptions(providers.filter(provider => provider.enabled)).filter(option => option.enabled);
+  return enabled.length === 1 && enabled[0].modelId.trim() ? enabled[0] : null;
+}
+
 export function ModelsSection({ store }: { store: SettingsStore }): React.JSX.Element {
   const providers = store.draft?.providers ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const transition = useSettingsEditorTransition();
   const busy = useSettingsEditorBusy();
   const provider = providers.find((entry) => entry.id === selectedId) ?? providers[0] ?? null;
+  const suggestion = onlyModel(providers);
 
   if (store.draft === null) {
     return <FormNote testId="settings-models-unavailable">设置尚未读取完成。</FormNote>;
@@ -83,6 +90,13 @@ export function ModelsSection({ store }: { store: SettingsStore }): React.JSX.El
       {/* Provider identity owns sensitive inputs and async feedback. Switching providers
           unmounts this editor; async writes still target an ID, never a mutable array index. */}
       {provider === null ? null : <ProviderEditor key={provider.id} provider={provider} store={store} />}
+      {suggestion === null || (store.draft.defaultModelId !== null && store.draft.defaultModelId !== suggestion.key) ? null :
+        <CheckboxField label={`将 ${suggestion.label} 设为默认模型`} testId="settings-only-model"
+          checked={store.draft.defaultModelId === suggestion.key} disabled={busy}
+          onChange={checked => store.update(next => {
+            if (onlyModel(next.providers)?.key !== suggestion.key || next.defaultModelId !== (checked ? null : suggestion.key)) return;
+            next.defaultModelId = checked ? suggestion.key : null;
+          })}/>}
     </FormSection>
   );
 }

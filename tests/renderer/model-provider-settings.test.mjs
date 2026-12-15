@@ -323,3 +323,23 @@ test('field feedback follows provider identity after selection and array reorder
   await endpoint.fill('https://second.example/v1');
   await expect(endpoint).not.toHaveAttribute('aria-invalid', 'true');
 });
+
+test('UX-13 the only enabled model is an explicit reversible draft choice', async () => {
+  const {providers} = seededProviders();
+  providers[0].models[1].enabled = false;
+  providers[1].enabled = false;
+  const seed = {providers, defaultModelId: null};
+  await page.evaluate(seed => window.mount(seed), seed);
+  const shortcut = page.getByTestId('settings-only-model');
+  await shortcut.waitFor();
+  assert.equal(await page.evaluate(() => window.currentDraft.defaultModelId), null);
+  await shortcut.press('Space');
+  assert.equal(await page.evaluate(() => window.currentDraft.defaultModelId), 'first:m1');
+  await shortcut.click();
+  assert.equal(await page.evaluate(() => window.currentDraft.defaultModelId), null);
+  for (const next of [seededProviders(), {...seed, providers: [providers[1]]}, {...seed, defaultModelId: 'other:model'}]) {
+    await page.evaluate(next => window.replaceDraft(next), next);
+    assert.equal(await shortcut.count(), 0);
+    assert.equal(await page.evaluate(() => window.currentDraft.defaultModelId), next.defaultModelId);
+  }
+});

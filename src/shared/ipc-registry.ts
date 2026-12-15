@@ -211,6 +211,8 @@ import {
   chatRunEventsReplayRequestSchema,
   chatRunEventsReplayResultSchema,
   chatRunEventsReplayPageSchema,
+  chatChangeRunInputRequestSchema,
+  chatChangeRunInputResultSchema,
   chatCorrectRunRequestSchema,
   chatCorrectRunResultSchema,
   chatRunInputsRequestSchema,
@@ -1093,6 +1095,7 @@ export const ipcRegistry = {
     request({ key: 'chatStartRun', channel: 'roc:chat:start-run', domain: 'chat', method: 'startRun', kind: 'plugin', capabilityName: 'agent.run.start', inputTransform: first, contract: methodContract(oneArg(chatStartRunIpcRequestSchema), chatStartRunResultSchema) }),
     request({ key: 'chatCancelRun', channel: 'roc:chat:cancel-run', domain: 'chat', method: 'cancelRun', kind: 'plugin', capabilityName: 'agent.run.cancel', inputTransform: id('runId'), contract: methodContract(stringArg, chatCancelRunResultSchema) }),
     request({ key: 'chatCorrectRun', channel: 'roc:chat:correct-run', domain: 'chat', method: 'correctRun', kind: 'plugin', capabilityName: 'agent.run.correct', inputTransform: first, contract: methodContract(oneArg(chatCorrectRunRequestSchema), chatCorrectRunResultSchema) }),
+    request({ key: 'chatChangeRunInput', channel: 'roc:chat:change-run-input', domain: 'chat', method: 'changeRunInput', kind: 'plugin', capabilityName: 'agent.run.input.change', inputTransform: first, contract: methodContract(oneArg(chatChangeRunInputRequestSchema), chatChangeRunInputResultSchema) }),
     request({ key: 'chatRunInputs', channel: 'roc:chat:run-inputs', domain: 'chat', method: 'runInputs', kind: 'plugin', capabilityName: 'agent.run.inputs', inputTransform: first, contract: methodContract(oneArg(chatRunInputsRequestSchema), chatRunInputsResultSchema) }),
     request({ key: 'chatReconcileEffects', channel: 'roc:chat:reconcile-effects', domain: 'chat', method: 'reconcileEffects', kind: 'plugin', capabilityName: 'agent.run.effects.reconcile', inputTransform: first, contract: methodContract(oneArg(chatRunInputsRequestSchema), chatReconcileEffectsResultSchema) }),
     request({ key: 'chatResumeRun', channel: 'roc:chat:resume-run', domain: 'chat', method: 'resumeRun', kind: 'plugin', capabilityName: 'agent.run.resume', inputTransform: first, contract: methodContract(oneArg(chatResumeRunRequestSchema), chatResumeRunResultSchema) }),
@@ -1146,6 +1149,7 @@ export const ipcRegistry = {
     event({ key: 'workspaceChanged', channel: 'roc:workspace:changed', domain: 'workspace', method: 'onChanged', contract: eventContract(workspaceChangedEventSchema) }),
     event({ key: 'terminalOutput', channel: 'roc:terminal:output', domain: 'terminal', method: 'onOutput', contract: eventContract(terminalSessionOutputEventSchema) }),
     event({ key: 'terminalExit', channel: 'roc:terminal:exit', domain: 'terminal', method: 'onExit', contract: eventContract(terminalSessionExitEventSchema) }),
+    event({ key: 'chatRunInputsChanged', channel: 'roc:chat:run-inputs-changed', domain: 'chat', method: 'onRunInputsChanged', contract: eventContract(chatRunInputsRequestSchema) }),
     event({ key: 'chatRunEvent', channel: 'roc:chat:run-event', domain: 'chat', method: 'onRunEvent', contract: eventContract(chatRunEventSchema) }),
     event({ key: 'skillsUpdated', channel: 'roc:skills:updated', domain: 'skills', method: 'onUpdated', contract: eventContract(builtinSkillsStatusSchema) })
   ]

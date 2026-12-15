@@ -235,7 +235,7 @@ export class RunUsageLedger {
       acceptanceConditions: criteria.map(({ id, description }) => ({ id, description })),
       pendingEffects: effects.map(row => row.tool_call_id),
       pendingApprovals: approvals.map(row => row.interrupt_id),
-      pendingCorrections: this.pendingCorrections(runId).map(({ submission_id, content }) => ({ id: submission_id, content }))
+      pendingCorrections: this.pendingCorrections(runId, false, true).map(({ submission_id, content }) => ({ id: submission_id, content }))
     };
   }
 
@@ -261,12 +261,29 @@ export class RunUsageLedger {
   }
 
   readRunInputs(runId: string): ChatRunInput[] {
-    const rows = this.db.prepare(`SELECT submission_id, sequence, content, consumed_at FROM agent_run_inbox
-      WHERE run_id = ? ORDER BY sequence`).all(runId) as {
-        submission_id: string; sequence: number; content: string; consumed_at: string | null;
-      }[];
+    const rows = this.db.prepare(`SELECT i.submission_id, i.sequence, i.content, i.consumed_at,
+      s.revision, s.claimed_at, s.withdrawn_at FROM agent_run_inbox i
+      LEFT JOIN agent_run_input_state s ON i.sequence = s.sequence WHERE i.run_id = ? ORDER BY i.sequence`)
+      .all(runId) as {submission_id: string; sequence: number; content: string; consumed_at: string | null;
+        revision: number | null; claimed_at: string | null; withdrawn_at: string | null}[];
     return rows.map(row => ({ submissionId: row.submission_id, sequence: row.sequence, content: row.content,
-      kind: this.readInputKind(runId, row.submission_id), status: row.consumed_at === null ? 'queued' : 'consumed' }));
+      revision: row.revision, kind: this.readInputKind(runId, row.submission_id), status: row.withdrawn_at !== null ? 'withdrawn' :
+        row.consumed_at !== null ? 'consumed' : row.claimed_at !== null ? 'claimed' : 'queued' }));
+  }
+
+  /** Reserve before handing any text to a model, a checkpointer or a compaction summary. */
+  claimRunInputs(runId: string, includeFollowUps = false): ChatRunInput[] {
+    return this.db.transaction(() => {
+      const items = this.readRunInputs(runId);
+      const claim = this.db.prepare(`UPDATE agent_run_input_state SET claimed_at = ? WHERE sequence = ?
+        AND revision = ? AND claimed_at IS NULL AND withdrawn_at IS NULL`);
+      for (const item of items) {
+        if (item.revision === null || item.status !== 'queued' || (!includeFollowUps && item.kind === 'follow_up')) continue;
+        if (!claim.run(new Date().toISOString(), item.sequence, item.revision).changes) throw new Error('run_input_claim_conflict');
+        item.status = 'claimed';
+      }
+      return items;
+    }).immediate();
   }
 
   private readInputKind(runId: string, submissionId: string): ChatRunInput['kind'] {
@@ -278,13 +295,15 @@ export class RunUsageLedger {
     return payload.runInput.kind;
   }
 
-  pendingCorrections(runId: string, includeFollowUps = false): { submission_id: string; content: string }[] {
-    return this.readRunInputs(runId).filter(item => item.status === 'queued' && (includeFollowUps || item.kind === 'steer'))
+  pendingCorrections(runId: string, includeFollowUps = false, claim = false): { submission_id: string; content: string }[] {
+    const inputs = claim ? this.claimRunInputs(runId, includeFollowUps) : this.readRunInputs(runId);
+    return inputs.filter(item => (item.status === 'queued' || item.status === 'claimed') && (includeFollowUps || item.kind === 'steer'))
       .map(item => ({ submission_id: item.submissionId, content: item.content }));
   }
 
   hasPendingInputs(runId: string): boolean {
-    return this.db.prepare('SELECT 1 FROM agent_run_inbox WHERE run_id = ? AND consumed_at IS NULL LIMIT 1').get(runId) !== undefined;
+    return this.db.prepare(`SELECT 1 FROM agent_run_inbox LEFT JOIN agent_run_input_state USING(sequence)
+      WHERE run_id = ? AND consumed_at IS NULL AND withdrawn_at IS NULL LIMIT 1`).get(runId) !== undefined;
   }
 
   /** Legacy message IDs omitted the run; only accept them when ownership is unambiguous. */
@@ -299,7 +318,8 @@ export class RunUsageLedger {
       WHERE run_id = ? AND submission_id = ? AND consumed_at IS NULL`);
     this.db.transaction(() => {
       const ids = new Set(messageIds);
-      const pending = this.db.prepare(`SELECT submission_id FROM agent_run_inbox WHERE run_id = ? AND consumed_at IS NULL`)
+      const pending = this.db.prepare(`SELECT submission_id FROM agent_run_inbox LEFT JOIN agent_run_input_state USING(sequence)
+        WHERE run_id = ? AND consumed_at IS NULL AND withdrawn_at IS NULL`)
         .all(runId) as { submission_id: string }[];
       for (const { submission_id } of pending) {
         if (ids.has(runInputMessageId(runId, submission_id)) ||

@@ -1,3 +1,4 @@
+import {useReportRefresh} from './artifact-refresh';
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useRef, useState} from 'react';
@@ -21,14 +22,15 @@ export function ArtifactImpact({client, snapshot, writable, onRepaired}: Props):
   const read = useAsyncResource(`research-impact:${projectId}:${artifactId}:${snapshot.version}`,
     () => client.api.research.inspectResearchImpact({projectId, source}), {label: '检查变更影响'});
   const guard = useArtifactEditorGuard();
+  useReportRefresh(read.data?.stale === true, guard.locked() || read.status !== 'ready');
   return <section className="mt-3 flex min-w-0 flex-col gap-3" aria-label="变更影响" data-testid="artifact-impact">
     <p className="text-ink-muted">影响范围来自已记录的输入与引用关系。</p>
     <button type="button" className={`${button} self-start`} disabled={guard.locked() || read.status === 'loading'}
       data-testid="artifact-impact-refresh" onClick={read.reload}>重新检查影响</button>
     {read.status === 'loading' ? <p role="status">正在读取依赖关系…</p> : null}
     {read.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{read.error}</p>}
-    {read.status !== 'ready' || read.data === null ? null : <ImpactReport key={read.data.reportHash}
-      client={client} snapshot={snapshot} report={read.data} writable={writable} onRepaired={onRepaired}/>}
+    {read.data === null ? null : <ImpactReport key={read.data.reportHash}
+      client={client} snapshot={snapshot} report={read.data} writable={writable && read.status === 'ready'} onRepaired={onRepaired}/>}
   </section>;
 }
 

@@ -1,3 +1,4 @@
+import type {ChatChangeRunInputRequest, ChatRunInput} from '../../shared/schemas/chat';
 import type {
   ActiveChatRun,
   ChatAttachment,
@@ -54,13 +55,11 @@ export function cancelRun(client: RocClient, runId: string): Promise<IpcLikeResu
 }
 
 export type RunInputKind = 'steer' | 'follow_up';
-export type RunInputReceipt = {
-  submissionId: string;
-  sequence: number;
-  content: string;
-  kind: RunInputKind;
-  status: 'queued' | 'consumed';
-};
+export type RunInputReceipt = ChatRunInput;
+
+export function changeRunInput(client: RocClient, input: ChatChangeRunInputRequest) {
+  return client.api.chat.changeRunInput(input);
+}
 
 export function correctRun(
   client: RocClient,

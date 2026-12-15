@@ -1,4 +1,5 @@
 import {DetailsMotion} from '../shared/DetailsMotion';
+import {ArtifactRefresh} from './artifact-refresh';
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import {SelectionIndicator} from '../shared/SelectionIndicator';
 import {contentHandoffDirection, useContentHandoff} from '../shared/use-content-handoff';
@@ -62,7 +63,10 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
   const baseline = useRef(request.expectedVersion);
   const read = useAsyncResource(`artifact:inspect:${JSON.stringify(request)}`,
     () => client.api.research.inspectArtifact({...request, expectedVersion: baseline.current}), {label: '读取科研工件'});
-  const result = read.status === 'ready' ? read.data : null;
+  const autoRead = useRef<string | null>(null);
+  const retained = autoRead.current !== null || read.status === 'error';
+  const result = read.status === 'ready' || retained ? read.data : null;
+  const fresh = read.status === 'ready' && result?.status === 'current';
   const snapshot = result?.snapshot;
   const [reviewNonce, setReviewNonce] = useState(0);
   const [relationSaved, setRelationSaved] = useState(false);
@@ -90,6 +94,14 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
   const exportLocked = exportPending || exportDirty;
   const legacyLocked = otherLocked || consistencyLocked || figureLocked || responseLocked || journalLocked || exportLocked;
   const planLocked = guard.locked();
+  const refreshReport = (): void => {
+    if (!selected || !snapshot || guard.locked() || read.status !== 'ready' || autoRead.current === snapshot.version) return;
+    autoRead.current = snapshot.version;
+    baseline.current = null;
+    reading.save();
+    setReviewNonce(0);
+    read.reload();
+  };
   const savedLocation = readingLocations.get(JSON.stringify([request.projectId, request.artifactId]));
   const [panelChoice, setPanelChoice] = useState<{panel: InspectorPanel; version: string} | null>(null);
   const requestedPanel = panelChoice?.panel ?? (savedLocation?.version === snapshot?.version ? savedLocation?.panel ?? (savedLocation?.productionOpen ? 'production' : 'content') : 'content');
@@ -242,7 +254,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
         </div>
         <div className="artifact-inspector-content" ref={contentRef} role="tabpanel" id={`${navigationId}-panel`}
           aria-labelledby={`${navigationId}-${activeTab}`} aria-busy={handoff.preparing || undefined}>
-        <Fragment key={activePanel}>
+        <ArtifactRefresh.Provider value={refreshReport}><Fragment key={activePanel}>
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-ink-muted">
           <dt>工件状态</dt><dd>{statuses[snapshot.artifact.status]}</dd>
           <dt>确认状态</dt><dd>{snapshot.stage.gateApproved ? '已确认通过' :
@@ -261,21 +273,21 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
         {snapshot.artifact.kind !== 'manuscript' ? null : <section hidden={activePanel !== 'collaboration'}>
           {activePanel !== 'collaboration' ? null : <LazyBoundary fallback={<p role="status">正在加载外部协作…</p>}>
             <Collaboration key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
-              writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
+              writable={writable && fresh && snapshot.projectStatus !== 'archived'}
               onChanged={() => {baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>}
         {!['reading_notes', 'manuscript'].includes(snapshot.artifact.kind) ? null : <section hidden={activePanel !== 'outline'}>
           {activePanel !== 'outline' ? null : <LazyBoundary fallback={<p role="status">正在加载论证大纲…</p>}>
             <ArgumentOutline key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
-              writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
+              writable={writable && fresh && snapshot.projectStatus !== 'archived'}
               onSaved={() => {baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>}
         <section hidden={activePanel !== 'impact'}>
           {activePanel !== 'impact' ? null : <LazyBoundary fallback={<p role="status">正在加载影响检查…</p>}>
             <Impact key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
-              writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
+              writable={writable && fresh && snapshot.projectStatus !== 'archived'}
               onRepaired={() => {baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
         </section>
@@ -283,7 +295,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           {activePanel !== 'coverage' ? null : <LazyBoundary fallback={<p role="status">正在加载引用检查…</p>}>
             <CitationCoverage key={`${snapshot.artifact.id}:${snapshot.version}`} client={client}
               projectId={request.projectId} artifactId={request.artifactId} artifactVersion={snapshot.version}
-              writable={writable && !citation.locked && result?.status === 'current' && snapshot.projectStatus !== 'archived' &&
+              writable={writable && !citation.locked && fresh && snapshot.projectStatus !== 'archived' &&
                 snapshot.artifact.status === 'draft' && snapshot.currentStage === snapshot.artifact.stage &&
                 snapshot.stage.artifactIds.includes(snapshot.artifact.id) &&
                 ['ready', 'running', 'paused', 'blocked', 'failed', 'waiting_approval'].includes(snapshot.stage.status)}
@@ -294,7 +306,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
         {!['manuscript', 'figure'].includes(snapshot.artifact.kind) ? null : <section hidden={activePanel !== 'consistency'}>
           {activePanel !== 'consistency' ? null : <LazyBoundary fallback={<p role="status">正在加载数值检查…</p>}>
             <Consistency key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot} locked={consistency.locked}
-              writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived' &&
+              writable={writable && fresh && snapshot.projectStatus !== 'archived' &&
                 snapshot.artifact.status === 'draft' && snapshot.currentStage === snapshot.artifact.stage &&
                 snapshot.stage.artifactIds.includes(snapshot.artifact.id) &&
                 ['ready', 'running', 'paused', 'blocked', 'failed', 'waiting_approval'].includes(snapshot.stage.status)}
@@ -306,7 +318,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           {activePanel !== 'figure' ? null : <LazyBoundary fallback={<p role="status">正在加载绘制数据检查…</p>}>
             <FigureConsistency key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               locked={figure.locked}
-              writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived' &&
+              writable={writable && fresh && snapshot.projectStatus !== 'archived' &&
                 snapshot.artifact.status === 'draft' && snapshot.currentStage === snapshot.artifact.stage &&
                 snapshot.stage.artifactIds.includes(snapshot.artifact.id) &&
                 ['ready', 'running', 'paused', 'blocked', 'failed', 'waiting_approval'].includes(snapshot.stage.status)}
@@ -318,7 +330,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           {activePanel !== 'response' ? null : <LazyBoundary fallback={<p role="status">正在加载审稿矩阵…</p>}>
             <ResponseMatrix key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               locked={response.locked}
-              writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
+              writable={writable && fresh && snapshot.projectStatus !== 'archived'}
               onDirty={setResponseDirty} onPending={setResponsePending}
               onSaved={() => {setResponsePending(false); setResponseDirty(false); baseline.current = null; reading.save(); read.reload();}}/>
           </LazyBoundary>}
@@ -327,7 +339,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           {activePanel !== 'journal' ? null : <LazyBoundary fallback={<p role="status">正在加载投稿检查…</p>}>
             <JournalCompliance key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
               locked={journal.locked}
-              writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived' &&
+              writable={writable && fresh && snapshot.projectStatus !== 'archived' &&
                 snapshot.artifact.status === 'draft' && snapshot.currentStage === snapshot.artifact.stage &&
                 snapshot.stage.artifactIds.includes(snapshot.artifact.id) &&
                 ['ready', 'running', 'paused', 'blocked', 'failed', 'waiting_approval'].includes(snapshot.stage.status)}
@@ -340,7 +352,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
             {activePanel !== 'export' ? null : <LazyBoundary fallback={<p role="status">正在加载公开导出审查…</p>}>
               <ExportReview key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} snapshot={snapshot}
                 locked={exporting.locked}
-                writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived' && snapshot.currentStage === 'export'}
+                writable={writable && fresh && snapshot.projectStatus !== 'archived' && snapshot.currentStage === 'export'}
                 onDirty={setExportDirty} onPending={setExportPending}/>
             </LazyBoundary>}
           </section>}
@@ -348,19 +360,19 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           <IdeaPlans key={`${snapshot.artifact.id}:${snapshot.ideaCanvas.contentHash}:${snapshot.ideaPlan?.versionHash ?? 'new'}:${snapshot.ideaPlan?.freezeHash ?? 'draft'}`}
             client={client} canvas={snapshot.ideaCanvas} artifactVersion={snapshot.version} current={snapshot.ideaPlan}
             locked={plan.locked}
-            writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived' && snapshot.artifact.status !== 'superseded'}
+            writable={writable && fresh && snapshot.projectStatus !== 'archived' && snapshot.artifact.status !== 'superseded'}
             onPending={setPlanPending} onDirty={setPlanDirty}
             onSaved={() => {setPlanPending(false); setPlanDirty(false); baseline.current = null; reading.save(); read.reload();}}/>
         </LazyBoundary>}
         {snapshot.ideaCanvas === null || activePanel !== 'outcomes' ? null : <LazyBoundary fallback={<p role="status">正在加载结果评估…</p>}>
           <IdeaOutcomes key={`${snapshot.artifact.id}:${snapshot.version}`} client={client} canvas={snapshot.ideaCanvas}
             heads={snapshot.ideaOutcomes} locked={outcome.locked}
-            writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived' && snapshot.artifact.status !== 'superseded'}
+            writable={writable && fresh && snapshot.projectStatus !== 'archived' && snapshot.artifact.status !== 'superseded'}
             onPending={setOutcomePending} onDirty={setOutcomeDirty}
             onSaved={() => {setOutcomePending(false); setOutcomeDirty(false); baseline.current = null; reading.save(); read.reload();}}/>
         </LazyBoundary>}
         {!productionOpen||snapshot.production===null ? null : <LazyBoundary fallback={<p role="status">正在加载生产视图…</p>}>
-          <ProductionView key={snapshot.version} client={client} writable={writable && result?.status === 'current' && snapshot.projectStatus !== 'archived'} request={{projectId:request.projectId,
+          <ProductionView key={snapshot.version} client={client} writable={writable && fresh && snapshot.projectStatus !== 'archived'} request={{projectId:request.projectId,
             artifactId:request.artifactId,expectedVersion:snapshot.version}}
             initialLocation={reading.location?.productionFile ?? null} onLocationChange={reading.setProductionFile}/>
         </LazyBoundary>}
@@ -368,18 +380,18 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           <h2 className="font-semibold text-ink-primary">证据来源</h2>
           {snapshot.evidence.length === 0 ? <p className="text-ink-muted">尚无保存的证据关联。</p> :
             snapshot.evidence.map(source => <ArtifactEvidenceSource key={`${snapshot.version}:${source.evidence.id}`}
-              client={client} source={source} canDecide={writable && !legacyLocked && result?.status === 'current' && snapshot.projectStatus !== 'archived'}
+              client={client} source={source} canDecide={writable && !legacyLocked && fresh && snapshot.projectStatus !== 'archived'}
               onChanged={() => {reading.save(); read.reload();}}/>)}
         </section>
         <LazyBoundary fallback={<p role="status">正在加载证据关系…</p>}>
-          <Relations key={snapshot.version} client={client} snapshot={snapshot} current={writable && !legacyLocked && result?.status === 'current'}
+          <Relations key={snapshot.version} client={client} snapshot={snapshot} current={writable && !legacyLocked && fresh}
             onChanged={() => {reading.save(); setRelationSaved(true); read.reload();}}/>
         </LazyBoundary>
         </>}
         <DetailsMotion data-reading-key="raw-snapshot" className="text-ink-muted"><summary data-reading-key="raw-snapshot-summary" className="cursor-default">工件与来源快照原文</summary>
           {!selected ? null : <pre data-testid="artifact-inspector-raw-snapshot" className="mt-2 whitespace-pre-wrap break-all font-mono text-[length:var(--font-meta-size)]">{JSON.stringify(snapshot, null, 2)}</pre>}
         </DetailsMotion>
-        </Fragment></div>
+        </Fragment></ArtifactRefresh.Provider></div>
       </>}
     </div>
   </ModalShell></ArtifactReadingBoundary>;

@@ -29,6 +29,18 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
   const problem = useFormProblem();
   const [captured, setCaptured] = useState<string[]>([]);
   const plannedMetrics = plan.version.request.body.metrics;
+  const {definitions} = result.snapshot.request;
+  const suggestions = plannedMetrics.map((planned, index) => {
+    if (choices[index].metricId) return null;
+    const matches = definitions.filter(metric => metric.id === planned.id);
+    const measured = result.snapshot.result.metrics.filter(metric => metric.id === planned.id);
+    if (!matches.length || !measured.length) return '没有同标识的实测值';
+    if (matches.length !== 1 || measured.length !== 1 || plannedMetrics.filter(item => item.id === planned.id).length !== 1 ||
+      choices.some(choice => choice.metricId === `metric:${planned.id}`)) return '标识重复或实测值已关联';
+    const mismatch = (['definition', 'unit', 'direction'] as const).filter(key => planned[key] !== matches[0][key]);
+    return mismatch.length ? `${mismatch.map(key => ({definition: '定义', unit: '单位', direction: '方向'})[key]).join('、')}不同` : 'match';
+  });
+  const matches = suggestions.filter(item => item === 'match').length;
   const dirty = verdict !== '' || reviewNote !== '' || revisionReason !== '' ||
     choices.some(choice => choice.metricId !== '' || choice.reason !== '');
   const description = `将放弃方法版本 ${plan.version.version} 的未保存结果评估。` +
@@ -132,16 +144,27 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
   }}>
     <ExperimentResultReceipt receipt={result}/>
     <fieldset disabled={locked || save.pending} className="flex min-w-0 flex-col gap-3">
+      {!writable || !matches ? null : <button type="button" className={`${formSecondaryButtonClass} self-start`}
+        data-testid="artifact-idea-confirm-matches" onClick={() => {
+          setChoices(choices.map((item, index) => suggestions[index] === 'match' ?
+            {...item, metricId: `metric:${plannedMetrics[index].id}`} : item));
+          change();
+        }}>确认 {matches} 项匹配（标识、定义、单位和方向一致）</button>}
       {plan.version.request.body.metrics.map((planned, index) => <section key={planned.id} aria-label={`指标 ${index + 1}`}
         className="flex min-w-0 flex-col gap-2 pt-4">
         <h3 className="font-semibold break-words">{planned.label} {planned.id}</h3>
         <p className="break-words">{planned.definition}，{planned.unit}，{{higher: '越高越好', lower: '越低越好', neutral: '无优劣方向'}[planned.direction]}</p>
         <p className="break-words">预期结果：{planned.expectedOutcome}</p>
+        {!suggestions[index] ? null : <p className="break-words text-ink-muted">{suggestions[index] === 'match' ?
+          `建议关联 ${planned.id}` : `需人工核对，${suggestions[index]}`}</p>}
         <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{planned.label} 实测指标
           <ChoiceField disabled={!writable} aria-label={`${planned.label} 实测指标`} required className={input} value={choices[index].metricId}
             onChange={choiceValue => {setChoices(choices.map((item, at) => at === index ? {...item, metricId: choiceValue} : item)); change();}}>
             <option value="">请选择实测指标或缺失</option>
-            {result.snapshot.request.definitions.map(metric => <option key={metric.id} value={`metric:${metric.id}`}>{metric.label} {metric.id} {metric.unit}</option>)}
+            {definitions.map((metric, at) => <option key={at} value={`metric:${metric.id}`}
+              disabled={definitions.some((other, i) => i !== at && other.id === metric.id) ||
+                result.snapshot.result.metrics.filter(item => item.id === metric.id).length !== 1 ||
+                choices.some((choice, i) => i !== index && choice.metricId === `metric:${metric.id}`)}>{metric.label} {metric.id} {metric.unit}</option>)}
             <option value="__missing">此结果缺失该指标</option>
           </ChoiceField>
         </label>

@@ -3,7 +3,7 @@ import { getLogContext, withLogContext, type PluginLogger } from '../../services
 import { logAgentRunEvent } from './run-logging';
 import { Buffer } from 'node:buffer';
 import type { ChatResumeDecision } from '../../../shared/types';
-import type { ChatCorrectRunRequest, ChatRunInputsRequest } from '../../../shared/schemas/chat';
+import type { ChatChangeRunInputRequest, ChatCorrectRunRequest, ChatRunInputsRequest } from '../../../shared/schemas/chat';
 
 import type {
   ActiveChatRun,
@@ -852,7 +852,15 @@ export class AgentPluginRuntime {
   }
 
   enqueueRunInput(input: ChatCorrectRunRequest): { sequence: number } {
-    return this.options.repository.enqueueRunInput(input);
+    const result = this.options.repository.enqueueRunInput(input);
+    if (input.threadId) void this.publish('agent.run.inputs.changed', {runId: input.runId, threadId: input.threadId});
+    return result;
+  }
+
+  changeRunInput(input: ChatChangeRunInputRequest) {
+    const result = this.options.repository.changeRunInput(input);
+    if (result.applied) void this.publish('agent.run.inputs.changed', {runId: result.runId, threadId: result.threadId});
+    return result;
   }
 
   readRunInputs(input: ChatRunInputsRequest) {

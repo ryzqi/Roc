@@ -1,3 +1,4 @@
+import {PreviousReport, useReportRefresh} from './artifact-refresh';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
@@ -21,10 +22,16 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
     () => client.api.research.inspectFigureConsistency({projectId, artifactId, expectedHash: baseline.current,
       page: {markName: null, offset: 0, limit: 20}}), {label: '检查图稿绘制数据'});
   const result = read.status === 'ready' ? read.data : null;
+  const current = writable && read.status === 'ready';
   const history = useAsyncResource(offset === null ? null : `figure:history:${projectId}:${artifactId}:${snapshot.version}:${offset}`,
     () => client.api.research.getFigureConsistencyHistory({projectId, artifactId, offset: offset!, limit: pageSize}), {label: '读取图稿数据审核历史'});
   useEffect(() => {if (result?.status === 'current') baseline.current = result.reportHash;}, [result]);
   const matchesArtifact = result !== null && result.report.artifactVersion === snapshot.version;
+  useReportRefresh(result !== null && !matchesArtifact, locked || editing || offset !== null || read.status !== 'ready',
+    result?.status === 'stale' ? result.reportHash : undefined, () => {
+      baseline.current = result!.reportHash;
+      read.reload();
+    });
   return <section className="mt-2 flex min-w-0 flex-col gap-3" data-testid="artifact-figure-consistency" aria-label="图稿绘制数据一致性">
     <div className="flex flex-wrap items-center gap-2">
       <h2 className="font-semibold">图稿绘制数据一致性</h2>
@@ -32,8 +39,9 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
         onClick={() => {setEditing(false); read.reload();}}>重新检查绘制数据</button>
     </div>
     {read.status === 'loading' ? <p role="status">正在核对场景数据与来源指标…</p> : null}
+    {read.error && read.data && <PreviousReport report={read.data.report}/>}
     {read.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{read.error}</p>}
-    {result === null || matchesArtifact ? null : <p role="alert" className="text-[var(--st-warn)]">工件已变化，请先刷新工件。</p>}
+    {result === null || matchesArtifact ? null : <p role="alert" className="text-[var(--st-warn)]">工件版本已变化。编辑和历史视图保留原版本。</p>}
     {result === null || !matchesArtifact ? null : <>
       {result.status !== 'stale' ? null : <div className="flex flex-col items-start gap-2">
         <p role="alert" className="text-[var(--st-warn)]">图稿数据审核报告已变化，请核对当前版本。</p>
@@ -60,10 +68,10 @@ export function ArtifactFigureConsistency({client, snapshot, writable, locked: e
         </li>)}
       </ul>
       {result.report.review === null ? <p className="text-ink-muted">尚无保存的图稿数据审核。</p> : <FigureConsistencyReceipt receipt={result.report.review}/>}
-      {writable || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
+      {current || editing ? <button type="button" className={`${button} self-start`} disabled={locked || result.status !== 'current'}
         data-testid="artifact-figure-consistency-edit" onClick={() => setEditing(value => !value)}>{editing ? '收起图稿映射编辑' : '编辑图稿数据映射'}</button> : null}
       <FigureConsistencyEditor key={result.reportHash} client={client} snapshot={snapshot} report={result.report} editing={editing}
-        writable={writable && matchesArtifact && result.status === 'current'} externalLocked={externalLocked}
+        writable={current && matchesArtifact && result.status === 'current'} externalLocked={externalLocked}
         onDirty={value => {setDirty(value); onDirty(value);}} onPending={value => {setPending(value); onPending(value);}} onSaved={onSaved}/>
     </>}
     <button type="button" className={`${button} self-start`} disabled={locked || history.status === 'loading'}
