@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import electronPath from 'electron';
 import {_electron, expect} from './fixtures/electron.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {chooseOption} from './fixtures/choose-option.mjs';
@@ -256,7 +257,7 @@ test('other tasks occupy full canvas without unrelated paper selection, in both 
   }
 });
 
-test('object navigation opens the requested paper or claim and returns to the retained query',async()=>{
+test('T2 object navigation opens the requested paper or claim and returns to the retained query',async t=>{
   await page.evaluate(()=>window.selectWorkspace('library'));
   await page.getByTestId('literature-subview-notes').click();
   await page.evaluate(()=>window.openObject({kind:'reader',libraryItemId:'second'}));
@@ -287,12 +288,14 @@ test('object navigation opens the requested paper or claim and returns to the re
   await page.getByTestId('literature-return-search').click();
   await expect(page.getByTestId('literature-hub')).toHaveAttribute('data-workspace','knowledge');
   await expect(page.getByTestId('rag-query')).toHaveValue('How does the evidence support this claim?');
+  const report = await recordActivations(page);
   await page.getByTestId('rag-search').click();
   await page.getByTestId('rag-hit-open-source-hit').click();
   await expect(page.locator('[data-block-id="heading"]')).toHaveAttribute('data-focused','true');
   await page.getByTestId('literature-return-search').click();
   await expect(page.getByTestId('rag-hit-open-source-hit')).toBeFocused();
   await expect(page.getByTestId('rag-query')).toHaveValue('How does the evidence support this claim?');
+  await report(t);
 });
 
 test('sidebar and canvas share one visible literature list without losing local navigation state',async()=>{

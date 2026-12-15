@@ -9,6 +9,7 @@ import {build} from 'esbuild';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import electronPath from 'electron';
 import {_electron, expect} from './fixtures/electron.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 import {unknownExperiment, createResearchFixture, loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {createCanvas, loadImage} from '@napi-rs/canvas';
@@ -584,13 +585,15 @@ async function waitForOriginal() {
     await page.screenshot({path:join(artifacts,'original-paint-failure.png')});throw error;
   }
 }
-test('actual PDF comparison opens sealed bytes lazily with one native worker and measured region projection', async () => {
+test('T2 actual PDF comparison opens sealed bytes lazily with one native worker and measured region projection', async t => {
   const f = await realPdfScene(), before = await f.changes();
   await mount(f); await textEquals('Synthetic group A mean is 2');
   assert.equal(await page.evaluate(() => window.liveWorkers), 0);
   assert.equal(calls.some(call => call.method === 'previewDocument'), false);
+  const report = await recordActivations(page);
   await page.getByTestId('reader-block-source').first().click();
   await waitForOriginal();
+  await report(t);
   assert.equal(await page.evaluate(() => window.liveWorkers), 1);
   const workerUrls=await page.evaluate(()=>window.workerUrls);
   assert.match(workerUrls.at(-1),/\/assets\/pdf\.worker\.min-[^/]+\.js$/u);

@@ -1127,6 +1127,34 @@ test('populated model settings, expanded controls and nested dialogs have zero s
   await page.getByTestId('settings-modal-panel').waitFor({state: 'detached'});
 });
 
+test('UX-04 history back and forward respect a dirty settings dialog', async () => {
+  await page.setViewportSize({width: 900, height: 700});
+  await page.evaluate(() => {
+    window.mount([], true);
+    history.pushState(null, '', '?page=research');
+    history.pushState(null, '', '?page=research&project=next&view=writing');
+  });
+  await page.goBack();
+  await page.getByTestId('activity-settings').click();
+  await selectSection('app');
+  const input = page.getByTestId('settings-open-at-login');
+  await input.check();
+  const cancel = page.getByTestId('settings-discard-cancel');
+  // From the middle, visit the first entry, then the last. Cancelling restores the URL in place.
+  for (const offset of [-1, 2]) {
+    await page.evaluate(offset => history.go(offset), offset);
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(cancel).toHaveCount(0);
+    await expect(input).toBeChecked();
+    assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('page')), 'settings');
+    assert.deepEqual(await page.evaluate(() => window.settingsSaveRequests), []);
+  }
+  await page.getByTestId('settings-modal-close').click();
+  await page.getByTestId('settings-discard-confirm').click();
+  await expect(page.getByTestId('settings-modal-panel')).toHaveCount(0);
+});
+
 for (const draft of ['shared', 'credential']) {
   test(`settings routed discard closes ${draft} edits after one confirmation`, async () => {
     await page.setViewportSize({width: 900, height: 700});

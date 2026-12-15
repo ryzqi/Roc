@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import electronPath from 'electron';
 import { _electron, expect } from './fixtures/electron.mjs';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
+import {checkUxContract} from './fixtures/ux-baseline.mjs';
 
 let directory, artifactDirectory, app, page;
 const errors = [];
@@ -40,6 +41,7 @@ before(async () => {
           sizeBytes: window.contents.length, truncated: Boolean(window.previewTruncated), mediaType: 'text/plain'}),
         writeText: async request => {
           window.writes.push(request);
+          sessionStorage.setItem('previewWrites', String(Number(sessionStorage.getItem('previewWrites')) + 1));
           if (window.throwSave) throw new Error('Write service unavailable');
           if (window.deferSave) return await new Promise(resolve => {window.finishSave = resolve;});
           window.contents = request.content;
@@ -276,4 +278,32 @@ test('a truncated file preview cannot overwrite the complete source with its vis
     await page.evaluate(() => {window.previewTruncated = false;});
     await closePreview();
   }
+});
+
+test('UX-07 native reload must keep an unsaved file preview', {timeout: 15000}, async t => {
+  await page.reload();
+  await page.evaluate(() => sessionStorage.setItem('previewWrites', '0'));
+  await openPreview();
+  const edit = page.getByTestId('file-preview-edit'), editor = page.getByTestId('file-preview-editor');
+  const draft = 'Uncommitted file preview';
+  let original, observed;
+  try {
+    await edit.click();
+    original = await editor.inputValue();
+    await editor.fill(draft);
+    await expect(editor).toHaveValue(draft);
+    const win = await app.browserWindow(page);
+    const blocked = await win.evaluate(({webContents}) => new Promise(resolve => {
+      webContents.once('will-prevent-unload', () => resolve(true));
+      webContents.once('did-finish-load', () => resolve(false));
+      webContents.reload();
+    }));
+    if (!blocked) {
+      await openPreview();
+      await edit.click();
+    }
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('previewWrites')), '0');
+    observed = {blocked, retained: await editor.inputValue()};
+  } finally { await closePreview(); }
+  checkUxContract(t, observed, {blocked: true, retained: draft}, {blocked: false, retained: original});
 });

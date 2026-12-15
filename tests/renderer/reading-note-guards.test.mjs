@@ -1,4 +1,5 @@
 import {chooseOption,choiceOptions} from './fixtures/choose-option.mjs';
+import {checkUxContract, recordActivations} from './fixtures/ux-baseline.mjs';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -18,6 +19,8 @@ before(async () => {
     import { flushSync } from 'react-dom';
     import { LazyMotion, domAnimation, MotionConfig } from 'motion/react';
     import ReadingNotesPanel from './src/renderer/literature/ReadingNotesPanel';
+    import {requestNavigation} from './src/renderer/app/navigation-guard';
+    import {routeForView} from './src/renderer/app/routes';
     import {ViewActivity} from './src/renderer/shared/view-activity';
     import { readingNoteSaveSchema, readingNoteExportSchema, readingNoteDeleteSchema } from './src/shared/schemas/research-reading';
     const root = createRoot(document.getElementById('root'));
@@ -35,12 +38,18 @@ before(async () => {
         const {expectedRevision,...input} = readingNoteSaveSchema.parse(raw);
         window.saveCalls++;
         window.saveInput = input;
-        if (window.saveMode === 'refuse') return Promise.resolve({ok:false,error:{message:'Synthetic note revision conflict'}});
+        const refusal = {ok:false,error:{message:'Synthetic note revision conflict'}};
+        if (window.saveMode === 'refuse') return Promise.resolve(refusal);
         const finish = () => {
           stored = {...input,revision:expectedRevision+1,links:[],createdAt:'2026-11-10',updatedAt:'2026-11-12'};
           return {ok:true,data:stored};
         };
         if (window.saveMode === 'pending') return new Promise(resolve => {window.resolveSave = () => resolve(finish());});
+        if (window.saveMode === 'late-success' || window.saveMode === 'late-failure') {
+          // Settle against the original project now. Only delivery crosses the remount.
+          const reply = window.saveMode === 'late-success' ? finish() : refusal;
+          return new Promise(resolve => {window.deliverReply = () => resolve(reply);});
+        }
         return Promise.resolve(finish());
       },
       deleteReadingNote: raw => {
@@ -62,37 +71,47 @@ before(async () => {
         return Promise.resolve({ok:true,data:{path:'/tmp/synthetic-note.md'}});
       }
     }}};
-    function RetainedNotes({writable:initialWritable}) {
+    function RetainedNotes({writable:initialWritable, projectId}) {
       const [active,setActive]=useState(true);
       const [writable,setWritable]=useState(initialWritable),[seed,setSeed]=useState(null);
       window.setNotesActive=value=>flushSync(()=>setActive(value));
       window.setNotesWritable=value=>flushSync(()=>setWritable(value));
       window.setNotesSeed=value=>flushSync(()=>setSeed(value));
       return <div style={{height:620,width:620}}><button data-testid="outside-notes" style={{position:'fixed',top:0,right:0}}>Other workspace</button><ViewActivity active={active}>
-        <div hidden={!active} style={{height:'100%'}}><ReadingNotesPanel client={client} projectId="fixture" items={[]} writable={writable}
+        <div hidden={!active} style={{height:'100%'}}><ReadingNotesPanel client={client} projectId={projectId} items={[]} writable={writable}
           seed={seed} onSeedConsumed={()=>{window.seedConsumed++;setSeed(null);}}/></div>
       </ViewActivity></div>;
     }
     function PairedNotes({writable}) {
       const [active,setActive]=useState('notes');
       window.selectNotesPanel=value=>flushSync(()=>setActive(value));
-      return <div style={{height:620,width:620}}>{['reader','notes'].map(panel=><ViewActivity key={panel} active={active===panel}>
+      const navigate=()=>{
+        if (!window.navigationAttempts) window.savesBeforeLeaving = window.saveCalls;
+        window.navigationAttempts++;
+        requestNavigation({page:'research',projectId:'fixture',...routeForView('knowledge')},()=>{
+          window.navigationCalls++;setActive('notes');
+        });
+      };
+      return <div style={{height:620,width:620}}>
+        <button onClick={navigate} data-testid="knowledge-target">知识检索</button>
+        {['reader','notes'].map(panel=><ViewActivity key={panel} active={active===panel}>
         <div data-testid={panel+'-fixture'} hidden={active!==panel} style={{height:'100%'}}>
           <ReadingNotesPanel client={client} projectId="fixture" items={[]} writable={writable}
             itemId={panel==='reader'?'paper':null}/>
         </div>
       </ViewActivity>)}</div>;
     }
-    window.mountNotes = (writable = true, withLinks = false, empty = false, paired = false) => {
+    window.mountNotes = (writable = true, withLinks = false, empty = false, paired = false, projectId = 'fixture') => {
       window.listMode = window.saveMode = window.exportMode = window.deleteMode = 'ready';
+      window.navigationAttempts = window.navigationCalls = 0;
       window.listCalls = window.saveCalls = window.exportCalls = window.deleteCalls = window.seedConsumed = 0;
-      stored = {id:'note',projectId:'fixture',itemId:null,title:'Stored note',markdown:'Stored body',
+      stored = {id:'note',projectId,itemId:null,title:'Stored note',markdown:'Stored body',
         archived:false,revision:1,links:[],createdAt:'2026-11-10',updatedAt:'2026-11-10'};
       related = withLinks ? [{...stored,id:'linked',title:'Linked note',markdown:'Linked body'}] : [];
       if (withLinks) stored.markdown = '[[Missing note]]\\n\\n[[Linked note]]';
       if (empty) stored = null;
       flushSync(() => root.render(<LazyMotion features={domAnimation}><MotionConfig reducedMotion="user">
-        {paired?<PairedNotes key={++session} writable={writable}/>:<RetainedNotes key={++session} writable={writable}/>}
+        {paired?<PairedNotes key={++session} writable={writable}/>:<RetainedNotes key={++session} writable={writable} projectId={projectId}/>}
       </MotionConfig></LazyMotion>));
     };
   `, style: 'html,body{margin:0}' });
@@ -109,9 +128,9 @@ after(async () => {
   try { await app?.close(); } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
 });
 
-async function openStoredNote() {
+async function openStoredNote(projectId = 'fixture') {
   pageErrors.length = 0;
-  await page.evaluate(() => window.mountNotes());
+  await page.evaluate(id => window.mountNotes(true, false, false, false, id), projectId);
   await chooseOption(page.getByLabel('选择笔记', { exact: true }), 'note');
   await expect(page.getByLabel('笔记标题', { exact: true })).toHaveValue('Stored note');
   await page.getByTestId('notes-options').click();
@@ -148,6 +167,87 @@ test('notes saved in the paper reader appear when returning to the retained proj
   await expect(notes.getByLabel('笔记标题', { exact: true })).toHaveValue('文献笔记同步回归');
   assert.deepEqual(pageErrors, []);
 });
+
+for (const mode of ['late-success', 'late-failure']) {
+  test(`UX-05 ${mode} cannot change a same-ID note in the next project`, async () => {
+    await openStoredNote();
+    const title = page.getByLabel('笔记标题', {exact: true});
+    const save = page.getByTestId('notes-save');
+    await page.evaluate(mode => {window.saveMode = mode;}, mode);
+    await title.fill('Project A');
+    await save.click();
+    await expect(save).toBeDisabled();
+    const first = await page.evaluate(() => window.saveInput);
+    assert.equal(first.projectId, 'fixture');
+    assert.deepEqual(pageErrors, []);
+
+    await openStoredNote('other-project');
+    await title.fill('Project B');
+    await page.evaluate(async () => {
+      window.deliverReply();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    });
+    await expect(title).toBeFocused();
+    await expect(title).toHaveValue('Project B');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    const status = page.getByTestId('notes-panel').getByRole('status');
+    await expect(status).toHaveText('未保存');
+    assert.equal(await page.evaluate(() => window.saveCalls), 0);
+    await save.click();
+    await expect(status).toHaveText('已保存');
+    const second = await page.evaluate(() => window.saveInput);
+    assert.deepEqual(second, {...first, projectId: 'other-project', title: 'Project B'});
+    assert.deepEqual(pageErrors, []);
+  });
+}
+
+for (const mode of ['pending', 'refuse']) {
+  test(`T2 UX-06 immediate navigation from a reader note with ${mode} save`, async t => {
+    await page.evaluate(mode => {
+      window.mountNotes(true, false, true, true);
+      window.selectNotesPanel('reader');
+      window.saveMode = mode;
+    }, mode);
+    const reader = page.getByTestId('reader-fixture'), notes = page.getByTestId('notes-fixture');
+    const destination = page.getByTestId('knowledge-target');
+    const title = 'Timing study', text = 'Measured on page 3';
+    const report = await recordActivations(page);
+    await reader.getByTestId('notes-create').click();
+    await reader.getByLabel('笔记标题', {exact: true}).fill(title);
+    await reader.getByRole('button', {name: 'Markdown 源码', exact: true}).click();
+    const source = reader.getByLabel('Markdown 源码', {exact: true});
+    await source.fill(text);
+    await destination.click();
+    assert.equal(await page.evaluate(() => window.savesBeforeLeaving), 0);
+    await page.waitForFunction(() => window.saveCalls === 1);
+    assert.equal(await page.evaluate(() => window.navigationCalls), 0);
+    await expect(source).toHaveValue(text);
+    if (mode === 'refuse') {
+      await expect(reader.getByRole('alert')).toContainText('Synthetic note revision conflict');
+      await page.evaluate(() => {window.saveMode = 'ready';});
+      await reader.getByTestId('notes-save').click();
+    } else {
+      await page.evaluate(() => window.resolveSave());
+    }
+    await page.waitForFunction(() => window.navigationCalls === 1 ||
+      document.querySelector('[data-testid="reader-fixture"] [role="status"]')?.textContent === '已保存');
+    if (await page.evaluate(() => window.navigationCalls === 0)) await destination.click();
+    await expect(notes.locator('.reading-notes-list strong')).toHaveText(title);
+    await chooseOption(notes.getByLabel('选择笔记', {exact: true}), {label: title});
+    await expect(notes.getByTestId('notes-editor')).toContainText(text);
+    const {navigationAttempts, navigationCalls, saveCalls, saveInput} = await page.evaluate(() =>
+      ({navigationAttempts, navigationCalls, saveCalls, saveInput}));
+    assert.equal(navigationCalls, 1);
+    assert.equal(saveCalls, mode === 'refuse' ? 2 : 1);
+    assert.equal(saveInput.projectId, 'fixture');
+    assert.equal(saveInput.title, title);
+    assert.equal(saveInput.itemId, 'paper');
+    assert.equal(saveInput.markdown, text);
+    await report(t);
+    if (mode === 'pending') checkUxContract(t, {navigationAttempts}, {navigationAttempts: 1}, {navigationAttempts: 2});
+    else t.diagnostic(JSON.stringify({navigationAttempts, saveCalls}));
+  });
+}
 
 test('native note export rejects duplicate invocation while the save dialog is open', async () => {
   await openStoredNote();

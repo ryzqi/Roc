@@ -7,6 +7,7 @@ import electronPath from 'electron';
 import {_electron, expect} from './fixtures/electron.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 
 let directory, app, page;
 const errors=[];
@@ -57,6 +58,27 @@ before(async()=>{
   await page.waitForFunction(()=>typeof window.mount==='function');
 });
 after(async()=>{try{await app?.close();}finally{if(directory)await rm(directory,{recursive:true,force:true});}assert.deepEqual(errors,[]);});
+
+test('T1 creating a project opens only the new workspace and preserves the archived project', async t => {
+  t.after(() => page.reload());
+  await page.evaluate(() => mount('portal'));
+  const original = await page.evaluate(() => window.projectData);
+  assert.ok(original.some(project => project.status === 'archived'));
+  const report = await recordActivations(page);
+  await page.getByTestId('portal-new-project').click();
+  await expect(page.getByTestId('project-form-title')).toBeFocused();
+  await page.getByTestId('project-form-title').fill('Latency study');
+  await page.getByTestId('project-form-description').fill('Measure latency');
+  await page.getByTestId('project-form-pick-workspace').click();
+  await page.getByTestId('project-form-submit').click();
+  await expect(page.getByTestId('portal-create-dialog')).toHaveCount(0);
+  const {projects, opened} = await page.evaluate(() => ({projects: window.projectData, opened: window.opened}));
+  assert.deepEqual(projects.slice(0, -1), original);
+  assert.equal(projects.at(-1).workspacePath, '/synthetic/new');
+  assert.equal(projects.at(-1).title, 'Latency study');
+  assert.deepEqual(opened, ['created']);
+  await report(t);
+});
 
 test('project menu searches one hundred titles, clears empty results and retains native keyboard closing',async()=>{
   await page.emulateMedia({reducedMotion:'no-preference'});

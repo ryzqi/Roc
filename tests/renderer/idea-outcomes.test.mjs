@@ -2,6 +2,7 @@ import {runRepositoryPythonSync} from '../../scripts/lib/python-toolchain.mjs';
 import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
+import {checkUxContract, recordActivations} from './fixtures/ux-baseline.mjs';
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture} from '../unit/fixtures/python-environment.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,6 +114,10 @@ with open(os.path.join(roc.output_dir, "metrics.json"), "w") as output:
   await page.exposeFunction('callMain', async (method, input) => {
     calls.push({method, input}); api.parseIpcRequestArgs(routes[method][0], [input]);
     const scene = active;
+    if (scene.refuse === method) {
+      delete scene.refuse;
+      return {ok: false, error: {code: 'fixture_refused', category: 'degraded', message: '评估写入被拒绝', retryable: true}};
+    }
     const reply = method === 'inspectArtifact' ? {ok: true, data: f.repository.inspectArtifact(input)} :
       method === 'getGateReviewContext' ? {ok: true, data: f.repository.readGateReviewContext(input)} :
       await bridge.invoke(routes[method][1], [input], windowId);
@@ -171,9 +176,67 @@ async function fill(verdict = 'contradicts') {
   await page.getByLabel('结果评估审核说明', {exact: true}).fill('Retain observed negative result and frozen expectation.');
 }
 const history = c => f.repository.ideaOutcomes.history({projectId: f.project.id, artifactId: c.artifact.id, versionId: c.frozen.version.id, offset: 0, limit: 100});
-test('keyboard outcome selection has no implicit result reads or verdict and saves real negative value with frozen expectations', async () => {
+
+test('UX-02 discard after a refused assessment must protect the draft and keep captured evidence', async t => {
+  const body = ideaPlanBodyFixture();
+  body.metrics.push({...body.metrics[0], id: 'tail', label: 'Tail latency'});
+  const c = await scene(canvas(body));
+  const report = await recordActivations(page);
+  await choose(c);
+  const field = name => page.getByLabel(name, {exact: true});
+  const reason = field('Tail latency 缺失原因'), missing = field('Tail latency 实测指标');
+  const snapshot = async () => ({measured: await choiceValue(field('Latency mean 实测指标')),
+    missing: await choiceValue(missing), reason: await reason.count() ? await reason.inputValue() : null,
+    verdict: await choiceValue(field('人工结果评估')), note: await field('结果评估审核说明').inputValue()});
+  await fill('not_comparable');
+  await chooseOption(missing, '__missing');
+  await reason.fill('No tail measurement');
+  const draft = await snapshot();
+  assert.deepEqual(draft, {measured: 'metric:mean', missing: '__missing', reason: 'No tail measurement',
+    verdict: 'not_comparable', note: 'Retain observed negative result and frozen expectation.'});
+  active.refuse = 'saveIdeaOutcome';
+  await page.getByTestId('artifact-idea-outcome-save').click();
+  await page.getByRole('alert').filter({hasText: '评估写入被拒绝'}).waitFor();
+  assert.deepEqual(await snapshot(), draft);
+  const submissions = () => calls.filter(call => call.method === 'saveIdeaOutcome');
+  assert.equal(submissions().length, 1);
+  const {evidenceId} = submissions()[0].input.metrics[0];
+  const evidence = () => f.repository.evidence.list(f.project.id).filter(item => item.id === evidenceId);
+  assert.equal(evidence().length, 1);
+  const changes = () => f.db.prepare('SELECT total_changes()').pluck().get();
+  const before = changes();
+  const discard = page.getByTestId('artifact-idea-outcome-discard');
+  const cancel = page.getByTestId('artifact-draft-discard-cancel');
+  await discard.click();
+  await expect.poll(async () => await cancel.isVisible() || !await reason.count()).toBe(true);
+  const prompted = await cancel.isVisible();
+  if (prompted) {
+    await expect(cancel).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(discard).toBeFocused();
+  }
+  const retained = await snapshot();
+  await expect(page.getByTestId('artifact-idea-outcome-form')).toContainText(evidenceId);
+  assert.equal(submissions().length, 1);
+  assert.equal(evidence().length, 1);
+  assert.equal(history(c).total, 0);
+  assert.equal(changes(), before);
+  await report(t);
+  const cleared = {measured: '', missing: '', reason: null, verdict: '', note: ''};
+  checkUxContract(t, {prompted, retained}, {prompted: true, retained: draft}, {prompted: false, retained: cleared});
+  await discard.click();
+  await page.getByTestId('artifact-draft-discard-confirm').click();
+  assert.deepEqual(await snapshot(), cleared);
+  assert.equal(submissions().length, 1);
+  assert.equal(evidence().length, 1);
+  assert.equal(history(c).total, 0);
+  assert.equal(changes(), before);
+});
+
+test('T3 keyboard outcome selection has no implicit result reads or verdict and saves real negative value with frozen expectations', async t => {
   const c = await scene(), baseline = f.repository.inspectArtifact({projectId: f.project.id, artifactId: c.artifact.id, expectedVersion: null});
   assert.deepEqual(calls.map(call => call.method), ['inspectArtifact']);
+  const report = await recordActivations(page);
   await choose(c);
   assert.equal(await choiceValue(page.getByLabel('人工结果评估', {exact: true})), '');
   assert.equal(await choiceValue(page.getByLabel('Latency mean 实测指标', {exact: true})), '');
@@ -187,6 +250,7 @@ test('keyboard outcome selection has no implicit result reads or verdict and sav
   await page.getByTestId('artifact-idea-outcome-save').focus(); await page.keyboard.press('Enter');
   await page.getByText('反驳假设 评估版本 1', {exact: false}).waitFor();
   const receipt = history(c).items[0];
+  await report(t);
   assert.equal(receipt.snapshot.actor.id, `window:${windowId}`);
   assert.equal(receipt.snapshot.material.result.snapshot.result.metrics[0].value, -2);
   assert.equal(receipt.snapshot.material.plan.version.request.body.metrics[0].expectedOutcome, 'A negative mean difference');
@@ -306,7 +370,9 @@ test('late result and save replies cannot restore an earlier Canvas or clear a n
   await page.getByTestId('artifact-draft-discard-cancel').click();
   assert.equal(await page.getByLabel('可证伪条件', {exact: true}).inputValue(), 'New scope unsaved content.');
   assert.equal(history(c).total, 1); assert.equal(history(other).total, 0);
-  await page.getByTestId('artifact-idea-plan-discard').click();
+  await page.getByTestId('artifact-draft-discard-panel').waitFor({state: 'detached'});
+  await page.keyboard.press('Escape');
+  await page.getByTestId('artifact-draft-discard-confirm').click();
   await expect(page.getByTestId('artifact-idea-plan-discard')).toHaveCount(0);
   await scene(c); await page.getByTestId('artifact-idea-outcome-open').click();
   await page.getByTestId('artifact-idea-outcome-plan').first().click();

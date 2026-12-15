@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {_electron, chromium, expect} from './fixtures/electron.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
@@ -151,13 +152,16 @@ async function mountResource(options) {
   await expect(page.getByTestId('pipeline-stage-metadata')).toBeVisible();
 }
 
-test('progress is page-local and truthful, with keyboard disclosure, exact stage/errors and existing document actions', async () => {
+test('T1 progress is page-local and truthful, with keyboard disclosure, exact stage/errors and existing document actions', async t => {
   await mount();
   await expect(page.getByLabel('本页处理概况')).toBeHidden();
   await expect(toggle()).toHaveAttribute('aria-expanded', 'false');
+  const report = await recordActivations(page);
   await toggle().focus(); await page.keyboard.press('Enter');
   await expect(toggle()).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByLabel('本页处理概况')).toHaveText('元数据 2 篇PDF 2 篇全文索引 1 篇知识库 1 篇');
+  assert.equal(await count('retryAcquisition'), 0);
+  await report(t);
   await expect(page.getByText('全文索引：受阻', {exact: true})).toBeVisible();
   await expect(page.getByText('错误：embedding_unconfigured', {exact: true})).toBeVisible();
   await expect(page.getByText('计划重试：2026-11-19T01:00:00Z', {exact: true})).toBeVisible();
@@ -556,14 +560,19 @@ test('retry prevents duplicate writes, sends exact generation and refreshes afte
   await expect(page.getByRole('button', {name: '重试处理：Paper a', exact: true})).toBeEnabled();
 });
 
-test('successful retry reports background acceptance and cancellation respects returned state', async () => {
-  await mount(); await expand();
+test('T1 successful retry reports background acceptance and cancellation respects returned state', async t => {
+  await mount();
+  const report = await recordActivations(page);
+  await expand();
+  await expect(page.getByTestId('literature-processing-job-job-a').getByTestId('pipeline-stage-index')).toBeVisible();
   await page.evaluate(() => {
     response=()=>({jobs:[job('a',{generation:'generation-new'})],total:1,nextOffset:null});
   });
   await page.getByRole('button', {name: '重试处理：Paper a', exact: true}).click();
   await expect(page.getByRole('status').filter({hasText:'已提交后台重试'})).toBeVisible();
   await expect(page.getByText('查找 PDF：后台排队中', {exact:true})).toBeVisible();
+  assert.equal(await count('retryAcquisition'), 1);
+  await report(t);
   await page.evaluate(() => {held.add('cancelAcquisition');});
   await page.getByRole('button', {name: '取消处理：Paper a', exact:true}).click();
   assert.equal(await count('cancelAcquisition'), 1);

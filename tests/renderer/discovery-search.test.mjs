@@ -7,6 +7,7 @@ import electronPath from 'electron';
 import { _electron, expect } from './fixtures/electron.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
+import {checkUxContract, recordActivations} from './fixtures/ux-baseline.mjs';
 
 let directory, app, page;
 const errors = [];
@@ -22,9 +23,9 @@ before(async () => {
     import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     const record=id=>({id,title:'Paper '+id,authors:['Author'],publishedYear:2026,openAccessUrl:null,
       abstract:'Abstract for '+id+'. '.repeat(160),doi:'10.1234/'+id,url:'https://example.invalid/'+id});
-    const candidate=id=>({candidateId:id,identity:id,record:record(id),archived:false,
+    const candidate=id=>({candidateId:id,identity:id,record:record(id),archived:id==='archived',
       matchedLibraryItemId:id==='known'?'existing':null,conflicts:[],identityConflicts:[],versionRelations:[],
-      origins:[{source:'crossref',rank:1,externalId:id,record:record(id),review:{publicationType:null,copies:[],updates:[],retraction:{status:'unknown'}}}]});
+      origins:[{source:'crossref',rank:1,externalId:id,record:record(id),review:{publicationType:null,copies:[],updates:[],retraction:{status:id==='second' && window.mixed?'retracted':'unknown'}}}]});
     window.searches=[]; window.imports=[]; window.pages=[];
     const progressListeners=new Set();
     window.progressListeners=()=>progressListeners.size;
@@ -33,19 +34,25 @@ before(async () => {
       onLiteratureSearchProgress:listener=>{progressListeners.add(listener);return()=>progressListeners.delete(listener);},
       searchLiterature:async input=>{window.searches.push(input);if(window.holdSearch)await new Promise(resolve=>{window.finishSearch=resolve;});
         if(window.failSearch)return {ok:false,error:{message:'Synthetic search unavailable'}};
-        const ids=window.pagedResults?Array.from({length:30},(_,i)=>'paged-'+i):window.largeResults?['known','first','second',...Array.from({length:40},(_,i)=>'extra-'+i)]:['known','first','second'];
-        return {ok:true,data:{searchId:'search-one',status:'partial',total:window.pagedResults?65:ids.length,nextOffset:window.pagedResults?30:null,
+        const ids=window.mixed?['known','archived','first','second']:window.pagedResults?Array.from({length:30},(_,i)=>'paged-'+i):window.largeResults?['known','first','second',...Array.from({length:40},(_,i)=>'extra-'+i)]:['known','first','second'];
+        const complete=window.mixed && window.acceptImport;
+        return {ok:true,data:{searchId:'search-one',status:complete?'complete':'partial',total:window.pagedResults?65:ids.length,nextOffset:window.pagedResults?30:null,
         candidates:ids.map(candidate),warnings:[],truncated:false,
-        sources:[{source:'crossref',status:'ok',returnedCount:3,errorCode:null,retryAfterMs:null},
-          {source:'semantic_scholar',status:'rate_limited',returnedCount:0,errorCode:'rate_limit',retryAfterMs:30000}]}};},
+        sources:[{source:'crossref',status:'ok',returnedCount:ids.length,errorCode:null,retryAfterMs:null},
+          complete?{source:'semantic_scholar',status:'empty',returnedCount:0,errorCode:null,retryAfterMs:null}:
+            {source:'semantic_scholar',status:'rate_limited',returnedCount:0,errorCode:'rate_limit',retryAfterMs:30000}]}};},
       readLiteratureSearch:async input=>{window.pages.push(input);if(window.holdPage)await new Promise(resolve=>window.finishPage=resolve);
         if(window.failPage)return {ok:false,error:{message:'Page unavailable'}};
         return {ok:true,data:{searchId:input.searchId,status:'complete',total:65,nextOffset:input.offset===30?60:null,
           candidates:Array.from({length:Math.min(30,65-input.offset)},(_,i)=>candidate('paged-'+(input.offset+i))),sources:[],warnings:[],truncated:false}};},
-      addLiterature:async input=>{window.imports.push(input);if(window.holdImport)await new Promise(resolve=>{window.finishImport=resolve;});return {ok:true,data:{operationId:'import-one',status:'partial',
+      addLiterature:async input=>{window.imports.push(input);if(window.holdImport)await new Promise(resolve=>{window.finishImport=resolve;});
+        if(window.acceptImport)return {ok:true,data:{operationId:'import-'+window.imports.length,status:'completed',
+          counts:{created:input.entries.length,linked:0,alreadyPresent:0,skippedArchived:0,failed:0,cancelled:0,notProcessed:0},
+          items:input.entries.map(({candidateId},index)=>({entryKey:candidateId,inputPositions:[index],disposition:'created',errorCode:null}))}};
+        return {ok:true,data:{operationId:'import-one',status:'partial',
         counts:{created:1,linked:0,alreadyPresent:0,skippedArchived:0,failed:1,cancelled:0,notProcessed:0},
         items:[{entryKey:'first',inputPositions:[0],disposition:'created',errorCode:null},
-          {entryKey:'second',inputPositions:[1],disposition:'failed',errorCode:'source_expired'}]}};}
+          {entryKey:'second',inputPositions:[1],disposition:'failed',errorCode:window.mixed?'fixture_unavailable':'source_expired'}]}};}
     }}};
     function Harness(){const [projectId,setProject]=useState('fixture');window.setProject=setProject;
       const [active,setActive]=useState(true);window.setActive=setActive;
@@ -250,6 +257,49 @@ test('hidden discovery releases result DOM and restores selection, preview and s
   await expect.poll(() => page.locator('.discovery-result-list').evaluate(node => node.scrollTop)).toBe(before);
   assert.equal(await page.evaluate(() => window.searches.length), 1);
 });
+
+for (const retry of [false, true]) {
+  test(`T1 UX-10 UX-16 mixed candidates, ${retry ? 'partial import and retry' : 'successful import'}`, async t => {
+    await page.reload();
+    await page.setViewportSize({width: 900, height: 900});
+    await page.evaluate(retry => {window.mixed = true; window.acceptImport = !retry;}, retry);
+    const query = page.getByLabel('研究主题或关键词'), add = page.getByTestId('discovery-add-selected');
+    const report = await recordActivations(page);
+    await query.fill('latency');
+    await page.getByTestId('discovery-submit').click();
+    await expect(page.getByTestId('discovery-source-report')).toContainText(retry ? '部分来源未完成' : '检索已返回');
+    const rows = page.getByTestId('literature-candidate');
+    await expect(rows).toHaveCount(4);
+    const warning = rows.filter({hasText: 'Paper second'}).getByText('来源标记已撤稿，请核对来源。', {exact: true});
+    await expect(warning).toBeVisible();
+    const unavailable = rows.filter({hasText: /Paper (known|archived)/});
+    await expect(unavailable).toHaveCount(2);
+    const checkboxes = unavailable.getByRole('checkbox');
+    await expect(checkboxes.and(page.locator(':enabled'))).toHaveCount(0);
+    const count = await checkboxes.count();
+    await page.getByLabel('选择可添加文献').press('Space');
+    await expect(add).toHaveText('加入文献库（2 篇）');
+    await add.click();
+    const receipt = page.getByTestId('discovery-receipt');
+    if (retry) {
+      await expect(receipt).toContainText('失败 1 篇');
+      await expect(add).toHaveText('加入文献库（1 篇）');
+      await page.evaluate(() => {window.acceptImport = true;});
+      await add.press('Enter');
+    }
+    await expect(receipt).toContainText(`已收录 ${retry ? 1 : 2} 篇`);
+    await expect(query).toHaveValue('latency');
+    assert.equal(await page.evaluate(() => window.searches.length), 1);
+    assert.deepEqual(await page.evaluate(() => window.imports.map(input => [input.projectId, input.destination,
+      input.entries.map(entry => entry.candidateId)])), (retry ? [['first', 'second'], ['second']] : [['first', 'second']])
+      .map(ids => ['fixture', 'current_project', ids]));
+    await expect(warning).toBeVisible();
+    await page.getByRole('button', {name: '查看文献库', exact: true}).click();
+    assert.equal(await page.evaluate(() => window.openedLibrary), true);
+    await report(t);
+    if (!retry) checkUxContract(t, {unavailableCheckboxes: count}, {unavailableCheckboxes: 0}, {unavailableCheckboxes: 2});
+  });
+}
 
 test('explicit discovery search reports partial sources and excludes known project papers from bulk import', async () => {
   await page.reload();

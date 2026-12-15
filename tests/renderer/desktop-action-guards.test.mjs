@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import electronPath from 'electron';
 import { _electron, expect } from './fixtures/electron.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
 
 let directory, app, page;
@@ -201,15 +202,17 @@ test('a native decision from the previous workspace cannot mutate the new worksp
   assert.equal(await page.evaluate(() => window.branchClosed), 0);
 });
 
-test('historical and resuming approvals disable decisions and retain neutral approve/reject emphasis', async () => {
+test('T3 historical and resuming approvals disable decisions and retain neutral approve/reject emphasis', async t => {
   await page.evaluate(() => window.mount('approval'));
   const ids = ['assistant-approval-approve', 'assistant-approval-reject', 'assistant-approval-edit',
     'assistant-task-approval-approve', 'assistant-task-approval-reject'];
   for (const id of ids) await expect(page.getByTestId(id)).toBeDisabled();
   await page.evaluate(() => window.setApprovalActive(true));
+  const report = await recordActivations(page);
   await page.getByTestId('assistant-approval-approve').focus();
   await page.keyboard.press('Enter');
-  assert.equal(await page.evaluate(() => window.decisions.length), 1);
+  assert.deepEqual(await page.evaluate(() => window.decisions), [{id: 'write_file', decisions: [{type: 'approve'}]}]);
+  await report(t);
   await page.evaluate(() => window.setApprovalActive(false));
   for (const id of ids) await expect(page.getByTestId(id)).toBeDisabled();
   assert.equal(await page.getByTestId(ids[0]).getAttribute('class'), await page.getByTestId(ids[1]).getAttribute('class'));

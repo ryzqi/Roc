@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import electronPath from 'electron';
 import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 
 let directory, app, page;
 const errors = [];
@@ -626,6 +627,78 @@ test('file reading view retains unsaved Markdown drafts and line wrapping state'
   await expect(editor).toHaveAttribute('wrap', 'off');
   await page.getByTestId('file-preview-save').click();
   await expect(page.getByTestId('file-preview-saved')).toBeVisible();
+});
+
+for (const retry of [false, true]) {
+  test(`T3 writing exports the saved manuscript after ${retry ? 'a failed compile and retry' : 'one compile'}`, async t => {
+    await page.reload();
+    await page.getByTestId('production-latex-file-main.tex').waitFor();
+    await page.evaluate(retry => {
+      window.compileMode = retry ? 'failed' : 'ready';
+      window.exportPath = '/synthetic/output.pdf';
+    }, retry);
+    const editor = page.getByTestId('production-latex-content');
+    const draft = '\\documentclass{article}\n\\begin{document}\nBaseline\n\\end{document}';
+    const report = await recordActivations(page);
+    await editor.fill(draft);
+    const compile = page.getByTestId('writing-compile');
+    await compile.click();
+    if (retry) {
+      await expect(page.getByTestId('writing-compile-result')).toHaveText('编译失败');
+      await page.getByRole('button', {name: 'main.tex:3', exact: true}).click();
+      await expect(page.locator('.cm-activeLine')).toHaveText('Baseline');
+      assert.equal(await page.evaluate(() => window.exports.length), 0);
+      await page.evaluate(() => {window.compileMode = 'ready';});
+      await compile.press('Enter');
+    }
+    await expect(page.getByTestId('writing-compile-result')).toContainText('上次编译成功');
+    await page.getByTestId('writing-export').click();
+    await expect(page.getByText('已导出至 /synthetic/output.pdf')).toBeVisible();
+    const state = await page.evaluate(() => ({saved: window.writes.map(write => write.content),
+      compiled: window.compiles.map(run => run.content), exports: window.exports.length}));
+    assert.deepEqual(state, {saved: [draft], compiled: retry ? [draft, draft] : [draft], exports: 1});
+    await page.evaluate(() => window.mount('latex'));
+    await expect(editor).toContainText('Baseline');
+    assert.equal(await page.evaluate(() => window.readManuscript()), draft);
+    await report(t);
+    t.diagnostic(JSON.stringify({saves: state.saved.length, compiles: state.compiled.length, exports: state.exports}));
+  });
+}
+
+test('UX-08 two writing windows veto reload, close and quit without losing either draft', async () => {
+  await page.reload();
+  const opened = app.waitForEvent('window');
+  await app.evaluate(({BrowserWindow}, url) => new BrowserWindow({show: false, width: 1200, height: 800}).loadURL(url), page.url());
+  const second = await opened;
+  const drafts = [[page, 'Draft A'], [second, 'Draft B']];
+  try {
+    for (const [view, draft] of drafts) {
+      await view.getByTestId('production-latex-content').fill(draft);
+      await expect(view.getByTestId('latex-dirty-indicator')).toHaveText('未保存');
+    }
+    const secondWindow = await app.browserWindow(second);
+    for (const action of ['reload', 'close']) {
+      await secondWindow.evaluate((win, action) => win[action](), action);
+      const prompt = second.getByTestId('latex-unsaved');
+      await expect(prompt).toBeVisible();
+      await expect(page.getByTestId('latex-unsaved')).toHaveCount(0);
+      await second.keyboard.press('Escape');
+      await expect(prompt).toHaveCount(0);
+    }
+    await app.evaluate(({app}) => app.quit());
+    await expect.poll(async () => (await Promise.all(drafts.map(([view]) => view.getByTestId('latex-unsaved').isVisible()))).some(Boolean)).toBe(true);
+    assert.equal(app.windows().length, 2);
+    for (const [view, draft] of drafts) {
+      const prompt = view.getByTestId('latex-unsaved');
+      if (await prompt.isVisible()) await prompt.getByRole('button', {name: '取消', exact: true}).click();
+      await expect(view.getByTestId('production-latex-content')).toHaveText(draft);
+      assert.equal(await view.evaluate(() => window.writes.length), 0);
+    }
+  } finally {
+    for (const [view] of drafts) if (!view.isClosed()) await view.evaluate(() => window.unmount());
+    if (!second.isClosed()) await second.close();
+    await page.evaluate(() => window.mount('latex'));
+  }
 });
 
 test('writing saves before compiling, previews and exports the result, and waits for cancellation', async () => {

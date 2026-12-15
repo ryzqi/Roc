@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import * as esbuild from 'esbuild';
 import electronPath from 'electron';
 import { _electron, expect } from './fixtures/electron.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 
 let directory, app, page, artifacts;
 const rendererErrors = [];
@@ -785,7 +786,7 @@ test('persisted cleanup blocks recovery after remount until cancellation is conf
   assert.equal(await page.evaluate(() => calls.filter(row => row.method === 'continue').length), 1);
 });
 
-test('continuation and approval restoration only dispatch explicit actions with the original task identity', async () => {
+test('T3 continuation and approval restoration only dispatch explicit actions with the original task identity', async t => {
   await page.evaluate(() => {
     reset();
     const data = makeData(); data.task.status = 'interrupted'; data.continuationRunId = 'stage-a';
@@ -808,10 +809,12 @@ test('continuation and approval restoration only dispatch explicit actions with 
   });
   await ready();
   assert.equal(await page.getByTestId('task-continue').count(), 0);
+  const report = await recordActivations(page);
   await page.getByTestId('task-restore-approval').click();
   await page.waitForFunction(() => calls.some(call => call.method === 'restore'));
-  assert.deepEqual(await page.evaluate(() => calls.find(call => call.method === 'restore').request),
-    {taskId: 'task-a', projectId: 'project-a'});
+  assert.deepEqual(await page.evaluate(() => calls.filter(call => call.method === 'restore').map(call => call.request)),
+    [{taskId: 'task-a', projectId: 'project-a'}]);
+  await report(t);
   assert.equal(await page.evaluate(() => calls.filter(call => call.method === 'continue').length), 0);
 });
 

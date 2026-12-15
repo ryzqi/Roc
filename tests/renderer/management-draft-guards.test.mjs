@@ -1,10 +1,13 @@
 import {chooseOption} from './fixtures/choose-option.mjs';
+import {checkUxContract} from './fixtures/ux-baseline.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import Database from 'better-sqlite3';
 import electronPath from 'electron';
+import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 
@@ -69,6 +72,9 @@ before(async () => {
           if (window.deferBackgroundRead) return await new Promise(resolve => {window.finishBackgroundRead = resolve;});
           return ok(window.backgrounds);
         }, getSchedulerStatus: async () => ok({running: false, registeredTaskCount: window.backgrounds.length}),
+          pauseBackgroundTask: id => window.changeBackground('pause', id),
+          resumeBackgroundTask: id => window.changeBackground('resume', id),
+          cancelBackgroundTask: id => window.changeBackground('cancel', id),
           listScheduledRuns: async () => ok([]),
           updateBackgroundTask: request => {window.updates.push(request); return new Promise(resolve => {window.finishUpdate = resolve;});},
           createBackgroundTaskPreview: request => {window.previews.push(request); return new Promise(resolve => {window.finishPreview = resolve;});},
@@ -462,6 +468,62 @@ const background = id => ({
   nextRunAt: null, lastRunAt: null, lastRunStatus: null, cronExpression: null,
   allowedActions: [], forbiddenActions: [], runCount: 0, workspacePath: '/project-a',
   riskLevel: 'low', requiresConfirmation: false
+});
+
+test('UX-03 pause and resume are direct, termination needs an explicit decision for the selected task', async t => {
+  const options = {platform: 'node', external: ['better-sqlite3'], tempDir: '.runtime/tmp'};
+  const {applyTaskDatabaseSchema} = await importTypeScriptModule('src/main/infrastructure/database-schemas.ts', options);
+  const {BackgroundTaskRepository} = await importTypeScriptModule('src/main/plugins/task/background-task-repository.ts', options);
+  const db = new Database(':memory:');
+  t.after(() => db.close());
+  applyTaskDatabaseSchema(db);
+  const tasks = new BackgroundTaskRepository(db);
+  const create = goal => tasks.create({goal, trigger: {type: 'manual', description: 'Manual'}, workspacePath: directory,
+    allowedActions: [], forbiddenActions: [], failurePolicy: 'pause_and_report', notificationPolicy: 'failures_and_confirmations'});
+  const a = create('Update reading list'), b = create('Review citations');
+  const calls = [];
+  await page.exposeFunction('changeTask', (action, id) => {
+    assert.ok(['pause', 'resume', 'cancel'].includes(action));
+    calls.push([action, id]);
+    return tasks[action](id);
+  });
+  await page.evaluate(rows => {
+    window.changeBackground = async (action, id) => {
+      const data = await window.changeTask(action, id);
+      window.backgrounds = window.backgrounds.map(task => task.id === id ? data : task);
+      return {ok: true, data};
+    };
+    window.mount(rows);
+    window.setTab('tasks');
+  }, tasks.list());
+  const action = name => page.getByTestId(`mgmt-task-${name}-${a.id}`);
+  await action('select').click();
+  await action('pause').click();
+  await action('resume').press('Enter');
+  await expect(action('pause')).toBeEnabled();
+  assert.deepEqual(calls, [['pause', a.id], ['resume', a.id]]);
+  assert.equal(tasks.require(a.id).status, 'running');
+
+  const changes = () => db.prepare('SELECT total_changes()').pluck().get();
+  const before = changes();
+  await action('cancel').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.or(action('delete')).waitFor();
+  const writes = changes() - before;
+  assert.deepEqual(tasks.require(b.id), b);
+  checkUxContract(t, {writes, status: tasks.require(a.id).status, prompted: await dialog.isVisible(), calls: calls.length - 2},
+    {writes: 0, status: 'running', prompted: true, calls: 0}, {writes: 1, status: 'cancelled', prompted: false, calls: 1});
+  await expect(dialog).toContainText(a.goal);
+  await page.keyboard.press('Escape');
+  await expect(action('cancel')).toBeFocused();
+  assert.equal(changes(), before);
+  await action('cancel').press('Enter');
+  await dialog.getByRole('button', {name: /终止/}).click();
+  await expect(action('delete')).toBeEnabled();
+  assert.equal(changes() - before, 1);
+  assert.deepEqual(calls.slice(2), [['cancel', a.id]]);
+  assert.equal(tasks.require(a.id).status, 'cancelled');
+  assert.deepEqual(tasks.require(b.id), b);
 });
 
 test('background task list filters without dropping drafts and discloses only selected actions', async () => {

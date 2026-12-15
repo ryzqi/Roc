@@ -1,5 +1,6 @@
 import {artifactPanelAuditPath} from './fixtures/audit-review-inspector.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
+import {checkUxContract} from './fixtures/ux-baseline.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, writeFile, rm} from 'node:fs/promises';
@@ -138,6 +139,64 @@ async function receiptVersion(version) {
 const history = f => f.repository.ideaPlans.history({projectId: f.project.id, artifactId: f.artifactId, offset: 0, limit: 100});
 const changes = f => f.db.prepare('SELECT total_changes()').pluck().get();
 
+test('UX-01 leaving a blank plan needs no decision or write', async () => {
+  const f = await scene(), before = changes(f);
+  await enter('artifact-idea-plan-discard');
+  await expect(page.getByRole('button', {name: '编写方法计划'})).toBeVisible();
+  await expect(page.getByTestId('artifact-draft-discard-panel')).toHaveCount(0);
+  assert.equal(changes(f), before);
+});
+
+for (const activation of ['click', 'Enter']) {
+  test(`UX-01 ${activation} must preserve the plan revision until discard is confirmed`, async t => {
+    const f = fixture(), original = f.save(ideaPlanBodyFixture());
+    await scene(f);
+    await enter('artifact-idea-plan-revise');
+    const field = name => page.getByLabel(name, {exact: true});
+    const sample = field('样本量与功效'), timing = field('观察时序声明');
+    const parameters = field('计算参数（每行名称=值）'), reason = field('计划修订原因');
+    const snapshot = async () => ({sample: await choiceValue(sample), timing: await choiceValue(timing),
+      parameters: await parameters.count() ? await parameters.inputValue() : null, reason: await reason.inputValue()});
+    await chooseOption(sample, 'calculated');
+    await parameters.fill('alpha=0.05\npower=0.8');
+    await chooseOption(timing, 'after_data');
+    await reason.fill('Keep observed data');
+    const draft = await snapshot(), before = changes(f);
+    assert.deepEqual(draft, {sample: 'calculated', timing: 'after_data', parameters: 'alpha=0.05\npower=0.8', reason: 'Keep observed data'});
+    const discard = page.getByTestId('artifact-idea-plan-discard');
+    const cancel = page.getByTestId('artifact-draft-discard-cancel');
+    await discard.focus();
+    await page.keyboard.press('Escape');
+    await expect(cancel).toBeFocused();
+    await cancel.click();
+    await expect(cancel).toHaveCount(0);
+    assert.deepEqual(await snapshot(), draft);
+
+    if (activation === 'Enter') await discard.press('Enter');
+    else await discard.click();
+    await cancel.or(page.getByTestId('artifact-idea-plan-revise')).waitFor();
+    const prompted = await cancel.isVisible();
+    if (prompted) {
+      await expect(cancel).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(discard).toBeFocused();
+    } else {
+      await enter('artifact-idea-plan-revise');
+    }
+    assert.equal(changes(f), before);
+    assert.equal(history(f).items[0].versionHash, original.versionHash);
+    const retained = await snapshot();
+    const restored = {sample: 'not_calculated', timing: 'before_data', parameters: null, reason: ''};
+    checkUxContract(t, {prompted, retained}, {prompted: true, retained: draft}, {prompted: false, retained: restored});
+    await discard.click();
+    await page.getByTestId('artifact-draft-discard-confirm').click();
+    await enter('artifact-idea-plan-revise');
+    assert.deepEqual(await snapshot(), restored);
+    assert.equal(changes(f), before);
+    assert.equal(history(f).items[0].versionHash, original.versionHash);
+  });
+}
+
 test('proposal prefill keeps the declaration and save with the human reviewer', async () => {
   const f = await scene();
   const body = {...ideaPlanBodyFixture(), analysisPlan: 'Include all retained observations and report the interval.'};
@@ -268,7 +327,11 @@ test('post-observation revision retains negative evidence, audited power and unc
   await page.getByRole('alert').filter({hasText: '不能改为观察数据前'}).waitFor();
   assert.equal(history(f).total, 2);
   await enter('artifact-idea-plan-discard');
-  assert.equal(await page.getByTestId('artifact-inspector-refresh').isDisabled(), false);
+  const confirm = page.getByTestId('artifact-draft-discard-confirm');
+  await confirm.or(page.getByTestId('artifact-idea-plan-revise')).waitFor();
+  if (await confirm.isVisible()) await confirm.click();
+  await expect(page.getByTestId('artifact-inspector-refresh')).toBeEnabled();
+  assert.deepEqual(history(f).items[0].version, second.version);
 });
 
 test('paged exact history survives disk restart and archive; old scope cannot display a late history response', async () => {
