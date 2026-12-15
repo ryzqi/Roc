@@ -7,6 +7,7 @@ import {BEFORE_ARTIFACT_CHANGE, type ArtifactChangeRequest} from './artifact-int
 type EditorStatus = {
   label: string;
   dirty: boolean | (() => boolean);
+  discardMessage?: string;
   pending: boolean | (() => boolean);
   /** Window-local drafts can survive closing the inspector, but not window unload. */
   unloadDirty?: boolean;
@@ -42,10 +43,12 @@ export function ArtifactEditorBoundary({projectId, children}: {
     editors.current.set(id, get); notify();
     return () => {editors.current.delete(id); notify();};
   }, [notify]);
-  const request = useCallback((run: () => void, message = '继续将放弃当前工件中尚未保存的修改。') => {
+  const request = useCallback((run: () => void, message?: string) => {
     if (busy()) return;
-    if (!read().some(dirty)) {run(); return;}
-    const next = {run, message};
+    const modified = read().filter(dirty);
+    if (!modified.length) {run(); return;}
+    const description = modified.length === 1 ? modified[0].discardMessage : undefined;
+    const next = {run, message: message ?? description ?? '继续将放弃当前工件中尚未保存的修改。'};
     transitionRef.current = next; setTransition(next);
   }, [busy, read]);
   const guard = useMemo(() => ({register, notify, locked, busy, request}), [register, notify, locked, busy, request]);
@@ -77,7 +80,7 @@ export function ArtifactEditorBoundary({projectId, children}: {
   return <Context.Provider value={{guard, revision}}>
     {children}
     <ConfirmDialog open={transition !== null} title="放弃未保存的工件修改？"
-      message={transition?.message ?? ''} confirmLabel="放弃修改并继续" tone="destructive"
+      message={transition?.message ?? ''} confirmLabel="放弃修改并继续" cancelLabel="继续编辑" tone="destructive"
       confirmDisabled={busy()} testId="artifact-draft-discard"
       onCancel={() => {transitionRef.current = null; setTransition(null);}}
       onConfirm={() => {
@@ -129,17 +132,19 @@ export function useArtifactDraft(label: string, value: unknown, busy: React.RefO
 /** Legacy child editors report activity synchronously before their first IPC call. */
 export function useArtifactEditorActivity(label: string): {
   pending: boolean; dirty: boolean; locked: boolean; isLocked: () => boolean;
-  setPending: (value: boolean) => void; setDirty: (value: boolean) => void
+  setPending: (value: boolean) => void; setDirty: (value: boolean, discardMessage?: string) => void
 } {
-  const [state, setState] = useState({pending: false, dirty: false});
+  const [state, setState] = useState<{pending: boolean; dirty: boolean; discardMessage?: string}>({pending: false, dirty: false});
   const current = useRef(state);
   const setPending = useCallback((pending: boolean) => {
     current.current = {...current.current, pending}; setState(current.current);
   }, []);
-  const setDirty = useCallback((dirty: boolean) => {
-    current.current = {...current.current, dirty}; setState(current.current);
+  const setDirty = useCallback((dirty: boolean, discardMessage?: string) => {
+    if (current.current.dirty === dirty && current.current.discardMessage === discardMessage) return;
+    current.current = {...current.current, dirty, discardMessage}; setState(current.current);
   }, []);
-  const status = useArtifactEditorStatus({label, pending: () => current.current.pending, dirty: () => current.current.dirty});
+  const status = useArtifactEditorStatus({label, discardMessage: state.discardMessage,
+    pending: () => current.current.pending, dirty: () => current.current.dirty});
   return {...state, ...status, setPending, setDirty};
 }
 

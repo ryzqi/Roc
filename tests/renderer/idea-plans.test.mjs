@@ -1,6 +1,5 @@
 import {artifactPanelAuditPath} from './fixtures/audit-review-inspector.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
-import {checkUxContract} from './fixtures/ux-baseline.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtemp, mkdir, readFile, writeFile, rm} from 'node:fs/promises';
@@ -38,7 +37,9 @@ before(async () => {
     import {ArtifactInspector} from './src/renderer/artifacts/ArtifactInspector';
     const root=createRoot(document.getElementById('root'));
     const client={api:{research:Object.fromEntries(${JSON.stringify(Object.keys(routes))}.map(method=>[method,input=>window.callMain(method,input)]))}};
-    function Harness({request,writable}) {
+    function Harness({request,writable:initialWritable}) {
+      const [writable,setWritable]=useState(initialWritable);
+      window.setWritable=value=>flushSync(()=>setWritable(value));
       const [open,setOpen]=useState(true),[locations]=useState(()=>new Map()),[drafts]=useState(()=>new Map());
       return <main><button id="opener" onClick={()=>setOpen(true)}>打开构思工件</button>
         {open?<ArtifactInspector client={client} selection={{kind:'stage',request,onReviewContext:value=>window.returnedReview=value}}
@@ -60,6 +61,12 @@ before(async () => {
     calls.push({method, input}); api.parseIpcRequestArgs(routes[method][0], [input]);
     const scene = active;
     const result = await scene.bridge.invoke(routes[method][1], [input], windowId);
+    if (scene.mismatch === method) {
+      delete scene.mismatch;
+      const reply = structuredClone(result);
+      reply.data.version.request.canvas.version++;
+      return reply;
+    }
     if (scene.loseReply === method) {
       delete scene.loseReply; assert.equal(result.ok, true);
       return {ok: false, error: {code: 'fixture_reply_lost', category: 'degraded', message: '连接中断，已写入回执未送达。', retryable: true}};
@@ -147,8 +154,73 @@ test('UX-01 leaving a blank plan needs no decision or write', async () => {
   assert.equal(changes(f), before);
 });
 
+test('UX-01 a new plan resets to Canvas defaults only on confirmation', async () => {
+  const f = await scene();
+  const design = page.getByLabel('实验设计', {exact: true});
+  await design.fill('New local design');
+  await enter('artifact-idea-plan-discard');
+  await expect(page.getByTestId('artifact-draft-discard-message')).toContainText('新建方法计划');
+  await page.keyboard.press('Escape');
+  await expect(design).toHaveValue('New local design');
+  await enter('artifact-idea-plan-discard');
+  await page.getByTestId('artifact-draft-discard-confirm').click();
+  await page.getByRole('button', {name: '编写方法计划'}).click();
+  await expect(design).toHaveValue(f.canvas.experiment);
+  assert.equal(await choiceValue(page.getByLabel('观察时序声明', {exact: true})), '');
+  assert.equal(history(f).total, 0);
+});
+
+test('UX-05 a mismatched plan receipt keeps the draft and retries the same request', async () => {
+  const f = await scene(); await fillPlan();
+  f.mismatch = 'saveIdeaPlan';
+  await page.getByTestId('artifact-idea-plan-save').evaluate(button => {button.click(); button.click();});
+  await expect(page.getByRole('alert')).toContainText('回执');
+  await expect(page.getByTestId('artifact-inspector-refresh')).toBeDisabled();
+  await expect(page.getByLabel('实验设计', {exact: true})).toHaveValue(ideaPlanBodyFixture().design);
+  await enter('artifact-idea-plan-save'); await receiptVersion(1);
+  const saves = calls.filter(call => call.method === 'saveIdeaPlan');
+  assert.equal(saves.length, 2);
+  assert.deepEqual(saves[0].input, saves[1].input);
+  assert.equal(history(f).total, 1);
+});
+
+test('UX-01 an untouched or reverted revision exits immediately, a freeze note requires its own decision', async () => {
+  const f = fixture(); f.save(ideaPlanBodyFixture()); await scene(f);
+  const before = changes(f);
+  for (const revert of [false, true]) {
+    await enter('artifact-idea-plan-revise');
+    if (revert) {
+      const field = page.getByLabel('计划修订原因', {exact: true});
+      await field.fill('Temporary change'); await field.clear();
+    }
+    await expect(page.getByTestId('artifact-inspector-refresh')).toBeEnabled();
+    await enter('artifact-idea-plan-discard');
+    await expect(page.getByTestId('artifact-idea-plan-revise')).toBeVisible();
+    await expect(page.getByTestId('artifact-draft-discard-panel')).toHaveCount(0);
+  }
+  const review = page.getByLabel('计划冻结审核说明', {exact: true});
+  await review.fill('Retain the review');
+  await expect(page.getByTestId('artifact-idea-plan-revise')).toBeDisabled();
+  await page.evaluate(() => window.setWritable(false));
+  await expect(review).toHaveValue('Retain the review');
+  await expect(review).toHaveAttribute('readonly', '');
+  await expect(page.getByTestId('artifact-idea-plan-freeze')).toHaveCount(0);
+  await page.evaluate(() => window.setWritable(true));
+  const discard = page.getByRole('button', {name: '放弃冻结审核修改'});
+  await discard.click();
+  await expect(page.getByTestId('artifact-draft-discard-message')).toContainText('冻结审核说明');
+  await page.getByTestId('artifact-draft-discard-cancel').click();
+  await expect(discard).toBeFocused();
+  await expect(review).toHaveValue('Retain the review');
+  await discard.press('Enter');
+  await page.getByTestId('artifact-draft-discard-confirm').click();
+  await expect(review).toHaveValue('');
+  await expect(page.getByTestId('artifact-inspector-refresh')).toBeEnabled();
+  assert.equal(changes(f), before);
+});
+
 for (const activation of ['click', 'Enter']) {
-  test(`UX-01 ${activation} must preserve the plan revision until discard is confirmed`, async t => {
+  test(`UX-01 ${activation} must preserve the plan revision until discard is confirmed`, async () => {
     const f = fixture(), original = f.save(ideaPlanBodyFixture());
     await scene(f);
     await enter('artifact-idea-plan-revise');
@@ -174,20 +246,15 @@ for (const activation of ['click', 'Enter']) {
 
     if (activation === 'Enter') await discard.press('Enter');
     else await discard.click();
-    await cancel.or(page.getByTestId('artifact-idea-plan-revise')).waitFor();
-    const prompted = await cancel.isVisible();
-    if (prompted) {
-      await expect(cancel).toBeFocused();
-      await page.keyboard.press('Escape');
-      await expect(discard).toBeFocused();
-    } else {
-      await enter('artifact-idea-plan-revise');
-    }
+    await expect(cancel).toHaveText('继续编辑');
+    await expect(cancel).toBeFocused();
+    await expect(page.getByTestId('artifact-draft-discard-message')).toContainText(/方法计划.*版本 1/u);
+    await page.keyboard.press('Escape');
+    await expect(discard).toBeFocused();
     assert.equal(changes(f), before);
     assert.equal(history(f).items[0].versionHash, original.versionHash);
-    const retained = await snapshot();
+    assert.deepEqual(await snapshot(), draft);
     const restored = {sample: 'not_calculated', timing: 'before_data', parameters: null, reason: ''};
-    checkUxContract(t, {prompted, retained}, {prompted: true, retained: draft}, {prompted: false, retained: restored});
     await discard.click();
     await page.getByTestId('artifact-draft-discard-confirm').click();
     await enter('artifact-idea-plan-revise');
@@ -327,9 +394,7 @@ test('post-observation revision retains negative evidence, audited power and unc
   await page.getByRole('alert').filter({hasText: '不能改为观察数据前'}).waitFor();
   assert.equal(history(f).total, 2);
   await enter('artifact-idea-plan-discard');
-  const confirm = page.getByTestId('artifact-draft-discard-confirm');
-  await confirm.or(page.getByTestId('artifact-idea-plan-revise')).waitFor();
-  if (await confirm.isVisible()) await confirm.click();
+  await page.getByTestId('artifact-draft-discard-confirm').click();
   await expect(page.getByTestId('artifact-inspector-refresh')).toBeEnabled();
   assert.deepEqual(history(f).items[0].version, second.version);
 });

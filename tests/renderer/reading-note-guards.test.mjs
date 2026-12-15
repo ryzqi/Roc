@@ -38,6 +38,7 @@ before(async () => {
         const {expectedRevision,...input} = readingNoteSaveSchema.parse(raw);
         window.saveCalls++;
         window.saveInput = input;
+        window.expectedRevision = expectedRevision;
         const refusal = {ok:false,error:{message:'Synthetic note revision conflict'}};
         if (window.saveMode === 'refuse') return Promise.resolve(refusal);
         const finish = () => {
@@ -48,7 +49,8 @@ before(async () => {
         if (window.saveMode === 'late-success' || window.saveMode === 'late-failure') {
           // Settle against the original project now. Only delivery crosses the remount.
           const reply = window.saveMode === 'late-success' ? finish() : refusal;
-          return new Promise(resolve => {window.deliverReply = () => resolve(reply);});
+          return new Promise(resolve => {window.deliverReply = (patch) => resolve(
+            patch ? {ok:true,data:{...reply.data,...patch}} : reply);});
         }
         return Promise.resolve(finish());
       },
@@ -114,6 +116,7 @@ before(async () => {
         {paired?<PairedNotes key={++session} writable={writable}/>:<RetainedNotes key={++session} writable={writable} projectId={projectId}/>}
       </MotionConfig></LazyMotion>));
     };
+    window.closeNotes = () => flushSync(() => root.render(null));
   `, style: 'html,body{margin:0}' });
   await writeFile(join(directory, 'main.cjs'), `const {app,BrowserWindow}=require('electron');
     app.setPath('userData',${JSON.stringify(join(directory, 'data'))});
@@ -125,6 +128,7 @@ before(async () => {
   await page.waitForFunction(() => typeof window.mountNotes === 'function');
 });
 after(async () => {
+  if (page && !page.isClosed()) await page.evaluate(() => window.closeNotes?.());
   try { await app?.close(); } finally { if (directory) await rm(directory, { recursive: true, force: true }); }
 });
 
@@ -169,6 +173,29 @@ test('notes saved in the paper reader appear when returning to the retained proj
 });
 
 for (const mode of ['late-success', 'late-failure']) {
+  test(`UX-05 ${mode} after new input preserves the latest note and its navigation guard`, async () => {
+    await openStoredNote();
+    await page.evaluate(mode => {window.saveMode = mode;}, mode);
+    const title = page.getByLabel('笔记标题', {exact: true});
+    const save = page.getByTestId('notes-save');
+    await title.fill('Submitted A');
+    await save.evaluate(button => {button.click(); button.click();});
+    await expect(save).toBeDisabled();
+    await title.fill('Still editing B');
+    await page.evaluate(() => {window.saveMode = 'ready'; window.deliverReply();});
+    await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('未保存');
+    await expect(title).toBeFocused();
+    await expect(title).toHaveValue('Still editing B');
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    assert.equal(await page.evaluate(() => window.saveCalls), 1);
+    assert.equal(await page.evaluate(() => window.dispatchEvent(new Event('beforeunload', {cancelable:true}))), false);
+    await save.click();
+    await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+    assert.deepEqual(await page.evaluate(() => [window.saveCalls, window.saveInput.title, window.expectedRevision]),
+      [2, 'Still editing B', mode === 'late-success' ? 2 : 1]);
+    assert.deepEqual(pageErrors, []);
+  });
+
   test(`UX-05 ${mode} cannot change a same-ID note in the next project`, async () => {
     await openStoredNote();
     const title = page.getByLabel('笔记标题', {exact: true});
@@ -200,6 +227,72 @@ for (const mode of ['late-success', 'late-failure']) {
     assert.deepEqual(pageErrors, []);
   });
 }
+
+test('UX-05 an unrelated note receipt cannot advance the revision or mark local edits saved', async () => {
+  for (const patch of [{projectId: 'other-project'}, {id: 'other-note'}, {revision: 99}]) {
+    await openStoredNote();
+    await page.evaluate(() => {window.saveMode = 'late-success';});
+    await page.getByLabel('笔记标题', {exact: true}).fill('Local edits');
+    await page.getByTestId('notes-save').click();
+    await page.evaluate(patch => window.deliverReply(patch), patch);
+    await expect(page.getByRole('alert')).toContainText('回执');
+    await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('保存未完成');
+    await expect(page.getByLabel('笔记标题', {exact: true})).toHaveValue('Local edits');
+    assert.equal(await page.evaluate(() => window.saveCalls), 1);
+  }
+});
+
+test('UX-05 returning to the original title during a save still guards navigation until the reply', async () => {
+  await openStoredNote();
+  await page.evaluate(() => {window.saveMode = 'pending';});
+  const title = page.getByLabel('笔记标题', {exact: true});
+  await title.fill('Submitted A');
+  await page.getByTestId('notes-save').click();
+  await title.fill('Stored note');
+  const canLeave = () => page.evaluate(() => window.dispatchEvent(new Event('roc:before-navigate', {cancelable:true})));
+  assert.equal(await canLeave(), false);
+  await page.evaluate(() => window.resolveSave());
+  await expect(title).toHaveValue('Stored note');
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('未保存');
+  assert.equal(await canLeave(), false);
+  await page.evaluate(() => {window.saveMode = 'ready';});
+  await page.getByTestId('notes-save').click();
+  await expect(page.getByTestId('notes-panel').getByRole('status')).toHaveText('已保存');
+  assert.equal(await canLeave(), true);
+});
+
+test('UX-05 a closed editor cannot change a reopened note at the same revision or another window', async () => {
+  await openStoredNote();
+  const opened = app.waitForEvent('window');
+  await app.evaluate(({BrowserWindow}, url) => new BrowserWindow({show: false, width: 720, height: 780}).loadURL(url), page.url());
+  const second = await opened;
+  const title = view => view.getByLabel('笔记标题', {exact: true});
+  try {
+    await second.evaluate(() => window.mountNotes());
+    await chooseOption(second.getByLabel('选择笔记', {exact: true}), 'note');
+    await page.evaluate(() => {window.saveMode = 'late-failure';});
+    await title(page).fill('Old session');
+    await page.getByTestId('notes-save').click();
+    await expect(page.getByTestId('notes-save')).toBeDisabled();
+    await page.evaluate(() => window.closeNotes());
+    await openStoredNote();
+    await title(page).fill('Reopened');
+    await second.bringToFront();
+    await title(second).fill('Other window');
+    await page.evaluate(async () => {window.deliverReply(); await new Promise(resolve => requestAnimationFrame(resolve));});
+    for (const [view, text] of [[page, 'Reopened'], [second, 'Other window']]) {
+      await expect(title(view)).toHaveValue(text);
+      await expect(view.getByRole('alert')).toHaveCount(0);
+      await expect(view.getByTestId('notes-panel').getByRole('status')).toHaveText('未保存');
+      assert.equal(await view.evaluate(() => window.saveCalls), 0);
+    }
+    await expect(title(second)).toBeFocused();
+  } finally {
+    await second.evaluate(() => window.closeNotes());
+    await second.close();
+    await page.bringToFront();
+  }
+});
 
 for (const mode of ['pending', 'refuse']) {
   test(`T2 UX-06 immediate navigation from a reader note with ${mode} save`, async t => {

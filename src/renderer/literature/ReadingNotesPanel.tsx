@@ -3,7 +3,7 @@ import {DesktopIcon} from '../shared/DesktopIcon';
 import {usePreventCanvasEviction} from '../app/canvas-retention-scope';
 import {ActionButton} from '../shared/form-ui';
 import {ChoiceField} from '../shared/ChoiceField';
-import {useCallback,useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {FilePlus} from 'reicon-react/icons/FilePlus';
 import {Link2} from 'reicon-react/icons/Link2';
 import {NoteText} from 'reicon-react/icons/NoteText';
@@ -48,19 +48,31 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
   const pending=busy||operation!==null;
   const dirty=draft!==null && (baseline===null || ['title','markdown','itemId','archived'].some(key=>draft[key as keyof Draft]!==baseline[key as keyof ReadingNote]));
   usePreventCanvasEviction(dirty || pending);
-  const latest=useRef({draft,baseline});latest.current={draft,baseline};
+  const latest=useRef({projectId,session,draft,baseline,writable});
+  latest.current={projectId,session,draft,baseline,writable};
   const save=useCallback(async():Promise<boolean>=>{
-    const {draft:current,baseline:previous}=latest.current;
-    if(!current || saving.current || operationRef.current!==null || !writable)return false;
+    const {draft:current,baseline:previous,session:editing}=latest.current;
+    if(!current || !mounted.current || saving.current || operationRef.current!==null || !latest.current.writable ||
+      latest.current.projectId!==projectId)return false;
+    const expectedRevision=previous?.revision??0;
+    const sameEditor=()=>mounted.current && latest.current.projectId===projectId && latest.current.session===editing &&
+      latest.current.draft?.id===current.id && latest.current.baseline===previous;
+    const fail=(message:string):false=>{
+      if(sameEditor() && latest.current.draft===current){setError(message);setConflict(true);}
+      return false;
+    };
     saving.current=true;setBusy(true);setError(null);exportNote.reset();reread.reset();
     try{const {id,title,markdown,itemId,archived}=current;
-      const result=await client.api.research.saveReadingNote({id,title,markdown,itemId,archived,projectId,expectedRevision:previous?.revision??0});
-      if(!mounted.current)return result.ok;
-      if(!result.ok){setError(result.error.message);setConflict(true);return false;}
+      const result=await client.api.research.saveReadingNote({id,title,markdown,itemId,archived,projectId,expectedRevision});
+      if(!sameEditor())return false;
+      if(!result.ok)return fail(result.error.message);
+      if(result.data.projectId!==projectId || result.data.id!==id || result.data.revision!==expectedRevision+1)
+        return fail('保存回执与当前笔记或版本不符。请核对后重试。');
+      // Only the submitted version advances. Edits made while saving stay in the draft.
       latest.current.baseline=result.data;setBaseline(result.data);setConflict(false);setDiscardOpen(false);list.reload();return true;
-    }catch(error){if(mounted.current){setError(String(error));setConflict(true);}return false;}
+    }catch(error){return fail(String(error));}
     finally{saving.current=false;if(mounted.current)setBusy(false);}
-  },[client,projectId,writable,list.reload,exportNote.reset,reread.reset]);
+  },[client,projectId,list.reload,exportNote.reset,reread.reset]);
   const beginOperation=(next:Operation):boolean=>{
     if(saving.current || operationRef.current!==null)return false;
     operationRef.current=next;setOperation(next);setError(null);exportNote.reset();reread.reset();return true;
@@ -76,7 +88,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
         if(!mounted.current)return;
         if(!result.ok){setError(result.error.message);setConflict(true);return;}
       }
-      latest.current={draft:null,baseline:null};setDraft(null);setBaseline(null);setConflict(false);setDeleted(true);list.reload();
+      latest.current={...latest.current,draft:null,baseline:null};setDraft(null);setBaseline(null);setConflict(false);setDeleted(true);list.reload();
     }catch(error){if(mounted.current){setError(String(error));setConflict(true);}}
     finally{deletingRef.current=false;if(mounted.current)setDeleting(false);finishOperation();}
   };
@@ -96,7 +108,7 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
       setDraft(stored);setBaseline(stored);setConflict(false);setSession(value=>value+1);list.reload();
     }finally{finishOperation();}
   };
-  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useLayoutEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   useEffect(()=>{
     if(!selected)return;
     if(draft && focusNewNote.current===draft.id){
@@ -108,12 +120,12 @@ export default function ReadingNotesPanel({client,projectId,items,writable,itemI
     const timer=setTimeout(()=>void save(),900);return()=>clearTimeout(timer);
   },[writable,dirty,pending,conflict,draft,save]);
   useEffect(()=>{
-    if(!dirty && operation!=='delete')return;
+    if(!dirty && !busy && operation!=='delete')return;
     const navigation=(event:Event):void=>{event.preventDefault();onReveal?.();setError(operation==='delete'?'请先完成或取消删除笔记。':writable?'笔记尚未保存。保存成功后可切换工作区。':'未保存草稿已保留。请先放弃草稿并重读，再切换工作区。');};
     const unload=(event:BeforeUnloadEvent):void=>{event.preventDefault();event.returnValue='';};
     window.addEventListener(BEFORE_NAVIGATE,navigation);window.addEventListener('beforeunload',unload);
     return()=>{window.removeEventListener(BEFORE_NAVIGATE,navigation);window.removeEventListener('beforeunload',unload);};
-  },[dirty,operation,onReveal,writable]);
+  },[dirty,busy,operation,onReveal,writable]);
   const open=(note:ReadingNote):void=>{if(dirty || saving.current || operationRef.current!==null){setError('请先保存当前笔记。');return;}setDraft(note);setBaseline(note);setConflict(false);setError(null);setDeleted(false);exportNote.reset();reread.reset();setSession(value=>value+1);};
   const create=(title='未命名笔记',markdown=''):void=>{
     if(!writable || list.status!=='ready')return;

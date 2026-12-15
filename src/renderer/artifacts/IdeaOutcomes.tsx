@@ -1,6 +1,6 @@
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {ChoiceField} from '../shared/ChoiceField';
-import {useState} from 'react';
+import {useCallback, useState} from 'react';
 import type {ResearchIdeaCanvas} from '../../shared/types';
 import type {ResearchIdeaPlanInspection, ResearchIdeaPlanGet} from '../../shared/schemas/research-idea-plans';
 import type {ResearchIdeaOutcomeHead, ResearchIdeaOutcomeGet} from '../../shared/schemas/research-idea-outcomes';
@@ -14,13 +14,16 @@ import {IdeaOutcomeForm} from './IdeaOutcomeForm';
 
 const button = `${formSecondaryButtonClass} self-start`, pageSize = 10;
 type Props = {client: RocClient; canvas: ResearchIdeaCanvas; heads: ResearchIdeaOutcomeHead[]; writable: boolean;
-  locked: boolean; onDirty: (value: boolean) => void; onPending: (value: boolean) => void; onSaved: () => void};
+  locked: boolean; onDirty: (value: boolean, message?: string) => void; onPending: (value: boolean) => void; onSaved: () => void};
 
 export function IdeaOutcomes(props: Props): React.JSX.Element {
-  const {client, canvas, heads, locked} = props;
+  const {client, canvas, heads, locked, onDirty} = props;
   const [offset, setOffset] = useState<number | null>(null);
   const [selection, setSelection] = useState<ResearchIdeaPlanGet | null>(null);
   const [dirty, setDirty] = useState(false), [pending, setPending] = useState(false);
+  const reportDirty = useCallback((value: boolean, message?: string) => {
+    setDirty(value); onDirty(value, message);
+  }, [onDirty]);
   const selectionLocked = locked || dirty || pending;
   const history = useAsyncResource(offset === null ? null : `idea:outcome:plans:${canvas.projectId}:${canvas.artifactId}:${offset}`,
     () => client.api.research.getIdeaPlanHistory({projectId: canvas.projectId, artifactId: canvas.artifactId, offset: offset!, limit: pageSize}),
@@ -62,7 +65,7 @@ export function IdeaOutcomes(props: Props): React.JSX.Element {
     {selected.status !== 'ready' || selected.data === null ? null : selected.data.freeze === null ?
       <p role="alert">所选方法尚未冻结，请重新读取计划。</p> :
       <FrozenOutcome key={`${selected.data.versionHash}:${selected.data.freezeHash}`} {...props} plan={selected.data}
-        selectionLocked={selectionLocked} onDirty={value => {setDirty(value); props.onDirty(value);}}
+        selectionLocked={selectionLocked} onDirty={reportDirty}
         onPending={value => {setPending(value); props.onPending(value);}}/>}
   </section>;
 }

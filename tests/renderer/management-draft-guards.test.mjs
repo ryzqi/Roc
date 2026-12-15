@@ -1,5 +1,4 @@
 import {chooseOption} from './fixtures/choose-option.mjs';
-import {checkUxContract} from './fixtures/ux-baseline.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
@@ -506,24 +505,98 @@ test('UX-03 pause and resume are direct, termination needs an explicit decision 
 
   const changes = () => db.prepare('SELECT total_changes()').pluck().get();
   const before = changes();
+  await expect(page.getByTestId('mgmt-task-detail').getByRole('button', {name: '终止任务'})).toBeVisible();
+  await expect(page.getByTestId('mgmt-tasks-rows').getByRole('button', {name: '终止任务'})).toHaveCount(0);
   await action('cancel').click();
   const dialog = page.getByRole('dialog');
-  await dialog.or(action('delete')).waitFor();
-  const writes = changes() - before;
-  assert.deepEqual(tasks.require(b.id), b);
-  checkUxContract(t, {writes, status: tasks.require(a.id).status, prompted: await dialog.isVisible(), calls: calls.length - 2},
-    {writes: 0, status: 'running', prompted: true, calls: 0}, {writes: 1, status: 'cancelled', prompted: false, calls: 1});
   await expect(dialog).toContainText(a.goal);
+  await expect(dialog).toContainText('无法恢复');
+  await expect(dialog.getByRole('button', {name: '取消', exact: true})).toBeFocused();
+  assert.equal(changes(), before);
+  assert.equal(calls.length, 2);
+  assert.equal(tasks.require(a.id).status, 'running');
+  assert.deepEqual(tasks.require(b.id), b);
   await page.keyboard.press('Escape');
+  await expect(action('cancel')).toBeFocused();
+  await action('cancel').press('Enter');
+  await dialog.getByRole('button', {name: '取消', exact: true}).click();
   await expect(action('cancel')).toBeFocused();
   assert.equal(changes(), before);
   await action('cancel').press('Enter');
-  await dialog.getByRole('button', {name: /终止/}).click();
+  await dialog.getByRole('button', {name: '终止任务', exact: true}).evaluate(button => {button.click(); button.click();});
   await expect(action('delete')).toBeEnabled();
   assert.equal(changes() - before, 1);
   assert.deepEqual(calls.slice(2), [['cancel', a.id]]);
   assert.equal(tasks.require(a.id).status, 'cancelled');
   assert.deepEqual(tasks.require(b.id), b);
+});
+
+async function openTermination() {
+  await page.evaluate(rows => {
+    window.mount(rows); window.setTab('tasks');
+    window.terminations = [];
+    window.changeBackground = async (action, id) => {
+      window.terminations.push([action, id]);
+      return {ok: false, error: {message: 'Termination refused'}};
+    };
+  }, [background('a'), background('b')]);
+  await page.getByTestId('mgmt-task-select-a').click();
+  await page.getByTestId('mgmt-task-cancel-a').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Task a');
+  return dialog;
+}
+
+test('UX-03 rechecks the original task before terminating and invalidates changed targets', async () => {
+  for (const patch of [{status: 'completed'}, {goal: 'Renamed'}, {updatedAt: 'new revision'}]) {
+    const dialog = await openTermination();
+    // Simulate another window updating the repository without a push to this list.
+    await page.evaluate(patch => {window.backgrounds = [{...window.backgrounds[0], ...patch}];}, patch);
+    await dialog.getByRole('button', {name: '终止任务'}).click();
+    await expect(dialog).toHaveCount(0);
+    assert.deepEqual(await page.evaluate(() => window.terminations), []);
+    await expect(page.getByTestId('mgmt-tasks-action-error')).toContainText('已变化');
+  }
+  const dialog = await openTermination();
+  await page.evaluate(() => window.stores.tasks.select('b'));
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('mgmt-task-cancel-b')).toBeVisible();
+  await page.getByTestId('mgmt-task-cancel-b').click();
+  await expect(dialog).toContainText('Task b');
+  await page.evaluate(() => window.navigate());
+  await expect(dialog).toHaveCount(0);
+  assert.equal(await page.evaluate(() => window.navigations), 1);
+  assert.deepEqual(await page.evaluate(() => window.terminations), []);
+});
+
+test('UX-03 keeps the confirmation for retry, blocks dismissal during recheck and rejects stale replies', async () => {
+  const dialog = await openTermination();
+  const confirm = dialog.getByRole('button', {name: '终止任务'});
+  await page.evaluate(() => {window.deferBackgroundRead = true; window.finishBackgroundRead = null;});
+  await confirm.click();
+  await page.waitForFunction(() => window.finishBackgroundRead !== null);
+  await expect(confirm).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => {
+    window.deferBackgroundRead = false;
+    window.finishBackgroundRead({ok: false, error: {message: 'Cannot verify task'}});
+  });
+  await expect(dialog.getByRole('alert')).toHaveText('Cannot verify task');
+  assert.deepEqual(await page.evaluate(() => window.terminations), []);
+  await confirm.click();
+  await expect(dialog.getByRole('alert')).toHaveText('Termination refused');
+  await expect(confirm).toBeEnabled();
+  await page.evaluate(() => {window.deferBackgroundRead = true; window.finishBackgroundRead = null;});
+  await confirm.click();
+  await page.waitForFunction(() => window.finishBackgroundRead !== null);
+  await page.evaluate(() => {
+    const reply = {ok: true, data: window.backgrounds};
+    window.mount([]); window.setTab('tasks'); window.finishBackgroundRead(reply);
+  });
+  await expect(page.getByTestId('mgmt-tasks-empty')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  assert.deepEqual(await page.evaluate(() => window.terminations), [['cancel', 'a']]);
 });
 
 test('background task list filters without dropping drafts and discloses only selected actions', async () => {

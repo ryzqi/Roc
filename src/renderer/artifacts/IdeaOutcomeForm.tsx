@@ -1,5 +1,5 @@
 import {ChoiceField} from '../shared/ChoiceField';
-import {useEffect, useRef, useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import type {ResearchIdeaPlanInspection} from '../../shared/schemas/research-idea-plans';
 import type {ResearchIdeaOutcomeHead, ResearchIdeaOutcomeSave} from '../../shared/schemas/research-idea-outcomes';
 import {researchIdeaOutcomeSaveSchema} from '../../shared/schemas/research-idea-outcomes';
@@ -8,6 +8,7 @@ import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction} from '../app/use-async-resource';
 import {formInputClass, formPrimaryButtonClass, formSecondaryButtonClass} from '../shared/form-ui';
 import {PlanText} from './IdeaPlanFields';
+import {useArtifactEditorGuard} from './artifact-editor-guard';
 import {outcomeVerdicts} from './IdeaOutcomeReceipt';
 import {ExperimentResultReceipt} from './production/ExperimentResultReceipt';
 
@@ -17,17 +18,24 @@ const input = formInputClass;
 export function IdeaOutcomeForm({client, plan, result, parent, writable, locked, onDirty, onPending, onSaved}: {
   client: RocClient; plan: ResearchIdeaPlanInspection; result: ResearchExperimentResultReceipt;
   parent: ResearchIdeaOutcomeHead | null; writable: boolean; locked: boolean;
-  onDirty: (value: boolean) => void; onPending: (value: boolean) => void; onSaved: () => void
+  onDirty: (value: boolean, message?: string) => void; onPending: (value: boolean) => void; onSaved: () => void
 }): React.JSX.Element {
+  const guard = useArtifactEditorGuard();
   const [choices, setChoices] = useState<Choice[]>(() => plan.version.request.body.metrics.map(() => ({metricId: '', reason: ''})));
   const [verdict, setVerdict] = useState<ResearchIdeaOutcomeSave['verdict'] | ''>('');
   const [reviewNote, setReviewNote] = useState('');
   const [revisionReason, setRevisionReason] = useState('');
   const [validation, setValidation] = useState<string[]>([]);
   const [captured, setCaptured] = useState<string[]>([]);
+  const dirty = verdict !== '' || reviewNote !== '' || revisionReason !== '' ||
+    choices.some(choice => choice.metricId !== '' || choice.reason !== '');
+  const description = `将放弃方法版本 ${plan.version.version} 的未保存结果评估。` +
+    (captured.length ? '已保存的指标证据将保留。' : '');
+  useLayoutEffect(() => {onDirty(dirty, dirty ? description : undefined);}, [dirty, description, onDirty]);
   const requestId = useRef(crypto.randomUUID()), busy = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const mounted = useRef(true), interrupted = useRef(false);
+  useLayoutEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  useLayoutEffect(() => {if (!writable || locked) interrupted.current = true;}, [writable, locked]);
   const save = useAsyncAction(async (request: ResearchIdeaOutcomeSave) => {
     const metrics: ResearchIdeaOutcomeSave['metrics'] = [];
     for (const mapping of request.metrics) {
@@ -36,12 +44,39 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
         projectId: request.projectId, ...request.result, metricId: mapping.evidenceId
       });
       if (!capture.ok) return capture;
+      if (capture.data.projectId !== request.projectId || capture.data.sourceType !== 'experiment' ||
+        capture.data.sourceId !== result.snapshot.execution.runId) {
+        throw new Error('指标证据回执与当前实验不符。请核对后重试。');
+      }
       if (mounted.current) setCaptured(ids => ids.includes(capture.data.id) ? ids : [...ids, capture.data.id]);
+      // Each successful capture is durable. Recheck before issuing the next write, even if access returned.
+      if (!mounted.current || interrupted.current || request.requestId !== requestId.current) {
+        throw new Error('编辑状态已变化，未提交结果评估。请核对草稿后重试。');
+      }
       metrics.push({...mapping, evidenceId: capture.data.id});
     }
-    return client.api.research.saveIdeaOutcome({...request, metrics});
+    const reply = await client.api.research.saveIdeaOutcome({...request, metrics});
+    if (reply.ok) {
+      const saved = reply.data.snapshot.request;
+      if (saved.requestId !== request.requestId || saved.projectId !== request.projectId || saved.artifactId !== request.artifactId ||
+        saved.plan.versionId !== request.plan.versionId || saved.plan.versionHash !== request.plan.versionHash ||
+        saved.plan.freezeHash !== request.plan.freezeHash || saved.result.resultId !== request.result.resultId ||
+        saved.result.expectedHash !== request.result.expectedHash || saved.parent?.outcomeId !== request.parent?.outcomeId ||
+        saved.parent?.outcomeHash !== request.parent?.outcomeHash) {
+        throw new Error('保存回执与当前结果评估不符。请核对后重试。');
+      }
+    }
+    return reply;
   }, {label: '关联指标证据并保存评估'});
-  const change = (): void => {requestId.current = crypto.randomUUID(); onDirty(true); setValidation([]); save.reset();};
+  const change = (): void => {requestId.current = crypto.randomUUID(); setValidation([]); save.reset();};
+  const discard = (): void => {
+    const request = requestId.current;
+    guard.request(() => {
+      if (!mounted.current || requestId.current !== request) return;
+      setChoices(plan.version.request.body.metrics.map(() => ({metricId: '', reason: ''})));
+      setVerdict(''); setReviewNote(''); setRevisionReason(''); change();
+    });
+  };
   const differences = plan.version.request.body.metrics.flatMap((planned, index) => {
     const choice = choices[index];
     if (choice.metricId === '') return [];
@@ -68,44 +103,44 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
       revisionReason: parent === null ? null : revisionReason
     });
     if (!parsed.success) {setValidation(parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`)); return;}
-    busy.current = true; onPending(true);
+    busy.current = true; interrupted.current = false; onPending(true);
     void save.run(parsed.data).then(reply => {
       busy.current = false;
       if (!mounted.current) return;
       onPending(false);
-      if (reply.ok) {onDirty(false); onSaved();}
+      if (reply.ok && parsed.data.requestId === requestId.current) {onDirty(false); onSaved();}
     });
   }}>
     <ExperimentResultReceipt receipt={result}/>
-    <fieldset disabled={!writable || locked || save.pending} className="flex min-w-0 flex-col gap-3">
+    <fieldset disabled={locked || save.pending} className="flex min-w-0 flex-col gap-3">
       {plan.version.request.body.metrics.map((planned, index) => <section key={planned.id}
         className="flex min-w-0 flex-col gap-2 pt-4">
         <h3 className="font-semibold break-words">{planned.label} {planned.id}</h3>
         <p className="break-words">{planned.definition}，{planned.unit}，{{higher: '越高越好', lower: '越低越好', neutral: '无优劣方向'}[planned.direction]}</p>
         <p className="break-words">预期结果：{planned.expectedOutcome}</p>
         <label className="flex min-w-0 flex-col gap-1 text-ink-muted">{planned.label} 实测指标
-          <ChoiceField aria-label={`${planned.label} 实测指标`} required className={input} value={choices[index].metricId}
+          <ChoiceField disabled={!writable} aria-label={`${planned.label} 实测指标`} required className={input} value={choices[index].metricId}
             onChange={choiceValue => {setChoices(choices.map((item, at) => at === index ? {...item, metricId: choiceValue} : item)); change();}}>
             <option value="">请选择实测指标或缺失</option>
             {result.snapshot.request.definitions.map(metric => <option key={metric.id} value={`metric:${metric.id}`}>{metric.label} {metric.id} {metric.unit}</option>)}
             <option value="__missing">此结果缺失该指标</option>
           </ChoiceField>
         </label>
-        {choices[index].metricId !== '__missing' ? null : <PlanText label={`${planned.label} 缺失原因`} value={choices[index].reason}
+        {choices[index].metricId !== '__missing' ? null : <PlanText readOnly={!writable} label={`${planned.label} 缺失原因`} value={choices[index].reason}
           onChange={reason => {setChoices(choices.map((item, at) => at === index ? {...item, reason} : item)); change();}}/>}
       </section>)}
       {differences.length === 0 ? null : <ul className="break-words text-[var(--st-warn)]" data-testid="artifact-idea-outcome-differences">
         {differences.map(value => <li key={value}>{value}</li>)}
       </ul>}
       <label className="flex min-w-0 flex-col gap-1 text-ink-muted">人工结果评估
-        <ChoiceField aria-label="人工结果评估" required className={input} value={verdict}
+        <ChoiceField disabled={!writable} aria-label="人工结果评估" required className={input} value={verdict}
           onChange={choiceValue => {setVerdict(choiceValue as typeof verdict); change();}}>
           <option value="">请选择人工判断</option>
           {Object.entries(outcomeVerdicts).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
         </ChoiceField>
       </label>
-      <PlanText label="结果评估审核说明" value={reviewNote} onChange={value => {setReviewNote(value); change();}}/>
-      {parent === null ? null : <PlanText label="结果评估修订原因" value={revisionReason} onChange={value => {setRevisionReason(value); change();}}/>}
+      <PlanText readOnly={!writable} label="结果评估审核说明" value={reviewNote} onChange={value => {setReviewNote(value); change();}}/>
+      {parent === null ? null : <PlanText readOnly={!writable} label="结果评估修订原因" value={revisionReason} onChange={value => {setRevisionReason(value); change();}}/>}
     </fieldset>
     {validation.length === 0 ? null : <ul role="alert" className="break-words text-[var(--st-warn)]">
       {validation.map((issue, index) => <li key={index}>{issue}</li>)}
@@ -118,11 +153,7 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
       {writable ? <button type="submit" className={formPrimaryButtonClass} disabled={!writable || locked || save.pending}
         data-testid="artifact-idea-outcome-save">{save.pending ? '正在保存…' : '关联指标证据并保存评估'}</button> : null}
       <button type="button" className={formSecondaryButtonClass} disabled={locked || save.pending}
-        data-testid="artifact-idea-outcome-discard" onClick={() => {
-          setChoices(plan.version.request.body.metrics.map(() => ({metricId: '', reason: ''})));
-          setVerdict(''); setReviewNote(''); setRevisionReason(''); setValidation([]); save.reset();
-          requestId.current = crypto.randomUUID(); onDirty(false);
-        }}>放弃未保存评估</button>
+        data-testid="artifact-idea-outcome-discard" onClick={discard}>放弃未保存评估</button>
     </div>
   </form>;
 }

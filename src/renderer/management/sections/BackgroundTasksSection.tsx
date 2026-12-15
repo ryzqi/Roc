@@ -3,7 +3,7 @@ import {ListMotion} from '../../shared/ListMotion';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import {ChoiceField} from '../../shared/ChoiceField';
 import '../management-layout.css';
-import { useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {Archive} from 'reicon-react/icons/Archive';
 import {CalendarDate} from 'reicon-react/icons/CalendarDate';
 import {Play} from 'reicon-react/icons/Play';
@@ -11,7 +11,7 @@ import {Plus} from 'reicon-react/icons/Plus';
 import {Refresh} from 'reicon-react/icons/Refresh';
 import {Search} from 'reicon-react/icons/Search';
 import {StatusBadge} from '../../shared/StatusBadge';
-import type { TaskStatus } from '../../../shared/types';
+import type { BackgroundTask, TaskStatus } from '../../../shared/types';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
 import { FormNote, FormSection, KeyValueRow, formInputClass, formSecondaryButtonClass, formTextAreaClass } from '../../shared/form-ui';
 import { formatBeijingDateTime } from '../../shared/format';
@@ -51,6 +51,40 @@ import type { BackgroundTasksStore } from '../use-background-tasks';
 
 function draftField(draft: TaskDraft, key: keyof TaskDraft, value: string): TaskDraft {
   return { ...draft, [key]: value };
+}
+
+function terminationKey(task: BackgroundTask): string {
+  return JSON.stringify([task.id, task.workspacePath, task.runId, task.updatedAt, task.goal, task.status]);
+}
+
+function TaskTermination({task, tasks}: {task: BackgroundTask; tasks: BackgroundTasksStore}): React.JSX.Element {
+  const [open, setOpen] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const active = useRef(false);
+  // This component is keyed by the selected revision. A late recheck must not outlive its dialog.
+  useLayoutEffect(() => {
+    active.current = open;
+    return () => {active.current = false;};
+  }, [open]);
+  return <>
+    <button type="button" data-testid={`mgmt-task-cancel-${task.id}`} disabled={tasks.busy}
+      className={`${formSecondaryButtonClass} self-start`} onClick={() => {setAttempted(false); setOpen(true);}}>
+      终止任务
+    </button>
+    <ConfirmDialog open={open} title="终止后台任务？" testId="mgmt-task-terminate"
+      message={`终止「${task.goal}」后无法恢复。`}
+      detail={getTaskActionAvailability(task.status).pause ? '如需稍后继续，请使用暂停。' : undefined}
+      confirmLabel="终止任务" tone="destructive" confirmDisabled={tasks.busy}
+      pending={attempted && tasks.action.pending} error={attempted ? tasks.action.error : null}
+      onCancel={() => {if (!tasks.isBusy()) setOpen(false);}}
+      onConfirm={async () => {
+        if (!active.current || tasks.isBusy()) return;
+        setAttempted(true);
+        const terminated = await tasks.action.run('cancel', task.id,
+          fresh => active.current && terminationKey(fresh) === terminationKey(task));
+        if (terminated && active.current) setOpen(false);
+      }}/>
+  </>;
 }
 
 export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTasksStore }): React.JSX.Element {
@@ -240,19 +274,6 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
                         <span>恢复</span>
                       </button>
                     ) : null}
-                    {availability.cancel ? (
-                      <button
-                        type="button"
-                        data-testid={`mgmt-task-cancel-${task.id}`}
-                        disabled={tasks.busy}
-                        onClick={() => {
-                          void tasks.action.run('cancel', task.id);
-                        }}
-                        className={formSecondaryButtonClass}
-                      >
-                        <span>取消</span>
-                      </button>
-                    ) : null}
                     <button
                       type="button"
                       data-testid={`mgmt-task-edit-${task.id}`}
@@ -354,6 +375,8 @@ export function BackgroundTasksSection({ store: tasks }: { store: BackgroundTask
               ))}
             </ul>
           )}
+          {getTaskActionAvailability(tasks.selected.status).cancel ?
+            <TaskTermination key={terminationKey(tasks.selected)} tasks={tasks} task={tasks.selected}/> : null}
         </FormSection>
       )}
 

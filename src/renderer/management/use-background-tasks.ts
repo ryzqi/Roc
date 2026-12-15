@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BackgroundTask, BackgroundTaskPreview, ScheduledTaskRun, SchedulerStatus } from '../../shared/types';
 import type { AsyncStatus } from '../app/use-async-resource';
 import { errorMessage } from '../app/loaded-state';
 import type { RocClient } from '../shared/roc-client';
+import { getTaskActionAvailability } from '../tasks/task-model';
 import {
   createBackgroundTask,
   dispatchTaskAction,
@@ -43,6 +44,9 @@ import {
  * so what was previewed is what gets created.
  */
 
+type ActionArgs = [action: Exclude<TaskListAction, 'cancel'>, taskId: string] |
+  [action: 'cancel', taskId: string, stillConfirmed: (task: BackgroundTask) => boolean];
+
 export type BackgroundTasksStore = {
   status: AsyncStatus;
   error: string | null;
@@ -72,7 +76,7 @@ export type BackgroundTasksStore = {
   runPreview: () => Promise<boolean>;
   create: { pending: boolean; error: string | null; run: () => Promise<boolean> };
   update: { pending: boolean; error: string | null; run: () => Promise<boolean> };
-  action: { pending: boolean; error: string | null; run: (action: TaskListAction, taskId: string) => Promise<boolean> };
+  action: { pending: boolean; error: string | null; run: (...args: ActionArgs) => Promise<boolean> };
 };
 
 export function useBackgroundTasks(client: RocClient, workspacePath: string | null): BackgroundTasksStore {
@@ -105,7 +109,7 @@ export function useBackgroundTasks(client: RocClient, workspacePath: string | nu
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(baseline.current);
 
   const mountedRef = useRef(true);
-  useEffect(() => {
+  useLayoutEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
@@ -358,12 +362,24 @@ export function useBackgroundTasks(client: RocClient, workspacePath: string | nu
   }, []);
 
   const runAction = useCallback(
-    async (action: TaskListAction, taskId: string): Promise<boolean> => {
-      if (operationLock.current) return false;
+    async (...[action, taskId, stillConfirmed]: ActionArgs): Promise<boolean> => {
+      if (!mountedRef.current || operationLock.current) return false;
       operationLock.current = true;
       setActionPending(true);
       setActionError(null);
       try {
+        if (action === 'cancel') {
+          // A scheduler or another window may have changed the task since the dialog opened.
+          const list = await listBackgroundTasks(client);
+          if (!mountedRef.current) return false;
+          if (!list.ok) {setActionError(list.error.message); return false;}
+          const task = list.data.find(item => item.id === taskId);
+          if (!task || !getTaskActionAvailability(task.status).cancel || !stillConfirmed(task)) {
+            setActionError('任务或选择已变化，未终止任务。请重新核对。');
+            reload();
+            return false;
+          }
+        }
         const result = await dispatchTaskAction(client, action, taskId);
         if (!mountedRef.current) return false;
         if (!result.ok) {

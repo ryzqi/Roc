@@ -2,7 +2,7 @@ import {runRepositoryPythonSync} from '../../scripts/lib/python-toolchain.mjs';
 import runtimePin from '../../resources/research-runtime/python-tools.lock.json' with { type: 'json' };
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
-import {checkUxContract, recordActivations} from './fixtures/ux-baseline.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture} from '../unit/fixtures/python-environment.mjs';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -88,7 +88,9 @@ with open(os.path.join(roc.output_dir, "metrics.json"), "w") as output:
     import {ArtifactInspector} from './src/renderer/artifacts/ArtifactInspector';
     const root=createRoot(document.getElementById('root'));
     const client={api:{research:Object.fromEntries(${JSON.stringify(Object.keys(routes))}.map(method=>[method,input=>window.callMain(method,input)]))}};
-    function Harness({request,writable}) {
+    function Harness({request,writable:initialWritable}) {
+      const [writable,setWritable]=useState(initialWritable);
+      window.setWritable=value=>flushSync(()=>setWritable(value));
       const [open,setOpen]=useState(true),[locations]=useState(()=>new Map()),[drafts]=useState(()=>new Map());
       return <main><button onClick={()=>setOpen(true)}>打开工件</button>{open?<ArtifactInspector client={client}
         selection={{kind:'stage',request,onReviewContext:()=>{}}} writable={writable} readingLocations={locations}
@@ -122,6 +124,12 @@ with open(os.path.join(roc.output_dir, "metrics.json"), "w") as output:
       method === 'getGateReviewContext' ? {ok: true, data: f.repository.readGateReviewContext(input)} :
       await bridge.invoke(routes[method][1], [input], windowId);
     if (method === 'getIdeaOutcome' && !reply.ok) scene.verificationError = reply.error;
+    if (scene.mismatch === method) {
+      delete scene.mismatch;
+      const other = structuredClone(reply);
+      other.data.snapshot.request.result.resultId = 'another-result';
+      return other;
+    }
     if (scene.loseReply === method) {
       delete scene.loseReply; assert.equal(reply.ok, true);
       return {ok: false, error: {code: 'fixture_reply_lost', category: 'degraded', message: '连接中断，已写入回执未送达。', retryable: true}};
@@ -207,15 +215,19 @@ test('UX-02 discard after a refused assessment must protect the draft and keep c
   const before = changes();
   const discard = page.getByTestId('artifact-idea-outcome-discard');
   const cancel = page.getByTestId('artifact-draft-discard-cancel');
+  await page.getByTestId('artifact-inspector-close').click();
+  const message = page.getByTestId('artifact-draft-discard-message');
+  await expect(message).toContainText(/结果评估.*已保存.*证据.*保留/u);
+  await expect(cancel).toHaveText('继续编辑');
+  await cancel.click();
+  await expect(cancel).toHaveCount(0);
+  assert.deepEqual(await snapshot(), draft);
   await discard.click();
-  await expect.poll(async () => await cancel.isVisible() || !await reason.count()).toBe(true);
-  const prompted = await cancel.isVisible();
-  if (prompted) {
-    await expect(cancel).toBeFocused();
-    await page.keyboard.press('Escape');
-    await expect(discard).toBeFocused();
-  }
-  const retained = await snapshot();
+  await expect(cancel).toBeFocused();
+  await expect(message).toContainText(/结果评估.*已保存.*证据.*保留/u);
+  await page.keyboard.press('Escape');
+  await expect(discard).toBeFocused();
+  assert.deepEqual(await snapshot(), draft);
   await expect(page.getByTestId('artifact-idea-outcome-form')).toContainText(evidenceId);
   assert.equal(submissions().length, 1);
   assert.equal(evidence().length, 1);
@@ -223,14 +235,45 @@ test('UX-02 discard after a refused assessment must protect the draft and keep c
   assert.equal(changes(), before);
   await report(t);
   const cleared = {measured: '', missing: '', reason: null, verdict: '', note: ''};
-  checkUxContract(t, {prompted, retained}, {prompted: true, retained: draft}, {prompted: false, retained: cleared});
   await discard.click();
   await page.getByTestId('artifact-draft-discard-confirm').click();
   assert.deepEqual(await snapshot(), cleared);
+  await expect(page.getByTestId('artifact-idea-outcome-form')).toContainText(evidenceId);
+  await expect(page.getByTestId('artifact-inspector-refresh')).toBeEnabled();
   assert.equal(submissions().length, 1);
   assert.equal(evidence().length, 1);
   assert.equal(history(c).total, 0);
   assert.equal(changes(), before);
+});
+
+test('UX-02 UX-05 a double save captures once and losing access before the reply stops assessment writes', async () => {
+  const c = await scene(); await choose(c);
+  const note = page.getByLabel('结果评估审核说明', {exact: true});
+  await note.fill('Temporary'); await note.clear();
+  await expect(page.getByTestId('artifact-inspector-refresh')).toBeEnabled();
+  await fill();
+  const draft = await note.inputValue();
+  active.defer = 'captureExperimentResultEvidence';
+  await page.getByTestId('artifact-idea-outcome-save').evaluate(button => {button.click(); button.click();});
+  await expect.poll(() => Boolean(active.finish), {timeout: 30000}).toBe(true);
+  assert.equal(calls.filter(call => call.method === 'captureExperimentResultEvidence').length, 1);
+  await expect(page.getByTestId('artifact-idea-outcome-discard')).toBeDisabled();
+  await page.evaluate(() => window.setWritable(false));
+  active.finish(); delete active.defer;
+  await expect(page.getByTestId('artifact-idea-outcome-discard')).toBeEnabled();
+  await expect(page.getByTestId('artifact-idea-outcome-save')).toHaveCount(0);
+  await expect(page.getByTestId('artifact-idea-outcome-form')).toContainText('已保存指标证据');
+  await expect(note).toHaveAttribute('readonly', '');
+  await expect(note).toHaveValue(draft);
+  await expect(page.getByTestId('artifact-inspector-refresh')).toBeDisabled();
+  assert.equal(calls.filter(call => call.method === 'saveIdeaOutcome').length, 0);
+  assert.equal(history(c).total, 0);
+  await page.evaluate(() => window.setWritable(true));
+  await expect(note).toBeEditable();
+  await page.getByTestId('artifact-idea-outcome-save').click();
+  await page.getByText('反驳假设 评估版本 1', {exact: false}).waitFor();
+  assert.equal(calls.filter(call => call.method === 'saveIdeaOutcome').length, 1);
+  assert.equal(history(c).total, 1);
 });
 
 test('T3 keyboard outcome selection has no implicit result reads or verdict and saves real negative value with frozen expectations', async t => {
@@ -277,6 +320,21 @@ test('lost outcome reply retries the identical request without a second Evidence
   assert.deepEqual(writes[0].input, writes[1].input); assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(), changes);
   active.finish(); delete active.defer;
   await page.getByText('反驳假设 评估版本 1', {exact: false}).waitFor(); assert.equal(history(c).total, 1);
+});
+test('UX-05 an outcome receipt for a different result keeps the draft and original retry identity', async () => {
+  const c = await scene(); await choose(c); await fill();
+  active.mismatch = 'saveIdeaOutcome';
+  const save = page.getByTestId('artifact-idea-outcome-save');
+  await save.click();
+  await expect(page.getByRole('alert')).toContainText('回执');
+  await expect(page.getByTestId('artifact-inspector-refresh')).toBeDisabled();
+  await expect(page.getByLabel('结果评估审核说明', {exact: true})).toHaveValue('Retain observed negative result and frozen expectation.');
+  await save.click();
+  await page.getByText('反驳假设 评估版本 1', {exact: false}).waitFor();
+  const writes = calls.filter(call => call.method === 'saveIdeaOutcome');
+  assert.equal(writes.length, 2);
+  assert.deepEqual(writes[0].input, writes[1].input);
+  assert.equal(history(c).total, 1);
 });
 test('explicit noncomparable mappings and missing reasons preserve planned values without inferring support', async () => {
   const body = ideaPlanBodyFixture(); body.metrics[0].unit = 's';

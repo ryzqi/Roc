@@ -863,7 +863,8 @@ try {
   await capture('mcp-editor', 'mgmt-mcp-editor');
   await page.fill('[data-testid="mgmt-mcp-draft-url"]', 'not a url');
   const urlIssueField = page.locator('[data-testid="mgmt-mcp-draft-url-field"] [role="alert"]');
-  await urlIssueField.waitFor({ timeout: 10_000 });
+  await expect(urlIssueField).toContainText('绝对地址', {timeout: 10_000});
+  await expect(page.getByTestId('mgmt-mcp-save')).toBeDisabled();
   const urlIssue = await urlIssueField.textContent() ?? '';
   assertCheck('3 MCP', 'UI 对非绝对 URL 给出字段级错误并禁用保存', urlIssue.includes('绝对地址'), urlIssue.slice(0, 80));
   await page.fill('[data-testid="mgmt-mcp-draft-url"]', 'https://mcp.example.test/mcp');
@@ -1073,7 +1074,14 @@ try {
 
   // 后端将终态任务归档，全部状态列表与历史记录均可查。
   const deleteTask = page.getByTestId('mgmt-task-delete-' + taskId);
-  if (!await deleteTask.isVisible()) await page.getByTestId('mgmt-task-cancel-' + taskId).click();
+  if (!await deleteTask.isVisible()) {
+    await page.getByTestId('mgmt-task-cancel-' + taskId).click();
+    await expect(page.getByTestId('mgmt-task-terminate-cancel')).toBeFocused();
+    await expect(page.getByTestId('mgmt-task-terminate-message')).toContainText('无法恢复');
+    await capture('background-task-terminate', 'mgmt-task-terminate-panel');
+    await page.getByTestId('mgmt-task-terminate-confirm').click();
+    await page.getByTestId('mgmt-task-terminate-panel').waitFor({state: 'detached', timeout: 20_000});
+  }
   await deleteTask.click();
   await capture('background-task-archive', 'mgmt-task-delete-confirm-panel');
   await page.getByTestId('mgmt-task-delete-confirm-confirm').click();
@@ -1096,7 +1104,7 @@ try {
 
   // Exercise the project task browser with a persisted run, including the nested diagnostics.
   const startResearch = await page.evaluate(id => window.roc.chat.startRun({
-    input: 'ROC-P9-RESEARCH 核对论文筛选依据', mode: 'chat', researchProjectId: id,
+    input: '启动当前阶段，核对论文筛选依据。ROC-P9-RESEARCH', mode: 'chat', researchProjectId: id,
     enabledCapabilities: {mcpServers: [], skills: []}
   }), projectId);
   assertCheck('4 科研任务', '项目助手接受阶段运行', startResearch.ok, startResearch.error?.message);

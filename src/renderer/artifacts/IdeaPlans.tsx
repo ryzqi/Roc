@@ -1,12 +1,13 @@
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
-import {useEffect, useRef, useState} from 'react';
+import {useLayoutEffect, useRef, useState} from 'react';
 import type {ResearchIdeaCanvas} from '../../shared/types';
 import type {ResearchIdeaPlanBody, ResearchIdeaPlanInspection, ResearchIdeaPlanSave, ResearchIdeaPlanFreezeRequest} from '../../shared/schemas/research-idea-plans';
 import {researchIdeaPlanSaveSchema} from '../../shared/schemas/research-idea-plans';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {formPrimaryButtonClass, formSecondaryButtonClass} from '../shared/form-ui';
+import {useArtifactEditorGuard} from './artifact-editor-guard';
 import {IdeaPlanFields, PlanText} from './IdeaPlanFields';
 import {ResearchProposalPicker} from './ResearchProposalPicker';
 
@@ -19,6 +20,19 @@ function newBody(canvas: ResearchIdeaCanvas): ResearchIdeaPlanBody {
     dataPlan: '', design: canvas.experiment, analysisPlan: '', observation: {kind: 'before_data'},
     novelty: {status: 'pending_verification', searchScope: '', comparisons: []},
     sampleSize: {kind: 'not_calculated', reason: ''}};
+}
+
+type PlanDraft = {
+  body: ResearchIdeaPlanBody;
+  parameters: string;
+  observationChoice: ResearchIdeaPlanBody['observation']['kind'] | '';
+  revisionReason: string;
+};
+
+function planDraft(body: ResearchIdeaPlanBody, revisionReason = ''): PlanDraft {
+  const parameters = body.sampleSize.kind === 'calculated' ?
+    Object.entries(body.sampleSize.parameters).map(([key, value]) => `${key}=${value}`).join('\n') : '';
+  return {body, parameters, observationChoice: '', revisionReason};
 }
 
 export function IdeaPlanReceipt({plan}: {plan: ResearchIdeaPlanInspection}): React.JSX.Element {
@@ -50,26 +64,52 @@ export function IdeaPlanReceipt({plan}: {plan: ResearchIdeaPlanInspection}): Rea
 
 export function IdeaPlans({client, canvas, artifactVersion, current, writable, locked, onPending, onDirty, onSaved}: {
   client: RocClient; canvas: ResearchIdeaCanvas; artifactVersion: string; current: ResearchIdeaPlanInspection | null; writable: boolean; locked: boolean;
-  onPending: (pending: boolean) => void; onDirty: (dirty: boolean) => void; onSaved: () => void
+  onPending: (pending: boolean) => void; onDirty: (dirty: boolean, message?: string) => void; onSaved: () => void
 }): React.JSX.Element {
-  const [body, setBody] = useState(() => current === null ? newBody(canvas) : structuredClone(current.version.request.body));
-  const [parameters, setParameters] = useState(() => body.sampleSize.kind === 'calculated' ?
-    Object.entries(body.sampleSize.parameters).map(([key, value]) => `${key}=${value}`).join('\n') : '');
+  const guard = useArtifactEditorGuard();
+  const [initial] = useState(() => {
+    if (current === null) return planDraft(newBody(canvas));
+    const body = {...current.version.request.body, hypothesis: canvas.hypothesis};
+    return {...planDraft(body), observationChoice: body.observation.kind};
+  });
+  const [draft, setDraft] = useState(initial);
+  const {body, parameters, observationChoice, revisionReason} = draft;
   const [editing, setEditing] = useState(current === null);
-  const [observationChoice, setObservationChoice] = useState<ResearchIdeaPlanBody['observation']['kind'] | ''>(
-    current === null ? '' : body.observation.kind);
-  const [revisionReason, setRevisionReason] = useState('');
   const [reviewNote, setReviewNote] = useState('');
-  const [dirty, setDirty] = useState(false);
+  const dirty = reviewNote !== '' || JSON.stringify(draft) !== JSON.stringify(initial);
+  const description = current === null ? '将放弃新建方法计划的未保存内容。' :
+    `将放弃方法计划版本 ${current.version.version} 的${reviewNote ? '冻结审核说明' : '未保存修订'}。`;
+  useLayoutEffect(() => {onDirty(dirty, dirty ? description : undefined);}, [dirty, description, onDirty]);
   const [validation, setValidation] = useState<string[]>([]);
   const [historyOffset, setHistoryOffset] = useState<number | null>(null);
   const [selection, setSelection] = useState<{versionId: string; expectedHash: string} | null>(null);
   const requests = useRef({save: crypto.randomUUID(), freeze: crypto.randomUUID()});
   const busy = useRef(false);
   const mounted = useRef(true);
-  useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
-  const save = useAsyncAction((request: ResearchIdeaPlanSave) => client.api.research.saveIdeaPlan(request), {label: '保存方法计划'});
-  const freeze = useAsyncAction((request: ResearchIdeaPlanFreezeRequest) => client.api.research.freezeIdeaPlan(request), {label: '冻结方法计划'});
+  useLayoutEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
+  const save = useAsyncAction(async (request: ResearchIdeaPlanSave) => {
+    const reply = await client.api.research.saveIdeaPlan(request);
+    if (reply.ok) {
+      const saved = reply.data.version.request;
+      if (saved.requestId !== request.requestId || saved.projectId !== request.projectId || saved.artifactId !== request.artifactId ||
+        saved.canvas.version !== request.canvas.version || saved.canvas.contentHash !== request.canvas.contentHash ||
+        saved.parent?.versionId !== request.parent?.versionId || saved.parent?.versionHash !== request.parent?.versionHash) {
+        throw new Error('保存回执与当前方法计划不符。请核对后重试。');
+      }
+    }
+    return reply;
+  }, {label: '保存方法计划'});
+  const freeze = useAsyncAction(async (request: ResearchIdeaPlanFreezeRequest) => {
+    const reply = await client.api.research.freezeIdeaPlan(request);
+    if (reply.ok) {
+      const saved = reply.data.freeze?.request;
+      if (saved?.requestId !== request.requestId || saved.projectId !== request.projectId || saved.artifactId !== request.artifactId ||
+        saved.versionId !== request.versionId || saved.expectedHash !== request.expectedHash) {
+        throw new Error('冻结回执与当前方法计划不符。请核对后重试。');
+      }
+    }
+    return reply;
+  }, {label: '冻结方法计划'});
   const pending = save.pending || freeze.pending;
   const canEdit = writable && (current === null || current.isLatest);
   const history = useAsyncResource(historyOffset === null ? null :
@@ -79,26 +119,33 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
   const selected = useAsyncResource(selection === null ? null : `idea:version:${canvas.artifactId}:${JSON.stringify(selection)}`,
     () => client.api.research.getIdeaPlan({projectId: canvas.projectId, artifactId: canvas.artifactId, ...selection!}),
     {label: '复核历史方法计划'});
-  const change = (): void => {requests.current.save = crypto.randomUUID(); setDirty(true); onDirty(true); setValidation([]); save.reset();};
-  const updateBody = (value: ResearchIdeaPlanBody): void => {setBody(value); change();};
-  const finish = (result: {ok: true; data: ResearchIdeaPlanInspection} | {ok: false; error: string}): void => {
+  const change = (patch: Partial<PlanDraft>): void => {
+    requests.current.save = crypto.randomUUID();
+    setDraft(previous => ({...previous, ...patch})); setValidation([]); save.reset();
+  };
+  const discard = (): void => {
+    const request = requests.current.save;
+    guard.request(() => {
+      if (!mounted.current || request !== requests.current.save) return;
+      requests.current.save = crypto.randomUUID();
+      setEditing(false); setDraft(initial); setValidation([]); save.reset();
+    });
+  };
+  const finish = (action: 'save' | 'freeze', requestId: string, ok: boolean): void => {
     busy.current = false;
     if (!mounted.current) return;
     onPending(false);
-    if (result.ok) {setDirty(false); onDirty(false); onSaved();}
+    if (ok && requests.current[action] === requestId) {onDirty(false); onSaved();}
   };
   return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-idea-plans">
     <h2 className="font-semibold">假设与方法计划</h2>
     <ResearchProposalPicker writable={writable} client={client} projectId={canvas.projectId} artifactId={canvas.artifactId}
-      artifactVersion={artifactVersion} kind="idea_plan" disabled={!canEdit || locked || dirty || pending || reviewNote.length > 0}
+      artifactVersion={artifactVersion} kind="idea_plan" disabled={!canEdit || locked || dirty || pending}
       onPick={proposal => {if (proposal.kind !== 'idea_plan') return;
-        const next = structuredClone(proposal.payload.body);
-        setBody(next); setParameters(next.sampleSize.kind === 'calculated' ?
-          Object.entries(next.sampleSize.parameters).map(([key, value]) => `${key}=${value}`).join('\n') : '');
-        setObservationChoice(''); setRevisionReason(proposal.payload.revisionReason ?? ''); setEditing(true); change();}}/>
+        setEditing(true); change(planDraft(proposal.payload.body, proposal.payload.revisionReason ?? ''));}}/>
     {current === null ? <p className="text-ink-muted">尚无已保存方法计划。</p> : <IdeaPlanReceipt plan={current}/>}
-    {!canEdit || editing ? null : <button type="button" className={button} disabled={pending || locked} data-testid="artifact-idea-plan-revise"
-      onClick={() => {setEditing(true); updateBody({...body, hypothesis: canvas.hypothesis});}}>修订方法计划</button>}
+    {!canEdit || editing ? null : <button type="button" className={button} disabled={pending || locked || dirty} data-testid="artifact-idea-plan-revise"
+      onClick={() => setEditing(true)}>修订方法计划</button>}
     {!editing ? null : <form className="flex min-w-0 flex-col gap-3" data-testid="artifact-idea-plan-form" onSubmit={event => {
       event.preventDefault();
       if (!canEdit || locked || busy.current) return;
@@ -120,25 +167,19 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
         parent: current === null ? null : {versionId: current.version.id, versionHash: current.versionHash},
         revisionReason: current === null ? null : revisionReason, body: requestBody});
       if (!parsed.success) {setValidation(parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`)); return;}
-      busy.current = true; onPending(true); void save.run(parsed.data).then(finish);
+      busy.current = true; onPending(true); void save.run(parsed.data).then(reply => finish('save', parsed.data.requestId, reply.ok));
     }}>
-      <IdeaPlanFields writable={canEdit} body={body} disabled={!canEdit || pending || locked} onChange={updateBody} parameters={parameters}
-        onParameters={value => {setParameters(value); change();}}
-        observationChoice={observationChoice} onObservationChoice={value => {setObservationChoice(value); change();}}/>
-      {current === null ? null : <fieldset disabled={!canEdit || pending || locked}><PlanText label="计划修订原因" value={revisionReason}
-        onChange={value => {setRevisionReason(value); change();}}/></fieldset>}
+      <IdeaPlanFields writable={canEdit} body={body} disabled={pending || locked} onChange={body => change({body})} parameters={parameters}
+        onParameters={parameters => change({parameters})}
+        observationChoice={observationChoice} onObservationChoice={observationChoice => change({observationChoice})}/>
+      {current === null ? null : <fieldset disabled={pending || locked}><PlanText readOnly={!canEdit} label="计划修订原因" value={revisionReason}
+        onChange={revisionReason => change({revisionReason})}/></fieldset>}
       <div className="flex flex-wrap gap-2">
         {canEdit ? <button type="submit" className={primary} disabled={!canEdit || pending || locked} data-testid="artifact-idea-plan-save">
           {pending ? '正在保存…' : current === null ? '保存方法计划' : '保存计划新版本'}
         </button> : null}
-        <button type="button" className={button} disabled={pending || locked} data-testid="artifact-idea-plan-discard" onClick={() => {
-          const restored = current === null ? newBody(canvas) : structuredClone(current.version.request.body);
-          setDirty(false); onDirty(false); setEditing(false); setBody(restored);
-          setObservationChoice(current === null ? '' : restored.observation.kind);
-          setParameters(restored.sampleSize.kind === 'calculated' ?
-            Object.entries(restored.sampleSize.parameters).map(([key, value]) => `${key}=${value}`).join('\n') : '');
-          setRevisionReason(''); setValidation([]); save.reset();
-        }}>放弃未保存修改</button>
+        <button type="button" className={button} disabled={pending || locked} data-testid="artifact-idea-plan-discard"
+          onClick={discard}>{dirty ? '放弃未保存修改' : '结束编辑'}</button>
       </div>
     </form>}
     {current !== null || editing || !canEdit ? null : <button type="button" className={button} disabled={locked}
@@ -146,20 +187,25 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
     {validation.length === 0 ? null : <ul role="alert" className="break-words text-[var(--st-warn)]">
       {validation.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
     {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}
-    {current === null || !canEdit || editing || current.freeze !== null || !current.canvasCurrent ? null :
+    {current === null || (!canEdit && !reviewNote) || editing || current.freeze !== null || !current.canvasCurrent ? null :
       <form className="flex flex-col gap-2 pt-4" onSubmit={event => {
-        event.preventDefault(); if (busy.current || locked) return;
+        event.preventDefault(); if (!canEdit || busy.current || locked) return;
         busy.current = true; onPending(true);
+        const requestId = requests.current.freeze;
         void freeze.run({projectId: canvas.projectId, artifactId: canvas.artifactId, versionId: current.version.id,
-          expectedHash: current.versionHash, requestId: requests.current.freeze, reviewNote}).then(finish);
+          expectedHash: current.versionHash, requestId, reviewNote}).then(reply => finish('freeze', requestId, reply.ok));
       }}>
-        <fieldset disabled={pending || locked}><PlanText label="计划冻结审核说明" value={reviewNote} onChange={value => {
-          setReviewNote(value); requests.current.freeze = crypto.randomUUID(); freeze.reset(); onDirty(value.length > 0);
+        <fieldset disabled={pending || locked}><PlanText readOnly={!canEdit} label="计划冻结审核说明" value={reviewNote} onChange={value => {
+          setReviewNote(value); requests.current.freeze = crypto.randomUUID(); freeze.reset();
         }}/></fieldset>
-        <button type="submit" className={primary} disabled={pending || locked || reviewNote.trim().length === 0}
-          data-testid="artifact-idea-plan-freeze">确认并冻结方法计划</button>
+        {canEdit ? <button type="submit" className={primary} disabled={pending || locked || reviewNote.trim().length === 0}
+          data-testid="artifact-idea-plan-freeze">确认并冻结方法计划</button> : null}
         <button type="button" className={button} disabled={pending || locked} onClick={() => {
-          setReviewNote(''); freeze.reset(); onDirty(false);
+          const request = requests.current.freeze;
+          guard.request(() => {
+            if (!mounted.current || request !== requests.current.freeze) return;
+            requests.current.freeze = crypto.randomUUID(); setReviewNote(''); freeze.reset();
+          });
         }}>放弃冻结审核修改</button>
       </form>}
     {freeze.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{freeze.error}</p>}
