@@ -5,6 +5,8 @@ import {z} from 'zod';
 import type {RocCapabilityRegistry} from '../../kernel/types';
 import type {ResearchToolDescriptor} from './research-tools';
 import {researchWorkflowSnapshotSchema} from '../../../shared/schemas/research';
+import {researchReviewCycleSchema} from '../../../shared/schemas/research-runs';
+import {handoffStages} from '../research/stage-handoff';
 import {
   researchCitationCoverageRequestSchema, researchCitationCoverageInspectionSchema
 } from '../../../shared/schemas/research-citation-coverage';
@@ -168,6 +170,45 @@ export function createResearchWorkflowTools(input: {
   }))];
 }
 
+export function workflowGuidance(data: z.infer<typeof researchWorkflowSnapshotSchema>, cycle?: z.infer<typeof researchReviewCycleSchema> | null) {
+  const findings = new InspectionFindings();
+  const stage = data.stages.find(item => item.stage === data.currentStage);
+  if (stage === undefined) throw new Error('research_stage_not_found');
+  if (data.projectStatus === 'archived') findings.add('project_archived', '项目已归档，只能读取。', 'human',
+    '项目已归档，只能读取；由用户决定是否恢复项目。', [data.projectId], 'blocked');
+  else if (data.projectStatus === 'paused') findings.add('project_paused', '项目已暂停。', 'human',
+    '项目已暂停，请用户确认是否继续。', [data.projectId], 'blocked');
+  else if (data.projectStatus === 'active') {
+    if (['blocked', 'failed'].includes(stage.status)) findings.add(`stage_${stage.status}`, stage.lastError ?? '阶段无法继续。',
+      'agent', '读取当前阶段运行和工件，依据真实错误补齐材料或形成修复提案；不要直接批准。', stage.artifactIds, 'blocked');
+    else if (stage.status === 'waiting_approval') findings.add('stage_waiting_approval', '当前阶段等待人工审核。', 'human',
+      stage.stage === 'writing' || stage.stage === 'revision'
+        ? '用 research_read_artifact 读取保存稿；按 writingContexts 调 research_inspect_writing 核对段落，说明缺少依据或未核对的章节，再用 research_approve_gate 请用户决定。'
+        : '阅读当前工件和检查报告，再用 research_approve_gate 请用户决定。', stage.artifactIds, 'blocked');
+    else if (stage.status === 'paused') findings.add('stage_paused', '当前阶段已暂停。', 'human',
+      '确认恢复当前阶段后继续原任务。', stage.artifactIds, 'blocked');
+    else if (stage.status === 'locked') findings.add('stage_locked', '当前阶段尚未解锁。', 'agent',
+      '检查前置阶段和未完成闸门，不绕过阶段依赖。', stage.artifactIds, 'blocked');
+    else if (stage.status === 'ready' && cycle === null && ['review', 'revision', 'export'].includes(stage.stage)) {
+      findings.add('review_cycle_missing', '缺少当前审稿周期。', 'agent',
+        '先核对获批稿件和审稿状态，不使用历史稿件代替。', [], 'blocked');
+    } else if (stage.status === 'ready') {
+      const stages = handoffStages(stage.stage, (cycle?.revisionRound ?? 0) > 0);
+      const subjectIds = stages.flatMap(source => {
+        if (source === 'writing' || source === 'revision') return cycle ? [cycle.manuscriptArtifactId] : [];
+        if (source === 'review') return cycle?.reportArtifactIds ?? [];
+        return data.stages.find(item => item.stage === source)?.artifactIds ?? [];
+      });
+      findings.nextActions.push({code: 'stage_ready', actor: 'agent',
+        instruction: stages.length ? '核对候选上游工件后用 research_run_stage 执行授权阶段。实际输入以本轮冻结的已批准材料为准。'
+          : '确认研究问题后用 research_run_stage 制定检索方案。', subjectIds});
+    } else if (stage.status === 'running') findings.nextActions.push({code: 'stage_running', actor: 'agent',
+      instruction: stage.activeRunId === null ? '核对最近的阶段运行回执和闸门状态，不重复启动。' : '按当前 runId 读取已有阶段运行回执，不重复启动。',
+      subjectIds: stage.activeRunId === null ? [] : [stage.activeRunId]});
+  }
+  return findings;
+}
+
 async function inspect(target: ReadRequest, invoke: Invoke, projectId: string): Promise<unknown> {
   const findings = new InspectionFindings();
   switch (target.kind) {
@@ -200,25 +241,11 @@ async function inspect(target: ReadRequest, invoke: Invoke, projectId: string): 
     }
     case 'workflow': {
       const data = await invoke('research.workflow.get', {id: projectId}, researchWorkflowSnapshotSchema);
-      const stage = data.stages.find(item => item.stage === data.currentStage);
-      if (stage === undefined) throw new Error('research_stage_not_found');
-      if (data.projectStatus === 'archived') findings.add('project_archived', '项目已归档，只能读取。', 'human',
-        '在项目管理中决定是否恢复项目；不要尝试写入归档项目。', [projectId], 'blocked');
-      else if (data.projectStatus === 'paused') findings.add('project_paused', '项目已暂停。', 'human',
-        '在项目管理中确认继续项目。', [projectId], 'blocked');
-      if (['blocked', 'failed'].includes(stage.status)) findings.add(`stage_${stage.status}`, stage.lastError ?? '阶段无法继续。',
-        'agent', '读取当前阶段运行和工件，依据真实错误补齐材料或形成修复提案；不要直接批准。', stage.artifactIds, 'blocked');
-      else if (stage.status === 'waiting_approval') findings.add('stage_waiting_approval', '当前阶段等待人工审核。', 'human',
-        '阅读当前工件和检查报告，再通过已有人工闸门决定。', stage.artifactIds, 'blocked');
-      else if (stage.status === 'paused') findings.add('stage_paused', '当前阶段已暂停。', 'human',
-        '确认恢复当前阶段后继续原任务。', stage.artifactIds, 'blocked');
-      else if (stage.status === 'locked') findings.add('stage_locked', '当前阶段尚未解锁。', 'agent',
-        '检查前置阶段和未完成闸门，不绕过阶段依赖。', stage.artifactIds, 'blocked');
-      else if (stage.status === 'ready' && data.projectStatus === 'active') findings.nextActions.push({code: 'stage_ready', actor: 'agent',
-        instruction: '读取当前阶段输入；准备齐全后用 research_run_stage 执行授权范围内的阶段任务。', subjectIds: stage.artifactIds});
-      else if (stage.status === 'running' && data.projectStatus === 'active') findings.nextActions.push({code: 'stage_running', actor: 'agent',
-        instruction: '按当前 runId 读取已有阶段运行回执，不重复启动。', subjectIds: stage.activeRunId === null ? [] : [stage.activeRunId]});
-      return findings.result(target.kind, data, 'workflow_state', ['阶段状态不证明文献、主张、图稿、方法或交付材料已通过检查。']);
+      const cycle = data.projectStatus === 'active' && ['review', 'revision', 'export'].includes(data.currentStage) &&
+        data.stages.some(item => item.stage === data.currentStage && item.status === 'ready')
+        ? await invoke('research.workflow.reviewCycle', {projectId}, researchReviewCycleSchema.nullable()) : null;
+      if (cycle && cycle.projectId !== projectId) throw new Error('research_review_project_mismatch');
+      return workflowGuidance(data, cycle).result(target.kind, data, 'workflow_state', ['阶段状态不证明文献、主张、图稿、方法或交付材料已通过检查。']);
     }
     case 'citation_coverage': {
       const {kind: _, ...request} = target;

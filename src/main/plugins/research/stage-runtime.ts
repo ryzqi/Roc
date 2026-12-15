@@ -7,6 +7,7 @@ import type { RocCapabilityRegistry } from '../../kernel/types';
 import type { ResearchRepository } from './repository';
 import type { PreparedResearchRole, ResearchRoleExecutor } from './role-executor';
 import { createResearchRoleTools } from './role-tools';
+import {StageHandoff} from './stage-handoff';
 import type { ResearchProductionEffectService } from './production-effects';
 import type { ResearchHumanGate } from './human-gate';
 import { assertResearchDispatchGrant, type ConsumedResearchDispatchGrant } from '../../services/deep-agent/execution-grant-broker';
@@ -445,7 +446,8 @@ export class ResearchStageRuntime {
 
   private async executeOutput(run: ResearchStageRun, prepared: PreparedResearchRole, signal: AbortSignal): Promise<ResearchStageRun> {
     const context = this.repository.runs.getContext(run.id);
-    const tools = createResearchRoleTools({ run, context, repository: this.repository, capabilities: this.capabilities, signal, effects: this.effects });
+    const handoff = new StageHandoff(run, context);
+    const tools = createResearchRoleTools({ run, context, handoff, repository: this.repository, capabilities: this.capabilities, signal, effects: this.effects });
     const loadTaskContext = () => {
       this.repository.runs.requireActive(run.id, run.projectId);
       const association = this.repository.tasks.requireExecution('stage', run.id, run.projectId);
@@ -455,12 +457,12 @@ export class ResearchStageRuntime {
       };
     };
     const result = await withAbort(prepared.execute({
-      run, context, loadTaskContext, tools, signal, onUsageStatus: () => this.notify(run)
+      run, context, handoff, loadTaskContext, tools, signal, onUsageStatus: () => this.notify(run)
     }), signal);
     signal.throwIfAborted();
     this.repository.tasks.graph.assertLease(researchWorkerLease());
     this.repository.runs.recordModelVersion(run.id, run.projectId, result.modelVersion);
-    const completed = this.repository.runs.complete(run.id, run.projectId, result.output);
+    const completed = this.repository.runs.complete(run.id, run.projectId, result.output, handoff);
     if (completed.parentRunId === null) {
       signal.throwIfAborted();
       await this.gate.complete({ projectId: completed.projectId, expectedStage: completed.stage, action: 'complete' }, signal);

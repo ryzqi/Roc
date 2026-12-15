@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {before, after, test} from 'node:test';
 import {setTimeout as delay} from 'node:timers/promises';
-import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
+import {createResearchFixture, loadResearchTestApi, readRequiredInputs} from './fixtures/research-test-kit.mjs';
 import {createScientificReviewFixture} from './fixtures/scientific-review.mjs';
 
 let api;
@@ -118,12 +118,13 @@ for (const concurrency of [1, 2]) {
     let running = 0, maximum = 0;
     const finished = [], starts = [];
     const runtime = new api.ResearchStageRuntime(f.repository, {}, {async prepare() {
-      return {providerId: 'fixture', modelId: 'fixture', async execute({run, context}) {
+      return {providerId: 'fixture', modelId: 'fixture', async execute({run, context, handoff, tools}) {
         starts.push(run.role); running += 1; maximum = Math.max(maximum, running);
         try {
           if (run.parentRunId === null) {
             assert.equal(finished.length, 3);
             assert.equal(context.reviewReports.length, 3);
+            await readRequiredInputs({handoff, tools});
           } else assert.equal(context.reviewReports.length, 0);
           await delay(10);
           finished.push(run.role);

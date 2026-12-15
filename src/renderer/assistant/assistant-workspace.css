@@ -8,7 +8,7 @@
 .session-search { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-2); min-width: 0; margin: 0 var(--space-3) var(--space-3); padding: var(--space-1) var(--space-3); background: var(--overlay-hover); border-radius: var(--radius-control); color: var(--ink-muted); }
 .session-search input { width: 100%; min-width: 0; min-height: 24px; flex: 1; background: transparent; color: var(--ink-primary); font-size: var(--font-meta-size); }
 .session-search button { flex-shrink: 0; font-size: var(--font-meta-size); }
-.session-search:focus-within { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.session-search input:focus-visible { outline: 0; }
 .session-results { padding-inline: var(--space-1); scrollbar-gutter: stable; }
 .session-row { gap: var(--space-1); margin-block-end: var(--space-1); }
 .session-row > button:first-child { min-block-size: var(--list-row-height); padding: var(--space-2) var(--space-3); }
@@ -24,7 +24,7 @@
 }
 .assistant-attachment-strip { display: flow-root; }
 .session-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; width: 100%; overflow-wrap: anywhere; line-height: 1.5; }
-.session-browser :is(button,input):focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.session-search:has(input:focus-visible), .session-browser button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .assistant-status-pill { min-block-size: 28px; }
 .assistant-timeline-chevron { transition: transform calc(var(--duration-anchored) * var(--motion-input-factor, 1)) var(--ease-apple-out); }
 :where([data-motion-reduced='true']) .assistant-timeline-chevron { transition: none; }

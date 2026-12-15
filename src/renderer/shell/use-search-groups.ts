@@ -8,7 +8,8 @@ import type { IpcResourceError } from '../app/ipc-resource';
 import { useAsyncResource, type AsyncStatus } from '../app/use-async-resource';
 import { useDebouncedValue } from '../app/use-debounced-value';
 import type { RocClient } from '../shared/roc-client';
-import { useProjectList } from '../project/use-project-list';
+import { matchesQuery } from '../project/project-store';
+import { useProjectList, type ProjectListResource } from '../project/use-project-list';
 import { useFileSearchGroups } from '../workspace/use-file-search';
 import { SKILLS_LIST_RESOURCE_KEY, loadSkillsList } from '../management/skills-resource';
 import type { SearchGroup } from './SearchPaletteModal';
@@ -137,10 +138,11 @@ export function useSearchGroups({
    * and labelling each hit with its own thread is the honest version of "find a
    * conversation you had".
    */
-  const debouncedQuery = useDebouncedValue(query, SESSION_SEARCH_DEBOUNCE_MS);
-  const sessionQuery = debouncedQuery.trim();
+  const sessionQuery = query.trim();
+  const debouncedQuery = useDebouncedValue(sessionQuery, SESSION_SEARCH_DEBOUNCE_MS);
+  const waitingForQuery = sessionQuery !== debouncedQuery;
   const sessions = useAsyncResource(
-    sessionQuery.length === 0 ? null : `session-search:${sessionQuery}`,
+    sessionQuery.length === 0 || waitingForQuery ? null : `session-search:${sessionQuery}`,
     () => client.api.sessions.search({ query: sessionQuery, workspaceScope: 'all', limit: SESSION_GROUP_LIMIT }),
     { label: '搜索会话' }
   );
@@ -233,7 +235,7 @@ export function useSearchGroups({
               id: 'concepts',
               label: '概念',
               status: 'ready',
-              emptyLabel: '尚无概念页（先捕获证据并建立主张）',
+              emptyLabel: concepts.length === 0 ? '尚无概念页' : '没有匹配的概念',
               items:
                 trimmed.length === 0
                   ? []
@@ -294,7 +296,9 @@ export function useSearchGroups({
     ];
 
     const projectsGroup = buildProjectGroup(projectList, trimmed, onOpenProject);
-    const sessionGroup = buildSessionGroup(sessions, onOpenSession);
+    const sessionGroup: SearchGroup = waitingForQuery && sessionQuery
+      ? { id: 'sessions', label: '会话', status: 'loading', items: [] }
+      : buildSessionGroup(sessions, onOpenSession);
 
     // 「管理」 is a command group: the same three canvas views the drawer can open, reachable from ⌘K.
     const managementGroup: SearchGroup = {
@@ -349,6 +353,8 @@ export function useSearchGroups({
     skillList.error,
     skillList.status,
     query,
+    sessionQuery,
+    waitingForQuery,
     sessions.data,
     sessions.error,
     sessions.status,
@@ -405,11 +411,7 @@ function buildSkillsGroup(
 }
 
 function buildProjectGroup(
-  list: {
-    status: 'idle' | 'loading' | 'ready' | 'error';
-    data: Array<{ id: string; title: string; status: string; workspacePath: string | null }> | null;
-    error: string | null;
-  },
+  list: ProjectListResource,
   trimmedQuery: string,
   onOpenProject: (projectId: string) => void
 ): SearchGroup {
@@ -425,7 +427,7 @@ function buildProjectGroup(
     status: 'ready',
     emptyLabel: '没有匹配的项目',
     items: (list.data ?? [])
-      .filter((project) => trimmedQuery.length > 0 && project.title.toLowerCase().includes(trimmedQuery))
+      .filter((project) => trimmedQuery.length > 0 && matchesQuery(project, trimmedQuery))
       .slice(0, PROJECT_GROUP_LIMIT)
       .map((project) => ({
         id: `project:${project.id}`,

@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {researchArtifactSchema, researchProjectSchema, researchStageSchema, researchStageStatusSchema,
   researchWorkflowSnapshotSchema, researchKnowledgeSearchHitSchema, researchKnowledgeSearchResultSchema} from '../../../shared/schemas/research';
-import {researchStageRunSchema, researchStageOutputSchema} from '../../../shared/schemas/research-runs';
+import {researchStageRunSchema, researchStageOutputSchema, stageHandoffSchema} from '../../../shared/schemas/research-runs';
 import {researchArtifactInspectResultSchema} from '../../../shared/schemas/research-artifact-inspector';
 import {researchEvidenceSchema} from '../../../shared/schemas/research-evidence';
 import {researchProseLintReportSchema, researchProseFindingSchema} from '../../../shared/schemas/research-prose';
@@ -19,6 +19,7 @@ export const overviewResultSchema = z.strictObject({
 const snapshot = researchArtifactInspectResultSchema.shape.snapshot;
 export const artifactReadResultSchema = z.union([
   z.strictObject({artifact: artifactSummarySchema, version: snapshot.shape.version, hasContent: z.boolean(),
+    writingContexts: stageHandoffSchema.shape.writingContexts.optional(),
     sections: snapshot.shape.manuscript.unwrap().unwrap().shape.sections, claimsOffset: count, totalClaims: count, nextClaimsOffset: next, claims: snapshot.shape.claims}),
   z.strictObject({artifact: artifactSummarySchema, hasContent: z.literal(false), note: z.string()}),
   z.strictObject({artifact: artifactSummarySchema, hasContent: z.literal(true), title: researchStageOutputSchema.shape.title,

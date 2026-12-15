@@ -148,6 +148,7 @@ export function ProjectPortalView({
   };
 
   const closeCreate = (): void => {
+    projects.create.reset();
     setCreateOpen(false);
     if (createFormRequested) {
       onRequestConsumed(false);
@@ -438,7 +439,7 @@ export function ProjectPortalView({
         project={editing}
         pending={projects.update.pending}
         submitError={projects.update.error}
-        onCancel={() => setEditing(null)}
+        onCancel={() => { projects.update.reset(); setEditing(null); }}
         onSubmit={(values) => void submitEdit(values)}
         onPickWorkspace={projects.pickWorkspace}
       />

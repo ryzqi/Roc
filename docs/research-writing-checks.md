@@ -6,6 +6,19 @@
 
 先明确章节目标和论文范围，按[章节写作检索合同](research-rag-wiki.md#论文写作wiki-导航与原文检索互补)用 Wiki 导航和独立原文检索准备依据；核对原文定位后再写入并保存实际稿件。对已保存章节使用 `research_inspect_writing(check: grounding)` 核对依据；原文、Wiki 或稿件变动时用 `check: impact` 查影响。阶段对应入口是 `inspect_writing`。这两类检查不替代下列人工审核。
 
+### 确认阶段交接
+
+`research_inspect_workflow(kind: workflow)` 提示候选上游工件。启动后用 `research_project_status(view: runs, runId)` 区分冻结输入 `inputArtifactIds` 和实际读完的必读材料 `handoff.reads`。旧运行没有回执时，不能从输入列表推断已读。工具分页必须连续覆盖，跳到最后一页不算读完；新尝试重新计数，不重复生成已完成的独立报告。
+
+| 环节 | 实际交接内容 |
+| --- | --- |
+| 检索到制图 | 依次读取本轮选中的获批检索方案、文献集、笔记、构思、计划和实验运行摘要。 |
+| 写作 | 读取入选的笔记、计划以及实验和图稿运行摘要。摘要不是原始数据或视觉检查；涉及具体结果须继续核对文件、证据和图稿。 |
+| 审稿 | 独立角色直接接收冻结主张并校验覆盖；总评须读完三份独立报告。 |
+| 修订与导出 | 读取本轮获批正文及报告，导出另读入选图稿摘要。正文按保存的章节和段落读取，不用作者工作记录代替。 |
+
+跨对话核对时，先从 `research_read_artifact` 的 `writingContexts` 找到同名章节的候选 `contextId`。传给 `research_inspect_writing` 的 `artifactId` 是**当前保存的稿件**，不是原检索锚点 `anchorArtifactId`。`stored_not_rechecked` 不证明正文采用或仍受这些证据支持。检查 `checkedClaimIds` 和 `issues`；依据缺失、改名或失效时再针对该节准备。人工确认与交付条件不变。
+
 ## 证据矩阵与论证大纲
 
 阅读笔记和正文工件的“论证大纲”按需读取当前项目主张、原始证据及支持、反证、限定关系。矩阵保留关系的审核状态、条件和版本变化，缺少证据或人工确认时明确提示。

@@ -85,13 +85,34 @@ test('workflow binds project once and describes exact blocking state without run
 });
 
 test('ready workflow allows next stage, while archived project never suggests executing it', async () => {
-  const ready = await connect(() => workflow()).tool.invoke({kind: 'workflow'});
+  const candidate = workflow();
+  for (const stage of ['discovery','reading','planning','experiment','figure']) candidate.stages.push({
+    ...candidate.stages[0],stage,status:'completed',artifactIds:[`${stage}-input`]});
+  const ready = await connect(() => candidate).tool.invoke({kind: 'workflow'});
   assert.equal(ready.status, 'no_findings'); assert.equal(ready.nextActions[0].code, 'stage_ready');
+  assert.deepEqual(ready.nextActions[0].subjectIds, ['reading-input','planning-input','experiment-input','figure-input']);
+  const running = await connect(() => workflow('running')).tool.invoke({kind: 'workflow'});
+  assert.doesNotMatch(running.nextActions[0].instruction, /runId/);
+  const paused = await connect(() => workflow('waiting_approval', 'paused')).tool.invoke({kind: 'workflow'});
+  assert.deepEqual(paused.nextActions.map(action => action.code), ['project_paused']);
   const archived = await connect(() => workflow('ready', 'archived')).tool.invoke({kind: 'workflow'});
   assert.equal(archived.status, 'attention_required');
   assert.equal(archived.nextActions.some(item => item.code === 'stage_ready'), false);
   const waiting = await connect(() => workflow('waiting_approval')).tool.invoke({kind: 'workflow'});
   assert.equal(waiting.nextActions[0].actor, 'human');
+  assert.match(waiting.nextActions[0].instruction, /research_read_artifact.*research_inspect_writing.*research_approve_gate/);
+});
+
+test('second revision uses the active cycle after the stage artifact list was cleared', async () => {
+  const state = workflow();
+  state.currentStage = 'revision';
+  state.stages.push({...state.stages[0], stage:'revision', artifactIds:[]});
+  const cycle = {projectId:'project', originArtifactId:'paper', manuscriptArtifactId:'revised',
+    revisionRound:1, status:'revision_required', reportArtifactIds:['report-2'], updatedAt:time};
+  const result = await connect(name => name === 'research.workflow.get' ? state : cycle).tool.invoke({kind:'workflow'});
+  assert.deepEqual(result.nextActions[0].subjectIds, ['revised', 'report-2']);
+  const missing = await connect(name => name === 'research.workflow.get' ? state : null).tool.invoke({kind:'workflow'});
+  assert.equal(missing.nextActions[0].code, 'review_cycle_missing');
 });
 
 test('missing journal selection is explicitly unchecked and cannot be replaced with model manual judgments', async () => {

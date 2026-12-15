@@ -16,11 +16,15 @@ for (const failures of [0, 1]) {
     f.repository.runs.terminate(f.parent.id, f.project.id, 'failed', 'research_role_execution_failed');
     let calls = 0;
     const runtime = new api.ResearchStageRuntime(f.repository, {}, {async prepare() {
-      return {providerId: 'fixture', modelId: 'fixture', async execute({run, context}) {
+      return {providerId: 'fixture', modelId: 'fixture', async execute({run, context, tools, handoff}) {
         calls += 1;
         assert.equal(run.parentRunId, null, 'completed reviewers must not be dispatched again');
         assert.deepEqual(context.reviewReports.map(report => report.runId), completed.map(child => child.id));
-        if (calls <= failures) throw new Error('research_role_execution_failed');
+        assert.equal(handoff.pending().length, 3, 'a retry has no prior model messages');
+        for (const {artifactId} of context.reviewReports) {
+          await tools.find(tool => tool.name === 'read_review_report').invoke({artifactId, offset: 0, limit: 8000});
+          if (calls <= failures) throw new Error('research_role_execution_failed');
+        }
         return {modelVersion: null, output: plain};
       }};
     }}, api.createResearchHumanGate({repository: f.repository}), {cancelOwned: async () => {}});
@@ -34,6 +38,7 @@ for (const failures of [0, 1]) {
       const saved = f.repository.runs.get(previous.id, f.project.id);
       assert.equal(saved.status, 'completed');
       const reports = completed.map(child => child.outputArtifactIds[0]);
+      assert.deepEqual(saved.handoff.reads, reports.map(artifactId => ({artifactId, tool: 'read_review_report'})));
       f.repository.runs.requireReviewPanel(f.project.id, [...reports, ...saved.outputArtifactIds]);
       for (const id of reports) {
         assert.equal(f.repository.getArtifact(id).status, 'draft');

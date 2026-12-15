@@ -347,7 +347,8 @@ test('real role preparation preserves approved input identity and can complete w
     assert.equal(stored[0].anchorArtifactId,artifactId);
     assert.equal(stored[0].freshness,'stored_not_rechecked');
     let calls=0;
-    const tools = createResearchTestRoleTools(api,{run,context:f.repository.runs.getContext(run.id),repository:f.repository,
+    const frozen = f.repository.runs.getContext(run.id), handoff = new api.StageHandoff(run, frozen);
+    const tools = createResearchTestRoleTools(api,{run,context:frozen,handoff,repository:f.repository,
       capabilities:{invoke:async(name,{replayContextId,...request},signal)=>{assert.equal(name,'research.writing.prepareContext');
         assert.equal(request.projectId,f.project.id);
         if(replayContextId!==undefined)return service.replayPrepared(request,replayContextId,signal);
@@ -386,9 +387,26 @@ test('real role preparation preserves approved input identity and can complete w
     const evidenceId=context.originalEvidenceIds[0], excerpt=f.repository.evidence.getEvidence(evidenceId,f.project.id).excerpt;
     const finished = withResearchTestWorker(api,f.repository,run.id,f.project.id,id=>f.repository.runs.complete(id,f.project.id,
       {...plain,title:'First manuscript',claims:[{subjectType:'paragraph',content:excerpt,status:'supported',
-        evidenceIds:[evidenceId],experiment:{...unknownExperiment}}],sections:[{title:'Related Work',claimIndexes:[0]}]}));
+        evidenceIds:[evidenceId],experiment:{...unknownExperiment}}],sections:[{title:'Related Work',claimIndexes:[0]}]}, handoff));
     assert.equal(finished.status,'completed');
-    const checked = await service.checkGrounding({projectId:f.project.id,artifactId:finished.outputArtifactIds[0],contextId:context.contextId});
+    const main = api.createResearchTools({projectId:f.project.id,signal:new AbortController().signal,
+      capabilities:{async invoke(name, request, signal) {
+        switch (name) {
+          case 'research.workflow.getRun': return f.repository.runs.get(request.runId, request.projectId);
+          case 'research.artifacts.get': return f.repository.getArtifact(request.id);
+          case 'research.artifacts.inspect': return f.repository.inspectArtifact(request);
+          case 'research.writing.checkGrounding': return service.checkGrounding(request, signal);
+          default: assert.fail(`unexpected call: ${name}`);
+        }
+      }}});
+    const status = await main.find(tool=>tool.name==='research_project_status').invoke({view:'runs',runId:run.id});
+    assert.deepEqual(status.data.handoff.reads, [{artifactId, tool:'read_artifact'}]);
+    const draft = await main.find(tool=>tool.name==='research_read_artifact').invoke({artifactId:finished.outputArtifactIds[0]});
+    assert.deepEqual(draft.writingContexts, [{contextId:context.contextId,basisDigest:context.basisDigest,
+      sectionTitle:'Related Work',anchorArtifactId:artifactId,freshness:'stored_not_rechecked'}]);
+    const {data:checked} = await main.find(tool=>tool.name==='research_inspect_writing').invoke({check:'grounding',
+      artifactId:draft.artifact.id,contextId:draft.writingContexts[0].contextId});
+    assert.equal(calls,1,'a new conversation can check the saved manuscript without preparing again');
     assert.equal(checked.artifactId,finished.outputArtifactIds[0]);
     assert.equal(checked.sectionTitle,'Related Work');
     assert.equal(checked.checkedClaimIds.length,1);

@@ -11,6 +11,7 @@ export {readDocumentPublication} from '../../../src/main/plugins/research/docume
 export { RocDomainError } from '../../../src/main/services/errors';
 export { ResearchProductionEffectService } from '../../../src/main/plugins/research/production-effects';
 export { createResearchRoleTools } from '../../../src/main/plugins/research/role-tools';
+export { StageHandoff } from '../../../src/main/plugins/research/stage-handoff';
 export { createResearchTools } from '../../../src/main/plugins/agent/research-tools';
 export {dispatchReviewQuery} from '../../../src/main/plugins/agent/review-query-tools';
 export {createManifestAuthorizedResearchTools} from '../../../src/main/plugins/agent/run-harness';

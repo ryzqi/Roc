@@ -53,6 +53,18 @@ export const researchStageOutputSchema = z.object({
   verdict: z.enum(['ready', 'revise', 'uncertain'])
 }).strict();
 
+export const writingHandleSchema = z.strictObject({
+  contextId: id, basisDigest: z.string().regex(/^[a-f0-9]{64}$/u), sectionTitle: z.string().min(1).max(300),
+  anchorArtifactId: id, createdAt: id.optional(), freshness: z.literal('stored_not_rechecked')
+});
+
+// Host observations only. Not part of the model's stage output or a scientific verdict.
+export const stageHandoffSchema = z.strictObject({
+  reads: z.array(z.strictObject({artifactId: id, tool: z.enum(['read_artifact', 'read_review_report', 'inspect_production_input']),
+    section: z.literal('summary').optional()})),
+  writingContexts: z.array(writingHandleSchema).max(100)
+});
+
 export const researchStageRunSchema = z.object({
   id,
   executionSnapshot: stageExecutionSnapshotSchema.nullable(),
@@ -72,6 +84,7 @@ export const researchStageRunSchema = z.object({
   skillHash: id,
   toolNames: z.array(id),
   inputArtifactIds: z.array(id),
+  handoff: stageHandoffSchema.optional(),
   outputArtifactIds: z.array(id),
   policy: researchStagePolicySchema,
   providerId: id.nullable(),

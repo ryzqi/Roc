@@ -55,7 +55,7 @@ export function SearchPaletteModal({
   onQueryChange,
   groups
 }: SearchPaletteModalProps): React.JSX.Element {
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // Focus the query field, not the header's close button. Relying on React's
   // `autoFocus` lost to the overlay's own "focus the first focusable" pass, so
   // the ref is handed to `ModalShell` explicitly.
@@ -74,9 +74,9 @@ export function SearchPaletteModal({
   const resultsId = useId();
   const hasQuery = query.trim().length > 0;
 
-  // Flat list drives arrow navigation across group boundaries.
+  // A slower group can insert rows above the user's keyboard selection.
   const flat = useMemo(() => {
-    const items: Array<{ groupId: string; item: SearchItem }> = [];
+    const items: Array<{ key: string; item: SearchItem }> = [];
     if (!hasQuery) {
       return items;
     }
@@ -85,7 +85,7 @@ export function SearchPaletteModal({
         continue;
       }
       for (const item of group.items) {
-        items.push({ groupId: group.id, item });
+        items.push({ key: `${group.id}:${item.id}`, item });
       }
     }
     return items;
@@ -93,8 +93,10 @@ export function SearchPaletteModal({
 
   const optionId = (key: string): string => `${resultsId}-option-${encodeURIComponent(key)}`;
 
-  const clampedIndex = flat.length === 0 ? 0 : Math.min(activeIndex, flat.length - 1);
-  const activeKey = flat.length === 0 ? null : `${flat[clampedIndex]!.groupId}:${flat[clampedIndex]!.item.id}`;
+  const activeIndex = selectedKey === null ? 0 : Math.max(0, flat.findIndex(row => row.key === selectedKey));
+  const activeKey = flat[activeIndex]?.key ?? null;
+  const matches = groups.filter(group => group.status === 'ready' && group.items.length > 0);
+  const remaining = groups.filter(group => group.status !== 'ready' || group.items.length === 0);
   const syncActiveDescendant = (): void => {
     // Native capture briefly retains the previous list. Point VoiceOver at its
     // actual selected option until the new membership has committed.
@@ -105,7 +107,7 @@ export function SearchPaletteModal({
   useLayoutEffect(syncActiveDescendant);
 
   useEffect(() => {
-    setActiveIndex(0);
+    setSelectedKey(null);
   }, [open, query]);
 
   useEffect(() => {
@@ -138,14 +140,10 @@ export function SearchPaletteModal({
     if (flat.length === 0) {
       return;
     }
-    if (event.key === 'ArrowDown') {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      setActiveIndex((index) => (Math.min(index, flat.length - 1) + 1) % flat.length);
-      return;
-    }
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      setActiveIndex((index) => (Math.min(index, flat.length - 1) - 1 + flat.length) % flat.length);
+      const delta = event.key === 'ArrowDown' ? 1 : -1;
+      setSelectedKey(flat[(activeIndex + delta + flat.length) % flat.length]!.key);
       return;
     }
     if (event.key === 'Enter') {
@@ -156,7 +154,7 @@ export function SearchPaletteModal({
       else {
         // Typing and immediately confirming from the empty state must not wait
         // for paint. No previous option is being announced in that case.
-        flat[clampedIndex]!.item.onOpen();
+        flat[activeIndex]!.item.onOpen();
         onClose();
       }
     }
@@ -176,7 +174,7 @@ export function SearchPaletteModal({
       footer={<p className="me-auto text-ink-muted text-[length:var(--font-meta-size)]">↑ ↓ 选择，Enter 打开，Esc 关闭</p>}
     >
       <div className="search-palette-content flex flex-col gap-3">
-        <div className="flex min-h-[var(--control-height)] items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
+        <div className="search-palette-field flex min-h-[var(--control-height)] items-center gap-2 rounded-control border-[0.5px] border-line-default bg-surface-raised px-2">
           <DesktopIcon glyph={Search} className="shrink-0 text-ink-muted" />
           <input
             ref={inputRef}
@@ -192,6 +190,7 @@ export function SearchPaletteModal({
               compositionEndedAt.current = performance.now();
             }}
             placeholder="搜索内容"
+            enterKeyHint="search"
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={hasQuery}
@@ -222,7 +221,7 @@ export function SearchPaletteModal({
           aria-busy={hasQuery && groups.some((group) => group.status === 'loading')}
           className="search-palette-results ui-scroll-region min-h-[8rem]"
         >
-          <ListMotion regionRef={resultsRef} scope={open} ids={flat.map(({groupId, item}) => `${groupId}:${item.id}`)}
+          <ListMotion regionRef={resultsRef} scope={open ? query.trim() : null} ids={flat.map(row => row.key)}
             onCommit={() => {
               syncActiveDescendant();
               if (activeKey) optionRefs.current.get(activeKey)?.scrollIntoView({block: 'nearest'});
@@ -237,7 +236,7 @@ export function SearchPaletteModal({
           ) : groups.length === 0 ? (
             <p className="px-1 py-6 text-center text-ink-muted">暂无可搜索的内容</p>
           ) : (
-            groups.map((group) => (
+            [...matches, ...remaining].map((group) => (
               <section
                 key={group.id}
                 role="group"

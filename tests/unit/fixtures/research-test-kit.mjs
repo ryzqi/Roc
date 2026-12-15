@@ -32,6 +32,17 @@ async function loadApi(productionWorkers) {
 export function loadResearchTestApi() { return loadApi(false); }
 export function loadResearchWorkerTestApi() { return loadApi(true); }
 
+export async function readRequiredInputs({handoff, tools}) {
+  for (const {tool, ...request} of handoff.pending()) {
+    const reader = tools.find(entry => entry.name === tool);
+    let offset = request.offset;
+    do {
+      const page = await reader.invoke({...request, offset});
+      offset = page.nextOffset;
+    } while (offset !== null);
+  }
+}
+
 /** Explicit in-process publication adapter for repository tests; production always uses separate workers. */
 export function documentPublicationTools(api, tools) {
   return {...tools,

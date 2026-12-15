@@ -18,11 +18,35 @@ before(async()=>{
     import {LazyMotion,domMax} from 'motion/react';
     import {MotionPreferenceProvider} from './src/renderer/shared/motion-preference';
     import {SearchPaletteModal} from './src/renderer/shell/SearchPaletteModal';
+    import {useSearchGroups} from './src/renderer/shell/use-search-groups';
     window.transitions=[];
     const native=Element.prototype.startViewTransition;
     Element.prototype.startViewTransition=function(update){const vt=native.call(this,update);window.transitions.push(vt);return vt;};
+    const ok=data=>({ok:true,data});
+    const client={api:{
+      research:{listProjects:async()=>ok([{id:'study',title:'项目甲',description:'研究目标样例',workspacePath:'/sample/folder'}])},
+      skills:{list:async()=>ok([])},
+      sessions:{search:async({query})=>query==='next'?new Promise(resolve=>{window.finishSessions=resolve;}):
+        ok({items:[{id:query,threadId:query,threadTitle:query,role:'user',snippet:query}]})},
+      files:{
+        searchByName:async({query})=>query==='next'?new Promise(resolve=>{window.finishFiles=resolve;}):
+          ok({query,matches:[{name:query,relativePath:query+'.tex'}]}),
+        search:async({query})=>ok({query,matches:query==='next'?[]:[{relativePath:query+'.tex',line:1,column:1,preview:query}]})
+      }
+    }};
+    function LiveSearch(){
+      const [query,setQuery]=useState('old');
+      window.changeQuery=value=>flushSync(()=>setQuery(value));
+      const open=id=>{window.selected=id;};
+      const groups=useSearchGroups({client,query,workspacePath:'/sample',projectId:'study',searchToken:0,
+        concepts:[],conceptsLoaded:true,libraryItems:[],openFile:open,onOpenSession:open,onOpenProject:open});
+      return <SearchPaletteModal open query={query} onQueryChange={setQuery} onClose={()=>{}} groups={groups}/>;
+    }
     function Harness(){
       const [open,setOpen]=useState(false),[query,setQuery]=useState('paper'),[ids,setIds]=useState(['a','b','c','d']),[status,setStatus]=useState('ready');
+      const [live,setLive]=useState(false);
+      window.liveSearch=()=>flushSync(()=>setLive(true));
+      if(live)return <LiveSearch/>;
       window.open=value=>flushSync(()=>setOpen(value));
       window.results=(next,state='ready')=>flushSync(()=>{setIds(next);setStatus(state);});
       return <><button data-testid="titlebar-search" style={{position:'absolute',left:180,top:8,width:28,height:28,borderRadius:8}} onClick={()=>setOpen(true)}>⌕</button>
@@ -75,6 +99,73 @@ test('search results keep identity, trusted actions and stable active descendant
   await page.evaluate(()=>window.results([],'loading'));await expect(page.getByRole('listbox')).toHaveAttribute('aria-busy','true');await settle();
   await page.evaluate(()=>window.results([],'unavailable'));await expect(page.getByText('该分组不可用')).toBeVisible();
   await input.fill('');await expect(page.getByTestId('search-palette-idle')).toBeVisible();await settle();
+});
+
+test('changing a query retires previous file and session matches before Enter and during slow reads',async()=>{
+  await fresh();
+  await page.evaluate(()=>window.liveSearch());
+  const input=page.getByTestId('search-palette-input');
+  await expect(page.getByTestId('search-item-session:old')).toBeVisible();
+  await expect(page.getByTestId('search-item-name:old.tex')).toBeVisible();
+  await expect(page.getByTestId('search-item-content:old.tex:1:1')).toBeVisible();
+  await settle();
+  const immediate=await input.evaluate(element=>{
+    window.changeQuery('next');
+    element.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true,cancelable:true}));
+    return {selected:window.selected??null,active:element.getAttribute('aria-activedescendant')};
+  });
+  assert.deepEqual(immediate,{selected:null,active:null});
+  await page.waitForFunction(()=>window.finishSessions && window.finishFiles);
+  await expect(page.getByRole('listbox')).toHaveAttribute('aria-busy','true');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await input.press('Enter');
+  assert.equal(await page.evaluate(()=>window.selected),undefined);
+  await page.evaluate(()=>window.finishFiles({ok:true,data:{query:'next',matches:[
+    {name:'first',relativePath:'first.tex'},{name:'second',relativePath:'second.tex'}]}}));
+  const second=page.getByTestId('search-item-name:second.tex');
+  await expect(second).toBeVisible();
+  await input.press('ArrowDown');
+  await expect(second).toHaveAttribute('aria-selected','true');
+  await page.evaluate(()=>window.finishSessions({ok:true,data:{items:[{id:'next',threadId:'next',threadTitle:'Next',role:'user',snippet:'next'}]}}));
+  await expect(page.getByTestId('search-item-session:next')).toBeVisible();
+  await settle();
+  await expect(second).toHaveAttribute('aria-selected','true');
+  await expect(input).toHaveAttribute('aria-activedescendant',await second.getAttribute('id'));
+  await input.press('Enter');
+  assert.equal(await page.evaluate(()=>window.selected),'second.tex');
+});
+
+test('empty search results retire all actions and clearing returns focus to the input',async()=>{
+  await fresh();
+  await page.evaluate(()=>window.liveSearch());
+  const input=page.getByTestId('search-palette-input');
+  await expect(page.getByTestId('search-item-session:old')).toBeVisible();
+  await input.fill('next');
+  await page.waitForFunction(()=>window.finishSessions && window.finishFiles);
+  await page.evaluate(()=>{
+    window.finishFiles({ok:true,data:{query:'next',matches:[]}});
+    window.finishSessions({ok:true,data:{items:[]}});
+  });
+  await expect(page.getByRole('listbox')).toHaveAttribute('aria-busy','false');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await input.press('Enter');
+  assert.equal(await page.evaluate(()=>window.selected),undefined);
+  await page.getByRole('button',{name:'清空',exact:true}).click();
+  await expect(input).toBeFocused();
+  await expect(page.getByTestId('search-palette-idle')).toBeVisible();
+});
+
+test('palette finds the same project by its goal or folder as the portal',async()=>{
+  await fresh();
+  await page.evaluate(()=>window.liveSearch());
+  const input=page.getByTestId('search-palette-input');
+  for(const keyword of ['研究目标样例','FOLDER']){
+    await input.fill(keyword);
+    await expect(page.getByTestId('search-item-project:study')).toBeVisible();
+    await input.press('Enter');
+    assert.equal(await page.evaluate(()=>window.selected),'study');
+    await page.evaluate(()=>{window.selected=null;});
+  }
 });
 
 test('reduced search uses opacity only and native resizing settles the opening',async()=>{

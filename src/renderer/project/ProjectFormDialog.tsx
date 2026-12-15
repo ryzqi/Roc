@@ -1,12 +1,13 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {ActionButton} from '../shared/form-ui';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import {FolderOpen} from 'reicon-react/icons/FolderOpen';
 import type { ResearchProject } from '../../shared/types';
 import { truncateMiddle } from '../shared/format';
 import { ModalShell } from '../shell/ModalShell';
 import { ConfirmDialog } from '../shell/ConfirmDialog';
 import { errorMessage } from '../app/loaded-state';
+import { BEFORE_NAVIGATE, type NavigationRequest } from '../app/navigation-guard';
 import { formButtonClass, formPrimaryButtonClass } from '../shared/form-ui';
 import { fileName } from '../workspace/paths';
 import type { WorkspacePickResult } from './use-projects';
@@ -94,15 +95,19 @@ export function ProjectFormDialog({
   const [values, setValues] = useState(emptyValues);
   const initialValues = useRef(emptyValues);
   const [discardOpen, setDiscardOpen] = useState(false);
+  const windowLeave = useRef<{ resume: () => void; cancel: () => void } | null>(null);
   const [errors, setErrors] = useState<FieldErrors>({});
   const formId = useId();
   const titleErrorId = useId();
   const descriptionErrorId = useId();
+  const workspaceErrorId = useId();
   // Failure of the native panel is its own error line: collapsing it into
   // "nothing happened" would be a silent failure.
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [pickingWorkspace, setPickingWorkspace] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement>(null);
+  const workspaceRef = useRef<HTMLButtonElement>(null);
   const languageRefs = useRef<Partial<Record<ProjectFormValues['language'], HTMLButtonElement | null>>>({});
   const pickerGeneration = useRef(0);
   const pickingRef = useRef(false);
@@ -129,6 +134,7 @@ export function ProjectFormDialog({
       setWorkspaceError(null);
     }
     return () => {
+      windowLeave.current?.cancel();
       pickerGeneration.current++;
       pickingRef.current = false;
     };
@@ -136,6 +142,14 @@ export function ProjectFormDialog({
     // matters. See the comment above.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, projectId, mode]);
+
+  const changeText = (field: 'title' | 'description', value: string): void => {
+    const next = { ...values, [field]: value };
+    setValues(next);
+    if (errors[field] !== undefined) {
+      setErrors((current) => ({ ...current, [field]: validate(next, mode)[field] }));
+    }
+  };
 
   const pickWorkspace = async (): Promise<void> => {
     if (!open || pending || pickingRef.current) return;
@@ -153,12 +167,17 @@ export function ProjectFormDialog({
       if (result.status === 'cancelled') {
         return;
       }
-      setValues((current) => ({
-        ...current,
+      const next = {
+        ...values,
         workspacePath: result.path,
-        title: mode === 'create' && current.title.trim().length === 0 ? fileName(result.path) : current.title
+        title: mode === 'create' && values.title.trim().length === 0 ? fileName(result.path) : values.title
+      };
+      setValues(next);
+      setErrors((current) => ({
+        ...current,
+        workspacePath: undefined,
+        title: next.title === values.title ? current.title : validate(next, mode).title
       }));
-      setErrors((current) => ({ ...current, workspacePath: undefined }));
     } catch (error) {
       if (generation === pickerGeneration.current) setWorkspaceError(errorMessage(error));
     } finally {
@@ -173,7 +192,9 @@ export function ProjectFormDialog({
     if (pending || pickingRef.current) return;
     const found = validate(values, mode);
     setErrors(found);
-    if (Object.keys(found).length > 0) {
+    const invalid = found.title ? titleRef : found.description ? descriptionRef : found.workspacePath ? workspaceRef : null;
+    if (invalid) {
+      invalid.current?.focus();
       return;
     }
     onSubmit({
@@ -186,13 +207,40 @@ export function ProjectFormDialog({
 
   const languageLocked = mode === 'edit';
   const busy = pending || pickingWorkspace;
+  const directoryProblem = workspaceError ?? errors.workspacePath;
+  const initial = initialValues.current;
+  const dirty = values.title !== initial.title || values.description !== initial.description ||
+    values.language !== initial.language || values.workspacePath !== initial.workspacePath;
+
+  useLayoutEffect(() => {
+    if (!open || (!busy && !dirty)) return;
+    const guard = (event: Event): void => {
+      const request = (event as CustomEvent<NavigationRequest>).detail;
+      if (request.source !== 'window') return;
+      if (busy) return event.preventDefault();
+      request.confirm(resume => {
+        windowLeave.current = {resume, cancel: request.cancel};
+        setDiscardOpen(true);
+      }, () => {
+        windowLeave.current = null;
+        setDiscardOpen(false);
+      });
+    };
+    const unload = (event: BeforeUnloadEvent): void => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener(BEFORE_NAVIGATE, guard);
+    window.addEventListener('beforeunload', unload);
+    return () => {
+      window.removeEventListener(BEFORE_NAVIGATE, guard);
+      window.removeEventListener('beforeunload', unload);
+    };
+  }, [open, dirty, busy]);
+
   const beforeClose = (): boolean => {
     if (busy) return false;
-    const initial = initialValues.current;
-    if (values.title === initial.title && values.description === initial.description &&
-        values.language === initial.language && values.workspacePath === initial.workspacePath) {
-      return true;
-    }
+    if (!dirty) return true;
     setDiscardOpen(true);
     return false;
   };
@@ -239,7 +287,8 @@ export function ProjectFormDialog({
             ref={titleRef}
             value={values.title}
             disabled={busy}
-            onChange={(event) => setValues((current) => ({ ...current, title: event.target.value }))}
+            onChange={(event) => changeText('title', event.target.value)}
+            aria-required="true"
             onBlur={() => {
               if (values.title !== initialValues.current.title || errors.title !== undefined) {
                 setErrors((current) => ({ ...current, title: validate(values, mode).title }));
@@ -260,10 +309,12 @@ export function ProjectFormDialog({
         <label className="flex flex-col gap-2">
           <span className="text-ink-muted text-[length:var(--font-meta-size)]">研究目标</span>
           <textarea
+            ref={descriptionRef}
             value={values.description}
             disabled={busy}
             rows={4}
-            onChange={(event) => setValues((current) => ({ ...current, description: event.target.value }))}
+            aria-required="true"
+            onChange={(event) => changeText('description', event.target.value)}
             onBlur={() => {
               if (values.description !== initialValues.current.description || errors.description !== undefined) {
                 setErrors((current) => ({ ...current, description: validate(values, mode).description }));
@@ -281,8 +332,8 @@ export function ProjectFormDialog({
           )}
         </label>
 
-        <fieldset className="flex flex-col gap-2" title={languageLocked ? '创建后不可更改' : undefined}>
-          <legend className="text-ink-muted text-[length:var(--font-meta-size)]">文稿语言</legend>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="text-ink-muted text-[length:var(--font-meta-size)]">文稿语言（创建后不可更改）</legend>
           <div
             role="radiogroup"
             aria-label="文稿语言"
@@ -336,11 +387,14 @@ export function ProjectFormDialog({
               )}
             </span>
             <ActionButton variant="unstyled" loading={pickingWorkspace}
+              ref={workspaceRef}
               type="button"
               onClick={() => void pickWorkspace()}
               disabled={busy}
               data-testid="project-form-pick-workspace"
               aria-busy={pickingWorkspace}
+              aria-invalid={directoryProblem !== undefined}
+              aria-describedby={directoryProblem === undefined ? undefined : workspaceErrorId}
               className="flex min-h-[var(--control-height)] shrink-0 items-center gap-2 rounded-control border-[0.5px] border-line-default px-2 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
             >
               {pickingWorkspace ? null :
@@ -348,14 +402,10 @@ export function ProjectFormDialog({
               选择目录
             </ActionButton>
           </div>
-          {errors.workspacePath === undefined ? null : (
-            <span role="alert" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]" data-testid="project-form-workspace-error">
-              {errors.workspacePath}
-            </span>
-          )}
-          {workspaceError === null ? null : (
-            <span role="alert" className="text-[var(--st-bad)] text-[length:var(--font-micro-size)]" data-testid="project-form-workspace-pick-error">
-              {workspaceError}
+          {directoryProblem === undefined ? null : (
+            <span id={workspaceErrorId} role="alert" className="wrap-anywhere text-status-danger-ink text-[length:var(--font-meta-size)]"
+              data-testid={workspaceError === null ? 'project-form-workspace-error' : 'project-form-workspace-pick-error'}>
+              {directoryProblem}
             </span>
           )}
         </div>
@@ -370,8 +420,18 @@ export function ProjectFormDialog({
       cancelLabel="继续编辑"
       tone="destructive"
       testId="project-form-discard"
-      onCancel={() => setDiscardOpen(false)}
-      onConfirm={() => { setDiscardOpen(false); onCancel(); }}
+      onCancel={() => {
+        windowLeave.current?.cancel();
+        setDiscardOpen(false);
+      }}
+      onConfirm={() => {
+        const leave = windowLeave.current;
+        windowLeave.current = null;
+        setDiscardOpen(false);
+        // Closing a form opened via ⌘N can itself start a route change.
+        leave?.resume();
+        onCancel();
+      }}
     />
     </>
   );

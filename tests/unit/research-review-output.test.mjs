@@ -25,20 +25,35 @@ function productionToolContext(f, child) {
   return {context, repository, artifactId};
 }
 
-test('actual panel corrects a child-only scientific report before durable synthesis save', async () => {
+test('actual panel corrects a child-only report and premature synthesis before durable save', async () => {
   const f = createScientificReviewFixture(api);
   const plain = {title: 'Panel synthesis', markdown: 'Retain the independent uncertainty findings.',
     claims: [], sections: [], verdict: 'revise'};
   const invalid = {...plain, scientificReview: f.output(f.children[0])};
-  let responseToolName, requests = 0;
+  let responseToolName, requests = 0, requiredReads;
   class Model extends BaseChatModel {
     _llmType() { return 'panel-role-boundary-fixture'; }
-    bindTools(tools) { responseToolName = tools[0].function?.name ?? tools[0].name; return this; }
+    bindTools(tools) {
+      responseToolName = tools.map(tool => tool.function?.name ?? tool.name).find(name => name !== 'read_review_report');
+      return this;
+    }
     async _generate(messages) {
       requests++;
-      assert.ok(requests <= 2);
+      assert.ok(requests <= 4);
+      if (requests === 1) {
+        const data = JSON.parse(messages.find(message => message.type === 'human').content);
+        requiredReads = data.requiredReads;
+        assert.equal(requiredReads.length, 3);
+      }
       if (requests === 2) assert.ok(messages.some(message => message.type === 'tool' &&
         String(message.content).includes('scientificReview')), 'the forbidden field must be returned for correction');
+      if (requests === 3) {
+        const error = String(messages.findLast(message => message.type === 'tool').content);
+        assert.match(error, /research_stage_inputs_unread/);
+        assert.ok(requiredReads.every(read => error.includes(read.artifactId)));
+        return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: requiredReads.map(({tool, ...args}, index) =>
+          ({id: `read-${index}`, name: tool, type: 'tool_call', args}))})}]};
+      }
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{
         id: `panel-${requests}`, name: responseToolName, type: 'tool_call', args: requests === 1 ? invalid : plain
       }]})}]};
@@ -54,13 +69,18 @@ test('actual panel corrects a child-only scientific report before durable synthe
       return {providerId: 'fixture', modelId: 'fixture', langChainHandle: {model: new Model({maxRetries: 0})}};
     }}, new api.RunUsageLedger(f.agentDb)).prepare({kind: 'app_default'},
       api.createRunModelConfig({contextWindowTokens: 200000, maxOutputTokens: 16000}));
-    const result = await f.worker(f.parent.id, id => prepared.execute({run: f.repository.runs.get(id, f.project.id),
-      context: f.repository.runs.getContext(id), tools: [], signal: new AbortController().signal,
+    const run = f.repository.runs.get(f.parent.id, f.project.id), context = f.repository.runs.getContext(run.id);
+    const handoff = new api.StageHandoff(run, context), signal = new AbortController().signal;
+    assert.throws(() => f.worker(run.id, id => f.repository.runs.complete(id, f.project.id, plain, handoff)), /inputs_unread/);
+    const tools = f.worker(run.id, () => api.createResearchRoleTools({run, context, handoff, signal,
+      repository: f.repository, capabilities: {}})).filter(tool => tool.name === 'read_review_report');
+    const result = await f.worker(run.id, () => prepared.execute({run, context, handoff, tools, signal,
       loadTaskContext: () => ({task: f.tasks.get(f.parent.taskId, f.project.id),
         facts: new api.ResearchTaskFactsService(f.repository).get({taskId: f.parent.taskId, projectId: f.project.id})})}));
-    const completed = f.worker(f.parent.id, id => f.repository.runs.complete(id, f.project.id, result.output));
+    const completed = f.worker(f.parent.id, id => f.repository.runs.complete(id, f.project.id, result.output, handoff));
     assert.equal(completed.status, 'completed');
-    assert.equal(requests, 2);
+    assert.equal(completed.handoff.reads.length, 3);
+    assert.equal(requests, 4);
     assert.deepEqual(result.output, plain);
   } finally {f.close();}
 });

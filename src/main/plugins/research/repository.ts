@@ -460,7 +460,7 @@ export class ResearchRepository {
       const run = content === null ? null : this.runs.get(content.runId, project.id);
       const origin = run === null ? null : {id: run.id, taskId: run.taskId, stage: run.stage, status: run.status,
         providerId: run.providerId, modelId: run.modelId, modelVersion: run.modelVersion,
-        skillHash: run.skillHash, inputArtifactIds: run.inputArtifactIds};
+        skillHash: run.skillHash, inputArtifactIds: run.inputArtifactIds, ...(run.handoff && {handoff: run.handoff})};
       const stage = this.readStage(project.id, artifact.stage);
       const availableActions: Array<'return_to_task' | 'review_gate'> = [];
       if (origin !== null && origin.taskId !== null) availableActions.push('return_to_task');

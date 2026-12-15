@@ -32,6 +32,8 @@ import {roleResults} from './role-tool-results';
 import {scientificExtractionJobSchema} from '../../../shared/schemas/research-scientific-extraction';
 import type {WikiPage} from '../../../shared/schemas/research-wiki-pages';
 import {assertWritingKnowledgeLeadsCurrent} from './writing-knowledge-leads';
+import {splitsSurrogatePair} from '../../../shared/utf16';
+import {StageHandoff} from './stage-handoff';
 
 export function createResearchRoleTools(input: {
   run: ResearchStageRun;
@@ -40,6 +42,7 @@ export function createResearchRoleTools(input: {
   capabilities: RocCapabilityRegistry;
   signal: AbortSignal;
   effects?: ResearchProductionEffectService;
+  handoff?: StageHandoff;
 }): StructuredToolInterface[] {
   const assertActive = () => {
     input.signal.throwIfAborted();
@@ -74,7 +77,7 @@ export function createResearchRoleTools(input: {
   };
   const after = <T>(value: T): T => { assertActive(); return value; };
   const scientificInput = input.context.scientificInput;
-  const reportReadRanges = new Map<string, Array<{start: number; end: number}>>();
+  const handoff = input.handoff ?? new StageHandoff(input.run, input.context);
   const frozenEvidence = (evidenceId: string) => {
     const source = scientificInput?.evidence.find(source => source.evidence.id === evidenceId);
     if (source === undefined) {
@@ -113,8 +116,13 @@ export function createResearchRoleTools(input: {
   };
   const writingRequest = writingContextRequestSchema.omit({projectId: true});
   type WritingRequest = z.infer<typeof writingRequest>;
-  const checkGrounding = async (request: WritingRequest) => writingBound(
-    roleResults.writingGrounding.parse(await invokeWriting('checkGrounding', request, true)), request);
+  const checkGrounding = async (request: WritingRequest) => {
+    const result = writingBound(roleResults.writingGrounding.parse(await invokeWriting('checkGrounding', request, true)), request);
+    const previous = input.context.inputs.find(entry => entry.artifact.id === request.artifactId)?.writingContexts
+      ?.find(handle => handle.contextId === result.contextId && handle.basisDigest === result.basisDigest);
+    if (previous && result.status === 'ready') handoff.remember(previous);
+    return result;
+  };
   const checkImpact = async (request: WritingRequest) => writingBound(
     roleResults.writingImpact.parse(await invokeWriting('reviewImpact', request, true)), request);
   const lineageRequest = z.strictObject({evidenceId: z.string().min(1), offset: z.number().int().nonnegative(),
@@ -226,7 +234,9 @@ export function createResearchRoleTools(input: {
       }));
       assertActive();
       if (result.artifact.id !== artifactId || result.artifact.projectId !== input.run.projectId) throw new Error('research_production_project_mismatch');
-      return roleResults.productionPage.parse({ artifactId, section, ...page(JSON.stringify(productionSection(result, section)), offset, limit) });
+      const resultPage = roleResults.productionPage.parse({ artifactId, section, ...page(JSON.stringify(productionSection(result, section)), offset, limit) });
+      if (section === 'summary') handoff.observe('inspect_production_input', offset, resultPage);
+      return resultPage;
     }, { name: 'inspect_production_input', description: '仅查看本次已批准 experiment_run、figure、export_package 输入的实际运行、文件清单或环境摘要；稿件使用 read_artifact。section 选择 summary、files 或 environment，结果按字符分页。',
       schema: z.object({ artifactId: z.string().min(1), section: z.enum(['summary', 'files', 'environment']),
         offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
@@ -255,17 +265,10 @@ export function createResearchRoleTools(input: {
       const report = input.context.reviewReports.find((entry) => entry.artifactId === artifactId);
       if (report === undefined) throw new Error('research_review_report_not_in_context');
       const result = page(JSON.stringify(report), offset, limit);
-      const ranges = reportReadRanges.get(artifactId) ?? [];
-      ranges.push({start: offset, end: offset + result.content.length});
-      reportReadRanges.set(artifactId, ranges);
+      handoff.observe('read_review_report', offset, {artifactId, ...result});
       const reports = input.context.reviewReports.map(entry => {
-        let coveredThrough = 0;
-        for (const range of [...(reportReadRanges.get(entry.artifactId) ?? [])].sort((a, b) => a.start - b.start)) {
-          if (range.start > coveredThrough) break;
-          coveredThrough = Math.max(coveredThrough, range.end);
-        }
-        const complete = coveredThrough >= JSON.stringify(entry).length;
-        return {artifactId: entry.artifactId, complete, nextUnreadOffset: complete ? null : coveredThrough};
+        const nextUnreadOffset = handoff.nextOffset(entry.artifactId);
+        return {artifactId: entry.artifactId, complete: nextUnreadOffset === null, nextUnreadOffset};
       });
       const allReportsRead = reports.every(entry => entry.complete);
       return roleResults.reviewReport.parse({ artifactId, ...result, readProgress: {reports, allReportsRead,
@@ -317,9 +320,13 @@ export function createResearchRoleTools(input: {
       schema: z.object({ offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(20) }).strict() })),
     read_artifact: () => roleResults.artifactPage.bind(tool(async ({ artifactId, offset, limit }) => {
       const artifact = requireInput(artifactId);
-      const material = scientificInput?.manuscript.artifactId === artifactId ? {...artifact,
-        claims: scientificInput.claims.map(claim => ({...claim, claimHash: relationClaimHash(claim)}))} : artifact;
-      return roleResults.artifactPage.parse({ artifactId, ...page(JSON.stringify(material), offset, limit) });
+      const claims = scientificInput?.manuscript.artifactId === artifactId
+        ? scientificInput.claims.map(claim => ({...claim, claimHash: relationClaimHash(claim)})) : artifact.claims;
+      const material = artifact.manuscript && claims ? {...artifact, output: null, claims,
+        manuscript: {...artifact.manuscript, latex: undefined}} : artifact;
+      const result = roleResults.artifactPage.parse({ artifactId, ...page(JSON.stringify(material), offset, limit) });
+      handoff.observe('read_artifact', offset, result);
+      return result;
     }, { name: 'read_artifact', description: '分页读取本次运行固定的已批准输入产物，保留内容和证据引用。writingContexts 是已留存的候选回执，不代表用于当前稿件或仍有效。',
       schema: z.object({ artifactId: z.string().min(1), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
     read_workspace_file: () => roleResults.workspaceRead.bind(tool(async ({ path, offset, limit }) => {
@@ -483,6 +490,10 @@ export function createResearchRoleTools(input: {
     const metadata = 'metadata' in original ? original.metadata : undefined;
     return tool(async args => {
       assertActive();
+      if (['start_experiment', 'start_figure', 'prepare_export'].includes(name)) {
+        const correction = handoff.readCorrection();
+        if (correction) throw new ToolInputParsingException(correction);
+      }
       const guardKnowledgeEffect = (): void => {
         if (name === 'prepare_writing_context') {
           const request = prepareWritingContextRequestSchema.omit({projectId: true}).parse(args);
@@ -575,6 +586,8 @@ export function createResearchRoleTools(input: {
           authorizeSources();
           assertWritingKnowledgeLeadsCurrent(input.repository, input.run.projectId, current.knowledgeLeads ?? []);
         }
+        handoff.remember({contextId: prepared.contextId, basisDigest: prepared.basisDigest,
+          sectionTitle: request.sectionTitle, anchorArtifactId: request.artifactId});
       }
       if (name === 'request_paper_deep_knowledge') {
         const request = paperDeepKnowledgeRequestSchema.omit({projectId: true}).parse(args);
@@ -598,8 +611,12 @@ const workerEffectClasses: Partial<Record<string, import('../../services/deep-ag
 };
 
 function page(content: string, offset: number, limit: number) {
-  return { content: content.slice(offset, offset + limit), totalChars: content.length,
-    nextOffset: offset + limit < content.length ? offset + limit : null };
+  let end = Math.min(content.length, offset + limit);
+  if (splitsSurrogatePair(content, end)) end--;
+  if (splitsSurrogatePair(content, offset) || end === offset && offset < content.length) {
+    throw new ToolInputParsingException('Use a returned nextOffset and limit >= 2 to avoid splitting a UTF-16 character.');
+  }
+  return {content: content.slice(offset, end), totalChars: content.length, nextOffset: end < content.length ? end : null};
 }
 
 function summarizeExperiment(run: { id: string; request: { requestId: string }; ownerRunId: string | null; status: string; error: string | null; artifactId: string | null; files: unknown[] }) {

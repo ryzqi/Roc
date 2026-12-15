@@ -1,5 +1,5 @@
 import {anonymousAcademicTransport} from '../fixtures/academic-transport.mjs';
-import {unknownExperiment, captureResearchArtifactVersions} from '../unit/fixtures/research-test-kit.mjs';
+import {unknownExperiment, captureResearchArtifactVersions, readRequiredInputs} from '../unit/fixtures/research-test-kit.mjs';
 import {syntheticExportPublicationReview} from '../fixtures/research-export-publication.mjs';
 import {zenodoProviderFixture} from '../fixtures/zenodo-provider.mjs';
 import assert from 'node:assert/strict';
@@ -1116,6 +1116,7 @@ ${source.replace('  const rows =', `
     }, undefined, anonymousAcademicTransport), library, async () => {});
   const capabilities = {invoke(name, input) {
     switch (name) {
+      case 'research.artifacts.inspectProduction': return productionInputs.inspect(input.projectId, input.artifactId);
       case 'research.literature.search': return imports.search(input);
       case 'research.literature.getSearch': return imports.readSearch(input);
       case 'research.library.addLiterature': return imports.add(input);
@@ -1234,6 +1235,7 @@ ${source.replace('  const rows =', `
       return {...prepared, async execute(input) {
         try {
           currentRun = input.run;
+          await readRequiredInputs(input);
           const tool = name => {
             const selected = input.tools.find(item => item.name === name);
             assert.ok(selected, `real role tool is missing: ${name}`);

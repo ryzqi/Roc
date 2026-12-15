@@ -31,6 +31,7 @@ before(async () => {
           onSubmit={values=>{window.submissions.push(values);setPending(true);}}/>;
       }
       const root=createRoot(document.getElementById('root'));let epoch=0;
+      window.unmountProject=()=>root.unmount();
       window.mountProject=mode=>{window.submissions=[];flushSync(()=>root.render(
         <MotionPreferenceProvider><Fixture key={++epoch} mode={mode}/></MotionPreferenceProvider>));};
     `});
@@ -46,7 +47,10 @@ before(async () => {
   await page.emulateMedia({reducedMotion: 'reduce'});
 });
 after(async () => {
-  try { await app?.close(); }
+  try {
+    await page?.evaluate(() => window.unmountProject?.());
+    await app?.close();
+  }
   finally { if (directory) await rm(directory, {recursive: true, force: true}); }
   assert.deepEqual(errors, []);
 });

@@ -21,7 +21,7 @@ import { z } from 'zod';
 
 import { createLiteratureTools, createLiteratureProcessingTools, literatureProcessingToolNames } from './literature-tools';
 import {createReviewTools, REVIEW_TOOL_DESCRIPTORS} from './review-tools';
-import {createResearchWorkflowTools, RESEARCH_WORKFLOW_TOOL_DESCRIPTORS} from './research-workflow-tools';
+import {createResearchWorkflowTools, RESEARCH_WORKFLOW_TOOL_DESCRIPTORS, workflowGuidance} from './research-workflow-tools';
 import {createResearchProposalTools, RESEARCH_PROPOSAL_TOOL_DESCRIPTORS} from './research-proposal-tools';
 import {createResearchResultTools, RESEARCH_RESULT_TOOL_DESCRIPTORS} from './research-result-tools';
 import {createResearchImpactTools, RESEARCH_IMPACT_TOOL_DESCRIPTORS} from './research-impact-tools';
@@ -130,18 +130,24 @@ const projectStatusResultSchema = z.discriminatedUnion('view', [
     failures: z.array(z.object({stage: researchStageSchema, status: z.string(), runId: z.string().nullable(), error: z.string()}).strict()),
     limitations: z.array(z.string())}).strict(),
   z.object({view: z.literal('runs'), readAt: z.string(), verification: z.literal('stored_receipt'),
-    data: z.union([statusRunSchema, z.object({runs: z.array(statusRunSchema), offset: z.number().int().min(0).max(199),
+    data: z.union([statusRunSchema.extend(researchStageRunSchema.pick({inputArtifactIds: true, handoff: true}).shape),
+      z.object({runs: z.array(statusRunSchema), offset: z.number().int().min(0).max(199),
       limit: z.number().int().min(1).max(50), nextOffset: z.number().int().nonnegative().nullable(),
       historyLimit: z.literal(200), historyLimitReached: z.boolean()}).strict()]),
     limitations: z.array(z.string()).optional()}).strict()
 ]);
 const projectStatusResult = defineToolResult(projectStatusResultSchema, {
-  handles: result => result.view === 'runs' && ('runId' in result.data || result.data.runs.length > 0) ? ['stage.runId'] : []
+  handles: result => {
+    if (result.view !== 'runs') return [];
+    if ('runs' in result.data) return result.data.runs.length ? ['stage.runId'] : [];
+    return ['stage.runId', ...(result.data.inputArtifactIds.length || result.data.outputArtifactIds.length ? ['artifact.artifactId'] : []),
+      ...(result.data.handoff?.writingContexts.length ? ['writing.contextId'] : [])];
+  }
 });
 
 const overviewResult = defineToolResult(overviewResultSchema);
 const artifactReadResult = defineToolResult(artifactReadResultSchema, {
-  handles: result => 'version' in result ? ['artifact.version'] : []
+  handles: result => 'version' in result ? ['artifact.version', ...(result.writingContexts?.length ? ['writing.contextId'] : [])] : []
 });
 const diagramResult = defineToolResult(researchDiagramResultSchema);
 const texLintResult = defineToolResult(texLintResultSchema);
@@ -342,7 +348,8 @@ export function createResearchTools(input: {
         createdAt: run.createdAt, parentRunId: run.parentRunId, retryOfRunId: run.retryOfRunId});
       if (request.runId !== undefined) {
         const run = await getRun(request.runId);
-        return projectStatusResult.parse({view: request.view, readAt: new Date().toISOString(), verification: 'stored_receipt', data: runStatus(run)});
+        return projectStatusResult.parse({view: request.view, readAt: new Date().toISOString(), verification: 'stored_receipt',
+          data: {...runStatus(run), inputArtifactIds: run.inputArtifactIds, ...(run.handoff && {handoff: run.handoff})}});
       }
       const offset = request.offset ?? 0, limit = request.limit ?? 10;
       // The existing repository exposes a recent-history window of at most 200,
@@ -360,11 +367,11 @@ export function createResearchTools(input: {
       metadata: {modelMetadataSource: 'roc', toolCatalog: {
         domain: 'stage', taskTags: ['overview', 'status'],
         aliases: ['项目状态', '阶段状态', 'research_overview', 'research_stage_runs'],
-        produces: ['stage.runId'], exemplars: [
+        produces: ['stage.runId', 'artifact.artifactId', 'writing.contextId'], exemplars: [
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'summary'}},
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'runs', offset: 0, limit: 10}}
       ]}},
-      description: '只读项目状态。summary 查阶段、闸门与失败；runs 按 runId 读回执，或分页读最近最多 200 次。stored_receipt 不验证当前文件。'
+      description: '只读项目状态。summary 查阶段、闸门与失败；runs 按 runId 读固定输入和回执，或分页读最近最多 200 次。handoff.reads 仅记录已完整返回的必读材料，缺回执不能推断已读。stored_receipt 不验证当前文件。'
     })),
     ...selectedResearchBinding(input.frozenToolNames, 'research_overview', name => overviewResult.bind(tool(async () => {
       const {project, snapshot, artifactCount} = await overview();
@@ -393,9 +400,11 @@ export function createResearchTools(input: {
       if (artifact.kind === 'manuscript') {
         const {snapshot} = researchArtifactInspectResultSchema.parse(await invoke('research.artifacts.inspect',
           {projectId, artifactId, expectedVersion: null}));
+        if (snapshot.artifact.projectId !== projectId || snapshot.artifact.id !== artifactId) throw new Error('research_artifact_project_mismatch');
         assertPageOffset(markdownOffset, 0, 'research_artifact_markdown_offset_out_of_range');
         assertPageOffset(claimsOffset, snapshot.claims.length, 'research_artifact_claims_offset_out_of_range');
-        return artifactReadResult.parse({artifact: artifactSummary(artifact), version: snapshot.version, hasContent: snapshot.manuscript != null,
+        return artifactReadResult.parse({artifact: artifactSummary(snapshot.artifact), version: snapshot.version, hasContent: snapshot.manuscript != null,
+          ...(snapshot.origin?.handoff && {writingContexts: snapshot.origin.handoff.writingContexts}),
           sections: snapshot.manuscript?.sections ?? [], claimsOffset, totalClaims: snapshot.claims.length,
           nextClaimsOffset: claimsOffset + claimsLimit < snapshot.claims.length ? claimsOffset + claimsLimit : null,
           claims: snapshot.claims.slice(claimsOffset, claimsOffset + claimsLimit)});
@@ -431,8 +440,8 @@ export function createResearchTools(input: {
     }, {
       name: 'research_read_artifact',
       metadata: toolDiscovery('stage', ['artifacts'], {prerequisites: ['research:research_list_artifacts'],
-        consumes: ['artifact.artifactId'], produces: ['artifact.version']}),
-      description: '用 artifactId 读取已保存产物。普通产物分别分页 markdown/claims；稿件返回章节、version 和完整 Claim 内容页。沿各自 next 偏移续读，版本变化则重读；无结构化内容时仅按返回的 path 读文件。',
+        consumes: ['artifact.artifactId'], produces: ['artifact.version', 'writing.contextId']}),
+      description: '用 artifactId 读取已保存产物。普通产物分别分页 markdown/claims；稿件返回章节、version 和完整 Claim 内容页。writingContexts 是成稿时的候选依据，用稿件 ID 和 contextId 调 research_inspect_writing 复核。沿各自 next 偏移续读，版本变化则重读。',
       schema: z.object({
         artifactId: z.string().trim().min(1).describe('Exact artifact ID from research_list_artifacts, a stage receipt, or an earlier artifact read; not a file path.'),
         markdownOffset: z.number().int().nonnegative().optional().describe('Zero-based UTF-16 character offset for non-manuscript markdown. Default 0; continue with nextMarkdownOffset.'),
@@ -605,8 +614,8 @@ export function createResearchTools(input: {
 function summarizeGateOutcome(decision: 'approve' | 'revise' | 'reject', snapshot: ResearchWorkflowSnapshot) {
   const stage = snapshot.stages.find((entry) => entry.stage === snapshot.currentStage);
   const next: Record<typeof decision, string> = {
-    approve: '闸门已通过，可以开始下一阶段。',
-    revise: '已要求修订，当前在修订阶段；改完正文后重跑修订阶段再走审稿闸门。',
+    approve: snapshot.projectStatus === 'completed' ? '最后一道闸门已通过，项目已完成。' : '闸门已通过，可以开始下一阶段。',
+    revise: '已要求修订。依据当前稿件和本轮报告运行修订阶段；修订稿获批后回到审稿阶段。',
     reject: '已退回，当前阶段需要重做。'
   };
   return gateResult.parse({
@@ -651,23 +660,9 @@ function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowS
     lastEvent: snapshot.lastEvent,
     stages: snapshot.stages.map((entry) => ({ stage: entry.stage, status: entry.status, artifacts: entry.artifactIds.length })),
     artifactCount,
-    nextAction: nextActionHint(snapshot, current?.status ?? null)
+    nextAction: workflowGuidance(snapshot).nextActions[0]?.instruction ??
+      (snapshot.projectStatus === 'completed' ? '项目已完成。' : '先核对当前阶段与人工闸门。')
   });
-}
-
-/** 与界面「当前下一步」同义的粗粒度提示，供模型决定该调用哪个工具，不替代界面文案。 */
-function nextActionHint(snapshot: ResearchWorkflowSnapshot, status: string | null): string {
-  if (status === 'ready') return '用 research_run_stage 开始当前阶段。';
-  if (status === 'running') return '按当前 runId 查看阶段运行回执，不重复启动。';
-  if (status === 'waiting_approval') return '用 research_approve_gate 请用户确认产物。';
-  if (status === 'failed' || status === 'blocked') return '核对阶段运行回执与阻塞原因，处理后再决定是否重试。';
-  if (status === 'paused') return '当前阶段已暂停；先确认是否继续。';
-  if (status === 'completed') {
-    const index = snapshot.stages.findIndex((entry) => entry.stage === snapshot.currentStage);
-    const next = snapshot.stages[index + 1];
-    return next === undefined ? '最后阶段已完成。' : `先确认工作流已进入 ${next.stage} 阶段，再决定是否运行。`;
-  }
-  return '先核对当前阶段与人工闸门。';
 }
 
 /** 阶段指令留空时用研究目标，与界面「没有手写指令就用研究目标」一致。 */

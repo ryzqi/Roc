@@ -21,6 +21,7 @@ before(async()=>{
     import {MotionPreferenceProvider} from './src/renderer/shared/motion-preference';
     import {SWRConfig} from 'swr';
     import {ProjectPortalView} from './src/renderer/project/ProjectPortalView';
+    import {installWindowLeaveGuard} from './src/renderer/app/window-leave';
     import {recordProjectVisit,readProjectView,uiStateKeys} from './src/renderer/app/ui-state';
     import {SessionListView} from './src/renderer/assistant/SessionListView';
     import {SearchPaletteModal} from './src/renderer/shell/SearchPaletteModal';
@@ -31,13 +32,27 @@ before(async()=>{
     const projects=[project('first','科学证据与可重复研究方法的完整验证计划'),project('second','图像与文本模型比较'),project('archived','已完成研究','archived')];
     window.transitions=[];const native=Element.prototype.startViewTransition;Element.prototype.startViewTransition=function(update){const vt=native.call(this,update);window.transitions.push(vt);return vt;};
     window.projectData=projects;window.opened=[];window.deleted=[];window.created=0;window.updates=[];
+    window.leaveReplies=[];
+    installWindowLeaveGuard({
+      onLeave:listener=>{window.leave=listener;},
+      replyToLeave:async reply=>{if(reply.step!=='ready')window.leaveReplies.push(reply);}
+    });
     window.projectPreferences={visit:recordProjectVisit,readView:readProjectView,recentKey:uiStateKeys.recentProjectIds};
     window.threadData=[{id:'one',kind:'chat',title:'分析实验方法和科学证据的可靠性与可重复性',goal:'',status:'completed',updatedAt:'2026-11-20T00:00:00Z'}, {id:'two',kind:'chat',title:'文献摘要',goal:'',status:'active',updatedAt:'2026-11-19T00:00:00Z'}];
-    const client={api:{research:{listProjects:async()=>ok(projects),createProject:async request=>{const created=project('created',request.title);projects.push({...created,...request});return ok({...created,...request});},updateProject:async request=>{window.updates.push(request);return ok({...projects.find(p=>p.id===request.id),...request});}},workspace:{selectFromDialog:async()=>ok({path:'/synthetic/new'})},tasks:{
+    const client={api:{research:{listProjects:async()=>ok(projects),createProject:async request=>{
+      if(window.rejectCreate)return {ok:false,error:{message:'工作目录已被占用'}};
+      const created=project('created',request.title);
+      projects.push({...created,...request});
+      return ok({...created,...request});
+    },updateProject:async request=>{window.updates.push(request);return ok({...projects.find(p=>p.id===request.id),...request});}},workspace:{selectFromDialog:async()=>ok({path:'/synthetic/new'})},tasks:{
       getSnapshot:async()=>{
         if(window.holdThreads) return new Promise(resolve=>{window.finishThreads=resolve;});
         return ok({threads:window.threadData});
-      },onUpdated:()=>()=>{},deleteThread:async({threadId})=>{window.deleted.push(threadId);return ok(null);}}}};
+      },onUpdated:listener=>{window.refreshThreads=listener;return ()=>{};},
+      deleteThread:async({threadId})=>{
+        window.deleted.push(threadId);
+        return new Promise(resolve=>{window.finishDelete=resolve;});
+      }}}};
     function Search(){const [query,setQuery]=useState('研究');return <SearchPaletteModal open onClose={()=>{}} query={query} onQueryChange={setQuery} groups={[{id:'project',label:'项目',status:'ready',items:projects.map(p=>({id:p.id,title:p.title,subtitle:p.description,onOpen:()=>window.opened.push(p.id)}))}]}/>;}
     function Chrome(){const [current,setCurrent]=useState(projects[0].id);return <WindowChrome
       projectId={current} projectName={projects.find(p=>p.id===current)?.title??null} projects={projects}
@@ -78,6 +93,100 @@ test('T1 creating a project opens only the new workspace and preserves the archi
   assert.equal(projects.at(-1).title, 'Latency study');
   assert.deepEqual(opened, ['created']);
   await report(t);
+});
+
+test('project validation focuses the first missing field and clears corrected errors in place', async t => {
+  t.after(() => page.reload());
+  await page.evaluate(() => mount('portal'));
+  await page.getByTestId('portal-new-project').click();
+  const title = page.getByTestId('project-form-title');
+  const goal = page.getByTestId('project-form-description');
+  const folder = page.getByTestId('project-form-pick-workspace');
+  const submit = page.getByTestId('project-form-submit');
+  await submit.click();
+  await expect(title).toBeFocused();
+  await expect(title).toHaveAccessibleDescription('请填写标题。');
+  await expect(folder).toHaveAccessibleDescription('请选择工作目录。');
+  await folder.click();
+  await expect(title).toHaveValue('new');
+  await expect(title).toHaveAttribute('aria-invalid', 'false');
+  await expect(folder).toHaveAttribute('aria-invalid', 'false');
+  await submit.click();
+  await expect(goal).toBeFocused();
+  await goal.fill('测试研究目标');
+  await expect(goal).toHaveAttribute('aria-invalid', 'false');
+  await expect(goal).toBeFocused();
+  await title.fill('研'.repeat(201));
+  await submit.click();
+  await expect(title).toBeFocused();
+  await title.fill('我的项目');
+  await expect(title).toHaveAttribute('aria-invalid', 'false');
+  assert.deepEqual(await page.evaluate(() => window.opened), []);
+  await submit.click();
+  await expect(page.getByTestId('portal-create-dialog')).toHaveCount(0);
+  assert.deepEqual(await page.evaluate(() => window.opened), ['created']);
+});
+
+test('failed creation keeps the draft and a fresh form no longer reports the old failure', async t => {
+  t.after(async () => {
+    await page.evaluate(() => window.mount('sessions'));
+    await page.reload();
+  });
+  await page.evaluate(() => {window.rejectCreate = true; mount('portal');});
+  const create = page.getByTestId('portal-new-project');
+  const title = page.getByTestId('project-form-title');
+  const goal = page.getByTestId('project-form-description');
+  const folder = page.getByTestId('project-form-pick-workspace');
+  await create.click();
+  await title.fill('试验');
+  await goal.fill('比较两组结果');
+  await page.getByTestId('project-form-submit').click();
+  await expect(folder).toBeFocused();
+  await folder.press('Enter');
+  await page.getByTestId('project-form-submit').click();
+  await expect(page.getByTestId('project-form-error')).toHaveText('工作目录已被占用');
+  await expect(goal).toHaveValue('比较两组结果');
+  await expect(title).toHaveValue('试验');
+  await page.keyboard.press('Escape');
+  await page.getByTestId('project-form-discard-confirm').click();
+  await expect(page.getByTestId('portal-create-dialog')).toHaveCount(0);
+  await create.click();
+  await expect(title).toHaveValue('');
+  await expect(page.getByTestId('project-form-error')).toHaveCount(0);
+  assert.deepEqual(await page.evaluate(() => window.opened), []);
+});
+
+test('a project draft survives native reload and can cancel or complete a window leave', {timeout:15000}, async t => {
+  t.after(async () => {
+    await page.evaluate(() => window.mount('sessions'));
+    await page.reload();
+  });
+  await page.evaluate(() => mount('portal'));
+  await page.getByTestId('portal-new-project').click();
+  const goal = page.getByTestId('project-form-description');
+  await goal.fill('未保存的研究目标');
+  const win = await app.browserWindow(page);
+  const blocked = await win.evaluate(({webContents}) => new Promise(resolve => {
+    webContents.once('will-prevent-unload', () => resolve(true));
+    webContents.once('did-finish-load', () => resolve(false));
+    webContents.reload();
+  }));
+  assert.equal(blocked, true);
+  await expect(goal).toHaveValue('未保存的研究目标');
+  await page.evaluate(() => window.leave({id:'first', step:'prepare', action:'close'}));
+  await expect(page.getByTestId('project-form-discard-cancel')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(goal).toHaveValue('未保存的研究目标');
+  await expect.poll(() => page.evaluate(() => window.leaveReplies)).toEqual([{id:'first',step:'prepare',allowed:false}]);
+  await page.evaluate(() => window.leave({id:'second', step:'prepare', action:'reload'}));
+  await page.getByTestId('project-form-discard-confirm').click();
+  await expect(page.getByTestId('portal-create-dialog')).toHaveCount(0);
+  await page.evaluate(() => window.leave({id:'second', step:'verify', action:'reload'}));
+  assert.deepEqual(await page.evaluate(() => window.leaveReplies.slice(1)), [
+    {id:'second',step:'prepare',allowed:true}, {id:'second',step:'verify',allowed:true}
+  ]);
+  assert.deepEqual(await page.evaluate(() => window.opened), []);
+  assert.equal(await page.evaluate(() => window.projectData.length), 3);
 });
 
 test('project menu searches one hundred titles, clears empty results and retains native keyboard closing',async()=>{
@@ -476,13 +585,72 @@ test('short viewports scroll the whole portal so zoom cannot hide every project'
   }
 });
 
+test('session deletion waits for a receipt, retries in place and returns to the filtered list', async t => {
+  t.after(() => page.reload());
+  await page.evaluate(() => mount('sessions'));
+  const search = page.getByLabel('搜索会话');
+  await search.fill('摘要');
+  await page.getByTestId('session-delete-two').click();
+  const dialog = page.getByTestId('session-delete-confirm');
+  const confirm = page.getByTestId('session-delete-confirm-confirm');
+  const cancel = page.getByTestId('session-delete-confirm-cancel');
+  await expect(cancel).toBeFocused();
+  await confirm.evaluate(button => {button.click(); button.click();});
+  await expect(confirm).toHaveAttribute('aria-busy', 'true');
+  await expect(cancel).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  assert.deepEqual(await page.evaluate(() => window.deleted), ['two']);
+  await page.evaluate(() => window.finishDelete({ok:false,error:{message:'会话正在运行'}}));
+  await expect(dialog.getByRole('alert')).toHaveText('会话正在运行');
+  await expect(confirm).toBeEnabled();
+  await cancel.click();
+  await expect(page.getByTestId('session-delete-two')).toBeFocused();
+  await page.getByTestId('session-delete-two').click();
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await confirm.click();
+  await page.evaluate(() => window.finishDelete({ok:false,error:{message:'暂时无法删除'}}));
+  await expect(dialog.getByRole('alert')).toHaveText('暂时无法删除');
+  await confirm.click();
+  await page.evaluate(() => window.finishDelete({ok:true,data:{deleted:true,threadId:'two'}}));
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('session-row-two')).toHaveCount(0);
+  await expect(search).toHaveValue('摘要');
+  await expect(search).toBeFocused();
+  assert.deepEqual(await page.evaluate(() => window.deleted), ['two','two','two']);
+});
+
+test('session refresh failure keeps the filtered history visible and retry preserves the query', async t => {
+  t.after(() => page.reload());
+  await page.evaluate(() => mount('sessions'));
+  const search = page.getByLabel('搜索会话');
+  await search.fill('摘要');
+  await expect(page.getByTestId('session-row-one')).toHaveCount(0);
+  await page.evaluate(() => {window.holdThreads = true; window.refreshThreads();});
+  await page.waitForFunction(() => typeof window.finishThreads === 'function');
+  await page.evaluate(() => window.finishThreads({ok:false,error:{message:'同步失败'}}));
+  await expect(page.getByTestId('session-list-error')).toContainText('同步失败');
+  await expect(page.getByTestId('session-row-two')).toBeVisible();
+  await expect(search).toHaveValue('摘要');
+  await page.evaluate(() => {window.holdThreads = false;});
+  await page.getByRole('button',{name:'重试'}).click();
+  await expect(page.getByTestId('session-list-error')).toHaveCount(0);
+  await expect(search).toHaveValue('摘要');
+  await search.press('Escape');
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(page.getByTestId('session-row-one')).toHaveAttribute('aria-current','true');
+});
+
 test('session search filters real titles, clearing preserves selection and empty state retains new action',async()=>{
   await page.evaluate(()=>mount('sessions'));
   await expect(page.getByTestId('session-row-one')).toBeVisible();
   await page.getByLabel('搜索会话').fill('摘要');
+  await expect(page.getByTestId('session-list')).toContainText('匹配 1 个会话');
   await expect(page.getByTestId('session-row-one')).toHaveCount(0);
   await expect(page.getByTestId('session-row-two')).toBeVisible();
   await page.getByRole('button',{name:'清空',exact:true}).click();
+  await expect(page.getByLabel('搜索会话')).toBeFocused();
   await expect(page.getByTestId('session-row-one')).toHaveAttribute('aria-current','true');
   await page.evaluate(()=>{window.threadData=[];mount('sessions');});
   await expect(page.getByTestId('sidebar-empty-sessions')).toBeVisible();

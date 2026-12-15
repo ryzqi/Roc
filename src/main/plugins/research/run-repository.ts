@@ -1,19 +1,20 @@
 import {researchNodeOutputSchema} from '../../../shared/schemas/research-task-graph';
 import {researchWorkerLease} from './execution/worker-context';
 import {readWritingContextReceipt, type WritingContextRecord} from './writing-context-receipt';
+import type {StageHandoff} from './stage-handoff';
 import {researchNodeLeaseSchema, researchTaskNodeSchema} from '../../../shared/schemas/research-task-graph';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Database } from 'better-sqlite3';
 import { z } from 'zod';
 
 import { researchArtifactSchema, researchProjectSchema, researchStageSchema } from '../../../shared/schemas/research';
-import { researchManuscriptSchema } from '../../../shared/schemas/research-evidence';
+import { researchClaimSchema, researchManuscriptSchema } from '../../../shared/schemas/research-evidence';
 import { researchIdeaCanvasSchema } from '../../../shared/schemas/research-ideas';
 import {
   researchArtifactContentSchema,
   researchStageOutputSchema,
   researchStagePolicySchema,
-  researchStageRunSchema
+  researchStageRunSchema, writingHandleSchema
 } from '../../../shared/schemas/research-runs';
 import type {
   ResearchArtifact, ResearchArtifactContent, ResearchStageOutput, ResearchStagePolicy, ResearchStageRun,
@@ -32,11 +33,6 @@ import {researchDispatchRequestHash} from '../../services/research-dispatch-cont
 import {executionInputVersionSchema} from '../../../shared/schemas/execution';
 import {scientificReviewInputSchema} from '../../../shared/schemas/research-scientific-review';
 
-const storedWritingHandleSchema = z.object({
-  contextId: z.string().min(1), basisDigest: z.string().regex(/^[a-f0-9]{64}$/u), sectionTitle: z.string().min(1).max(300),
-  anchorArtifactId: z.string().min(1), createdAt: z.string().min(1), freshness: z.literal('stored_not_rechecked')
-}).strict();
-
 const executionContextSchema = z.object({
   project: researchProjectSchema,
   skillInstructions: z.string(),
@@ -49,7 +45,8 @@ const executionContextSchema = z.object({
     output: researchStageOutputSchema.nullable(),
     manuscript: researchManuscriptSchema.nullable(),
     ideaCanvas: researchIdeaCanvasSchema.nullable(),
-    writingContexts: z.array(storedWritingHandleSchema).max(4).optional()
+    claims: researchClaimSchema.array().optional(),
+    writingContexts: z.array(writingHandleSchema).max(100).optional()
   }).strict())
 }).strict().refine(context => context.skillPin.stage === 'discovery' || context.skillInstructions.length > 0);
 
@@ -406,7 +403,7 @@ export class ResearchRunRepository {
     this.saveRun({ ...run, modelVersion });
   }
 
-  complete(id: string, projectId: string, value: unknown): ResearchStageRun {
+  complete(id: string, projectId: string, value: unknown, handoff?: StageHandoff): ResearchStageRun {
     let output = researchStageOutputSchema.parse(value);
     const lease = researchWorkerLease();
     return this.research.tasks.graph.commit(lease, () => {
@@ -425,12 +422,14 @@ export class ResearchRunRepository {
         output = researchStageOutputSchema.parse({...output, markdown: output.markdown + searchPlanReviewMarkdown(output.searchPlan)});
       } else if (output.searchPlan !== undefined) throw new Error('research_search_plan_stage_invalid');
       if (output.ideaCanvas !== undefined && run.outputKind !== 'idea_canvas') throw new Error('research_idea_canvas_stage_invalid');
+      const receipt = handoff?.receipt(output);
       const artifacts = this.outputArtifacts(run, output);
       const timestamp = this.now();
       for (const artifact of artifacts) this.attachOutput(run, artifact, output, timestamp);
       const outputArtifactIds = [...run.outputArtifactIds];
       for (const artifact of artifacts) if (!outputArtifactIds.includes(artifact.id)) outputArtifactIds.push(artifact.id);
-      const completed: ResearchStageRun = { ...run, status: 'completed', outputArtifactIds, endedAt: timestamp };
+      const completed: ResearchStageRun = { ...run, status: 'completed', outputArtifactIds, endedAt: timestamp,
+        ...(receipt && {handoff: receipt}) };
       this.saveRun(completed);
       if (run.parentRunId !== null) {
         const parent = this.get(run.parentRunId, projectId);
@@ -620,12 +619,21 @@ export class ResearchRunRepository {
         .filter(artifact => selection === null || selection.includes(artifact.id))
         .filter((artifact) => stage !== 'review' || artifact.kind !== 'review_report')
         .filter((artifact) => cycle === null || artifact.kind !== 'manuscript' || artifact.id === cycle.manuscriptArtifactId)
-        .filter((artifact) => stage !== 'revision' || artifact.kind !== 'review_report' || cycle?.reportArtifactIds.includes(artifact.id))
+        .filter(artifact => cycle === null || artifact.kind !== 'review_report' || cycle.reportArtifactIds.includes(artifact.id))
         .map((artifact) => {
+          const content = this.getArtifactContent(projectId, artifact.id);
+          // The saved sections, not the author's original model response, define the approved body.
+          if (artifact.id === cycle?.manuscriptArtifactId && stage !== 'review') {
+            const {manuscript, claims} = this.research.manuscripts.inspectBundle({projectId, artifactId: artifact.id});
+            const handles = stage === 'revision' && content ? this.get(content.runId, projectId).handoff?.writingContexts : undefined;
+            const writingContexts = stage === 'export' ? [] : handles?.length ? handles : this.storedWritingHandles(projectId, artifact.id, 4);
+            return {artifact, output: null, manuscript, ideaCanvas: null, claims,
+              ...(writingContexts.length ? {writingContexts} : {})};
+          }
           const writingContexts = remainingWritingHandles > 0
             ? this.storedWritingHandles(projectId, artifact.id, Math.min(remainingWritingHandles, 4)) : [];
           remainingWritingHandles -= writingContexts.length;
-          return {artifact, output: this.getArtifactContent(projectId, artifact.id)?.output ?? null,
+          return {artifact, output: content?.output ?? null,
             manuscript: this.research.manuscripts.getManuscript(artifact.id), ideaCanvas: this.research.ideas.get(artifact.id),
             ...(writingContexts.length ? {writingContexts} : {})};
         });

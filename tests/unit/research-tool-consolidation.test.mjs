@@ -56,6 +56,7 @@ function snapshot() {
     lastError: `${stage}: ${longError}`}))};
 }
 const stageRun = index => ({id: `run-${index}`, taskId: `task-${index}`, projectId: 'project', stage: 'writing',
+  inputArtifactIds: ['notes'],
   status: 'failed', role: 'writer', outputKind: 'manuscript', error: longError, outputArtifactIds: ['paper'],
   createdAt: time, startedAt: time, endedAt: time, parentRunId: null, retryOfRunId: 'run-prior'});
 const job = (overrides = {}) => ({id: 'job', projectId: 'project', libraryItemId: 'item', title: 'Paper', generation: 'generation',
@@ -277,7 +278,8 @@ test('run lookup preserves runId, errors and receipt time; list pages expose the
   const read = c.get('research_project_status');
   const single = await read.invoke({view: 'runs', runId: 'run-204'});
   const legacy = await c.get('research_stage_runs').invoke({runId: 'run-204'});
-  assert.deepEqual(single.data, {...legacy, projectId: 'project', createdAt: time, parentRunId: null, retryOfRunId: 'run-prior'});
+  assert.deepEqual(single.data, {...legacy, projectId: 'project', createdAt: time, parentRunId: null, retryOfRunId: 'run-prior', inputArtifactIds: ['notes']});
+  assert.equal(single.data.handoff, undefined, 'historical runs do not claim observed reads');
   assert.equal(single.verification, 'stored_receipt'); assert.equal(single.data.error, longError);
   await assertDeclaredOutput(read, single);
   let offset = 0, page; const ids = [];

@@ -13,6 +13,7 @@ import type {ScientificSourceRef} from '../../../shared/schemas/research-scienti
 import type {ResearchRepository} from './repository';
 import type {ResearchArtifact, ResearchClaim} from '../../../shared/types';
 import {checkWritingClaim, writingIssue} from './writing-grounding';
+import {writingSectionKey} from './stage-handoff';
 import {indexedPaperBlocks} from './paper-ir';
 import {readWritingContextReceipt, writingContextBasis, type WritingContextRecord} from './writing-context-receipt';
 import {writingWikiNavigation, wikiFocusDocuments, wikiWritingFocusBudgetMs, wikiWritingPaperLimit} from './writing-wiki-navigation';
@@ -30,7 +31,6 @@ const unique = <T>(values: T[]): T[] => [...new Map(values.map(value => [hash(va
 const errorCode = (error: unknown): string => error instanceof Error ? error.message.split(':')[0] : 'unknown';
 const anchorChanged = '写作材料锚点状态或内容已改变。';
 const goalChanged = '项目研究目标已改变。';
-const writingSectionKey = (title: string): string => title.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
 const durableAnchorDigest = (artifact: ResearchArtifact): string => {
   // Creating paragraphs updates a draft's timestamp as part of the expected writing flow.
   // Preparation's in-flight guard still compares the complete artifact; approved inputs stay strict.

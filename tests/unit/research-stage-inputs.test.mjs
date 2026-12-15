@@ -4,11 +4,55 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {after, before, test} from 'node:test';
 import Database from 'better-sqlite3';
-import {withResearchTestWorker, createResearchFixture, loadResearchTestApi, unknownExperiment} from './fixtures/research-test-kit.mjs';
+import {withResearchTestWorker, createResearchFixture, loadResearchTestApi, unknownExperiment,
+  captureResearchArtifactVersions, createResearchTestRoleTools, readRequiredInputs} from './fixtures/research-test-kit.mjs';
+import {createScientificReviewFixture} from './fixtures/scientific-review.mjs';
 
 let api;
 before(async () => { api = await loadResearchTestApi(); });
 after(() => api.dispose());
+
+test('revision reads the approved body and current panel, not the author work log', async () => {
+  const f = createScientificReviewFixture(api);
+  try {
+    f.complete();
+    const projectId = f.project.id;
+    f.repository.transitionWorkflow({projectId, expectedStage:'review', action:'approve', reviewDecision:'revise',
+      expectedArtifactVersions:captureResearchArtifactVersions(f.repository, projectId)});
+    const cycle = f.repository.reviews.get(projectId);
+    const queued = f.repository.runs.begin({projectId,expectedStage:'revision',instruction:'Revise Results',requestId:'revise-1'});
+    const run = f.worker(queued.id, id => f.repository.runs.get(id, projectId));
+    const context = f.repository.runs.getContext(run.id), handoff = new api.StageHandoff(run, context);
+    const tools = createResearchTestRoleTools(api, {run, context, handoff, repository:f.repository,
+      capabilities:{}, signal:new AbortController().signal});
+    const reader = tools.find(tool => tool.name === 'read_artifact');
+    const first = await reader.invoke({artifactId:f.artifactId,offset:0,limit:16});
+    assert.equal(handoff.nextOffset(f.artifactId),first.nextOffset);
+    const rest = await reader.invoke({artifactId:f.artifactId,offset:first.nextOffset,limit:8000});
+    const material = JSON.parse(first.content + rest.content);
+    assert.equal(material.output, null);
+    assert.deepEqual(material.manuscript.sections, [{title:'Results',claimIds:[f.claim.id]}]);
+    assert.deepEqual(material.claims, [f.claim]);
+    assert.equal(cycle.reportArtifactIds.length, 4);
+    assert.deepEqual(new Set(handoff.pending().map(read => read.artifactId)), new Set(cycle.reportArtifactIds));
+    await readRequiredInputs({handoff, tools});
+    assert.deepEqual(handoff.pending(), []);
+  } finally {f.close();}
+});
+
+test('writing requires only direct material; production metadata and gaps do not count as a full summary', () => {
+  const inputs = ['discovery','reading','planning','experiment','figure'].map(stage => ({artifact:{stage,id:stage,
+    kind:stage === 'experiment' ? 'experiment_run' : stage}}));
+  const handoff = new api.StageHandoff({stage:'writing'}, {inputs});
+  assert.deepEqual(handoff.pending().map(read => read.artifactId), ['reading','planning','experiment','figure']);
+  const page = {artifactId:'figure',content:'abcd',totalChars:8};
+  handoff.observe('read_artifact',0,{...page,content:'abcdefgh'});
+  handoff.observe('inspect_production_input',4,page);
+  assert.equal(handoff.nextOffset('figure'),0);
+  handoff.observe('inspect_production_input',0,{...page,content:'abcde'});
+  assert.equal(handoff.nextOffset('figure'),null);
+  assert.throws(() => handoff.receipt({sections:[]}), /inputs_unread/);
+});
 
 test('the frozen stage material includes canonical manuscript section names and paragraph order with the same timestamp', async () => {
   const f = createResearchFixture(api, 'writing');

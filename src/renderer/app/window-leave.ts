@@ -24,7 +24,7 @@ export function installWindowLeaveGuard(bridge: RocPreloadApi['window']): void {
     }
     pending = id;
     // Exiting the document leaves every project surface. No route is actually written.
-    requestNavigation(parseAppRoute(new URLSearchParams()), () => reply(true), () => reply(false));
+    requestNavigation(parseAppRoute(new URLSearchParams()), () => reply(true), () => reply(false), 'window');
   });
   void bridge.replyToLeave({step: 'ready'});
 }

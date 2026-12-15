@@ -1,7 +1,7 @@
 import {ListMotion} from '../shared/ListMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useScrollPause} from '../shared/hooks/use-scroll-pause';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {Messages} from 'reicon-react/icons/Messages';
 import {Plus} from 'reicon-react/icons/Plus';
 import {Search} from 'reicon-react/icons/Search';
@@ -44,9 +44,22 @@ export function SessionListView({
   const motionRoot = useRef<HTMLDivElement>(null);
   const scrollPause = useScrollPause<HTMLUListElement>();
   const threads = useChatThreads(client);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
-  const shown = threads.threads.filter(thread => thread.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  const needle = query.trim().toLocaleLowerCase();
+  const shown = needle ? threads.threads.filter(thread => thread.title.toLocaleLowerCase().includes(needle)) : threads.threads;
   const [pendingDelete, setPendingDelete] = useState<{ id: string; title: string } | null>(null);
+  const focusAfterDelete = useRef(false);
+  useEffect(() => {
+    if (pendingDelete === null && focusAfterDelete.current) {
+      focusAfterDelete.current = false;
+      searchRef.current?.focus({preventScroll: true});
+    }
+  }, [pendingDelete]);
+  const clearQuery = (): void => {
+    setQuery('');
+    searchRef.current?.focus({preventScroll: true});
+  };
 
   return (
     <div ref={motionRoot} className="session-browser flex h-full min-h-0 flex-col" data-testid="session-list">
@@ -60,17 +73,18 @@ export function SessionListView({
           <DesktopIcon glyph={Plus} />
           <span className="text-[length:var(--font-meta-size)]">新建会话</span>
         </button>
-        {threads.status === 'ready' || threads.threads.length > 0 ? <span className="min-w-0 flex-1 truncate text-ink-muted text-[length:var(--font-micro-size)]">
-          {threads.threads.length} 个会话
+        {threads.hasSnapshot ? <span role="status" className="min-w-0 flex-1 truncate tabular-nums text-ink-muted text-[length:var(--font-meta-size)]">
+          {needle ? '匹配 ' : ''}{shown.length.toLocaleString('zh-CN')} 个会话
         </span> : null}
       </div>
-      {threads.status === 'loading' && threads.threads.length === 0 ? (
+      {threads.status === 'loading' && !threads.hasSnapshot ? (
         <p className="px-3 py-4 text-ink-muted" role="status" data-testid="session-list-loading">
           正在读取会话…
         </p>
       ) : threads.error !== null ? (
         <div className="px-3 py-4">
-          <p role="alert" className="text-[var(--st-bad)] text-[length:var(--font-meta-size)]" data-testid="session-list-error">
+          <p role="alert" className="wrap-anywhere text-status-danger-ink text-[length:var(--font-meta-size)]" data-testid="session-list-error">
+            {threads.hasSnapshot ? '刷新会话失败，保留上次结果。' : null}
             {threads.error}
           </p>
           <button
@@ -81,12 +95,20 @@ export function SessionListView({
             <span className="text-[length:var(--font-meta-size)]">重试</span>
           </button>
         </div>
-      ) : <>
-      <label className="session-search">
+      ) : null}
+      {threads.hasSnapshot ? <>
+      <div className="session-search">
         <DesktopIcon glyph={Search}/>
-        <input aria-label="搜索会话" placeholder="搜索会话" value={query} onChange={event => setQuery(event.target.value)}/>
-        {query ? <button className="ui-press" type="button" onClick={() => setQuery('')}>清空</button> : null}
-      </label>
+        <input ref={searchRef} aria-label="搜索会话" placeholder="搜索会话标题" enterKeyHint="search" value={query}
+          onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== 'Escape' || !query || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+            event.preventDefault();
+            event.stopPropagation();
+            clearQuery();
+          }}/>
+        {query ? <button className="ui-press" type="button" onClick={clearQuery}>清空</button> : null}
+      </div>
       {threads.threads.length === 0 ? <EmptyState compact icon={Messages} title="暂无会话" testId="sidebar-empty-sessions"/> : null}
       {threads.threads.length > 0 && shown.length === 0 ? <p role="status" className="px-3 py-4 text-ink-muted">没有匹配的会话</p> : null}
       <ListMotion regionRef={motionRoot} scope={client} ids={shown.map(thread => thread.id)}>
@@ -127,33 +149,27 @@ export function SessionListView({
         })}
       </ul>
       </ListMotion>
-      </>}
-
-      {threads.removeError === null ? null : (
-        <p role="alert" className="px-3 pb-2 text-[var(--st-bad)] text-[length:var(--font-micro-size)]">
-          {threads.removeError}
-        </p>
-      )}
+      </> : null}
 
       <ConfirmDialog
         open={pendingDelete !== null}
         title="删除会话？"
-        message={`将删除「${pendingDelete?.title ?? ''}」的全部消息记录。`}
-        detail="该操作不可恢复。"
+        message={`将永久删除「${pendingDelete?.title ?? ''}」及其消息、草稿和运行记录。`}
+        detail="与此会话关联的后台任务也会删除，无法恢复。"
         confirmLabel="删除会话"
+        pending={threads.removing !== null}
+        error={threads.removeError}
         tone="destructive"
         testId="session-delete-confirm"
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={() => {
-          const target = pendingDelete;
+        onCancel={() => {
+          threads.clearRemoveError();
           setPendingDelete(null);
-          if (target !== null) {
-            void threads.remove(target.id).then((ok) => {
-              if (ok) {
-                onThreadDeleted(target.id);
-              }
-            });
-          }
+        }}
+        onConfirm={async () => {
+          if (!pendingDelete || !(await threads.remove(pendingDelete.id))) return;
+          focusAfterDelete.current = true;
+          setPendingDelete(null);
+          onThreadDeleted(pendingDelete.id);
         }}
       />
     </div>

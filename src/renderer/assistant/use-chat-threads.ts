@@ -32,12 +32,14 @@ export type ChatThreadRow = {
 
 export type ChatThreadsState = {
   status: 'loading' | 'ready' | 'error';
+  hasSnapshot: boolean;
   threads: ChatThreadRow[];
   error: string | null;
   reload: () => void;
   remove: (threadId: string) => Promise<boolean>;
   removing: string | null;
   removeError: string | null;
+  clearRemoveError: () => void;
 };
 
 function toRow(thread: TaskThread): ChatThreadRow {
@@ -130,11 +132,13 @@ export function useChatThreads(client: RocClient): ChatThreadsState {
 
   return {
     status: resource.status === 'idle' ? 'loading' : resource.status,
+    hasSnapshot: resource.data !== null,
     threads,
     error: resource.error,
     reload,
     remove,
     removing,
-    removeError
+    removeError,
+    clearRemoveError: () => setRemoveError(null)
   };
 }

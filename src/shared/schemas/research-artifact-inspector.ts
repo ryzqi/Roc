@@ -25,7 +25,7 @@ export const researchArtifactLinksSchema = researchArtifactLinkSchema.array().mi
   links => new Set(links.map(link => link.artifactId)).size === links.length, 'Artifact links must be unique.');
 export const researchArtifactOriginSchema = researchStageRunSchema.pick({
   id: true, taskId: true, stage: true, status: true, providerId: true, modelId: true,
-  modelVersion: true, skillHash: true, inputArtifactIds: true
+  modelVersion: true, skillHash: true, inputArtifactIds: true, handoff: true
 });
 export const researchArtifactInspectionBodySchema = z.object({
   artifact: researchArtifactSchema, projectStatus: researchProjectSchema.shape.status,

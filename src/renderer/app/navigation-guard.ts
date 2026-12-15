@@ -4,6 +4,7 @@ export const BEFORE_NAVIGATE = 'roc:before-navigate';
 type Decision = {show: (resume: () => void) => void; dismiss: () => void};
 export type NavigationRequest = {
   next: AppRoute;
+  source: 'route' | 'window';
   /** Async work can start immediately. Only one editor may ask for a decision at a time. */
   defer: () => () => void;
   confirm: (show: Decision['show'], dismiss: Decision['dismiss']) => void;
@@ -18,7 +19,9 @@ export function cancelNavigation(): void {
 }
 
 /** Each editor releases only its own turn. A newer destination retires the entire queue. */
-export function requestNavigation(next: AppRoute, proceed: () => void, onCancel?: () => void): void {
+export function requestNavigation(
+  next: AppRoute, proceed: () => void, onCancel?: () => void, source: NavigationRequest['source'] = 'route'
+): void {
   cancelNavigation();
   const queue: Decision[] = [];
   let current: Decision | undefined;
@@ -42,6 +45,7 @@ export function requestNavigation(next: AppRoute, proceed: () => void, onCancel?
   };
   const request: NavigationRequest = {
     next,
+    source,
     isCurrent: () => active === request && !event.defaultPrevented,
     cancel: () => {
       if (active !== request) return;

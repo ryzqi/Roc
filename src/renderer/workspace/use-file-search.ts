@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FileNameSearchResult, FileSearchResult } from '../../shared/types';
 import type { IpcLikeResult } from '../app/loaded-state';
 import type { RocClient } from '../shared/roc-client';
 import { useDebouncedValue } from '../app/use-debounced-value';
+import { useAsyncResource } from '../app/use-async-resource';
 import { searchFileContents, searchFileNames } from './workspace-store';
 
 /**
@@ -27,71 +27,27 @@ export type QueryState<Result> = {
   reload: () => void;
 };
 
-/** The empty payload a failed search degrades to, so `data` stays non-null. */
-const EMPTY_NAMES: FileNameSearchResult = { query: '', matches: [], truncated: false };
-const EMPTY_CONTENTS: FileSearchResult = { query: '', matches: [], truncated: false };
-
-/**
- * Runs one debounced query against a variable key.
- *
- * `key` is the bound workspace path: when it changes the result resets instead of
- * showing the previous workspace's matches.
- */
+/** Debounce the request, but retire the previous matches as soon as the user types. */
 function useDebouncedQuery<Result>(
   key: string | null,
   query: string,
-  run: (query: string) => Promise<IpcLikeResult<Result>>,
-  emptyResult: Result
+  run: (query: string) => Promise<IpcLikeResult<Result>>
 ): QueryState<Result> {
-  const debouncedQuery = useDebouncedValue(query, FILE_SEARCH_DEBOUNCE_MS);
-  const [state, setState] = useState<{ key: string | null; status: QueryState<Result>['status']; data: Result | null; error: string | null }>({
-    key,
-    status: 'idle',
-    data: null,
-    error: null
-  });
-  const [nonce, setNonce] = useState(0);
-  const trimmed = debouncedQuery.trim();
-
-  useEffect(() => {
-    if (key === null || trimmed.length === 0) {
-      setState({ key, status: 'idle', data: null, error: null });
-      return;
-    }
-    let cancelled = false;
-    setState((current) => ({ key, status: 'loading', data: current.key === key ? current.data : null, error: null }));
-    void (async () => {
-      const result = await run(trimmed);
-      if (cancelled) {
-        return;
-      }
-      if (!result.ok) {
-        setState({ key, status: 'error', data: emptyResult, error: result.error.message });
-        return;
-      }
-      setState({ key, status: 'ready', data: result.data, error: null });
-    })().catch((cause: unknown) => {
-      if (cancelled) return;
-      setState({ key, status: 'error', data: emptyResult, error: cause instanceof Error ? cause.message : '搜索文件失败' });
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [key, trimmed, nonce, run, emptyResult]);
-
-  const reload = useCallback(() => setNonce((value) => value + 1), []);
-  return useMemo(() => ({
-    status: state.key === key ? state.status : key === null || trimmed.length === 0 ? 'idle' : 'loading',
-    data: state.key === key ? state.data : null,
-    error: state.key === key ? state.error : null,
-    reload
-  }), [state, key, trimmed, reload]);
+  const trimmed = query.trim();
+  const debounced = useDebouncedValue(trimmed, FILE_SEARCH_DEBOUNCE_MS);
+  const enabled = key !== null && trimmed.length > 0;
+  const waiting = enabled && trimmed !== debounced;
+  const resource = useAsyncResource(
+    enabled && !waiting ? JSON.stringify([key, trimmed]) : null,
+    () => run(trimmed),
+    { label: '搜索文件' }
+  );
+  return waiting ? { ...resource, status: 'loading' } : resource;
 }
 
 /** Sidebar file tab: name-only search. */
 export function useFileNameSearch(client: RocClient, key: string | null, query: string): QueryState<FileNameSearchResult> {
-  const run = useCallback((value: string) => searchFileNames(client, value), [client]);
-  return useDebouncedQuery<FileNameSearchResult>(key, query, run, EMPTY_NAMES);
+  return useDebouncedQuery(key, query, value => searchFileNames(client, value));
 }
 
 export type FileSearchGroups = {
@@ -109,10 +65,8 @@ export type FileSearchGroups = {
  * the palette's "each group degrades on its own" rule.
  */
 export function useFileSearchGroups(client: RocClient, key: string | null, query: string): FileSearchGroups {
-  const nameRun = useCallback((value: string) => searchFileNames(client, value), [client]);
-  const contentRun = useCallback((value: string) => searchFileContents(client, value), [client]);
-  const names = useDebouncedQuery<FileNameSearchResult>(key, query, nameRun, EMPTY_NAMES);
-  const contents = useDebouncedQuery<FileSearchResult>(key, query, contentRun, EMPTY_CONTENTS);
+  const names = useFileNameSearch(client, key, query);
+  const contents = useDebouncedQuery(key, query, value => searchFileContents(client, value));
 
   return {
     names: names.data,
