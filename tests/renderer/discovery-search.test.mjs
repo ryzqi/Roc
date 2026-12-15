@@ -7,7 +7,7 @@ import electronPath from 'electron';
 import { _electron, expect } from './fixtures/electron.mjs';
 import tailwindcss from '@tailwindcss/vite';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
-import {checkUxContract, recordActivations} from './fixtures/ux-baseline.mjs';
+import {recordActivations} from './fixtures/ux-baseline.mjs';
 
 let directory, app, page;
 const errors = [];
@@ -24,13 +24,15 @@ before(async () => {
     const record=id=>({id,title:'Paper '+id,authors:['Author'],publishedYear:2026,openAccessUrl:null,
       abstract:'Abstract for '+id+'. '.repeat(160),doi:'10.1234/'+id,url:'https://example.invalid/'+id});
     const candidate=id=>({candidateId:id,identity:id,record:record(id),archived:id==='archived',
-      matchedLibraryItemId:id==='known'?'existing':null,conflicts:[],identityConflicts:[],versionRelations:[],
+      matchedLibraryItemId:id==='known'?'existing':id==='archived'?'saved':null,conflicts:[],identityConflicts:[],versionRelations:[],
       origins:[{source:'crossref',rank:1,externalId:id,record:record(id),review:{publicationType:null,copies:[],updates:[],retraction:{status:id==='second' && window.mixed?'retracted':'unknown'}}}]});
-    window.searches=[]; window.imports=[]; window.pages=[];
+    window.restores=[]; window.searches=[]; window.imports=[]; window.pages=[];
     const progressListeners=new Set();
     window.progressListeners=()=>progressListeners.size;
     window.emitProgress=event=>{for(const listener of progressListeners)listener(event);};
     const client={api:{research:{
+      getLibraryItem:async ({id})=>({ok:true,data:{id,revision:3,archived:!window.restores.length,projectIds:['other']}}),
+      archiveLibraryItem:async input=>{window.restores.push(input);return {ok:true,data:{...input,projectIds:['other']}};},
       onLiteratureSearchProgress:listener=>{progressListeners.add(listener);return()=>progressListeners.delete(listener);},
       searchLiterature:async input=>{window.searches.push(input);if(window.holdSearch)await new Promise(resolve=>{window.finishSearch=resolve;});
         if(window.failSearch)return {ok:false,error:{message:'Synthetic search unavailable'}};
@@ -46,12 +48,16 @@ before(async () => {
         return {ok:true,data:{searchId:input.searchId,status:'complete',total:65,nextOffset:input.offset===30?60:null,
           candidates:Array.from({length:Math.min(30,65-input.offset)},(_,i)=>candidate('paged-'+(input.offset+i))),sources:[],warnings:[],truncated:false}};},
       addLiterature:async input=>{window.imports.push(input);if(window.holdImport)await new Promise(resolve=>{window.finishImport=resolve;});
+        if(window.linkFails){window.linkFails=false;return {ok:false,error:{message:'项目关联失败'}};}
+        if(window.rearchived)return {ok:true,data:{operationId:'import-archived',status:'partial',
+          counts:{created:0,linked:0,alreadyPresent:0,skippedArchived:1,failed:0,cancelled:0,notProcessed:0},
+          items:[{entryKey:'archived',libraryItemId:'saved',inputPositions:[0],disposition:'skipped_archived',errorCode:null}]}};
         if(window.acceptImport)return {ok:true,data:{operationId:'import-'+window.imports.length,status:'completed',
           counts:{created:input.entries.length,linked:0,alreadyPresent:0,skippedArchived:0,failed:0,cancelled:0,notProcessed:0},
-          items:input.entries.map(({candidateId},index)=>({entryKey:candidateId,inputPositions:[index],disposition:'created',errorCode:null}))}};
+          items:input.entries.map(({candidateId},index)=>({entryKey:candidateId,libraryItemId:window.missingId?null:candidateId==='archived'?'saved':candidateId,inputPositions:[index],disposition:'created',errorCode:null}))}};
         return {ok:true,data:{operationId:'import-one',status:'partial',
         counts:{created:1,linked:0,alreadyPresent:0,skippedArchived:0,failed:1,cancelled:0,notProcessed:0},
-        items:[{entryKey:'first',inputPositions:[0],disposition:'created',errorCode:null},
+        items:[{entryKey:'first',libraryItemId:'first',inputPositions:[0],disposition:'created',errorCode:null},
           {entryKey:'second',inputPositions:[1],disposition:'failed',errorCode:window.mixed?'fixture_unavailable':'source_expired'}]}};}
     }}};
     function Harness(){const [projectId,setProject]=useState('fixture');window.setProject=setProject;
@@ -59,7 +65,7 @@ before(async () => {
       const [settingsOpen,setSettingsOpen]=useState(false);
       const store={client,projectId,items:[{id:'existing'}],reload(){}};const actions=useLiteratureImportActions({store});
       return <><button onClick={()=>setSettingsOpen(true)}>打开设置</button>
-        <ViewActivity active={active}><DiscoverySearch store={store} actions={actions} writable onOpenLibrary={()=>window.openedLibrary=true}/></ViewActivity>
+        <ViewActivity active={active}><DiscoverySearch store={store} actions={actions} writable onOpenLibrary={id=>{window.openedItem=id;window.openedLibrary=true;}}/></ViewActivity>
         <ModalShell open={settingsOpen} onClose={()=>setSettingsOpen(false)} title="设置" testId="discovery-settings">
           <input aria-label="设置草稿" />
         </ModalShell></>;}
@@ -297,7 +303,7 @@ for (const retry of [false, true]) {
     await page.getByRole('button', {name: '查看文献库', exact: true}).click();
     assert.equal(await page.evaluate(() => window.openedLibrary), true);
     await report(t);
-    if (!retry) checkUxContract(t, {unavailableCheckboxes: count}, {unavailableCheckboxes: 0}, {unavailableCheckboxes: 2});
+    assert.equal(count, 0);
   });
 }
 
@@ -316,7 +322,8 @@ test('explicit discovery search reports partial sources and excludes known proje
   await expect(limited.getByText('请求受限', {exact: true})).toBeVisible();
   await expect(limited.getByText('30 秒后可重试', {exact: true})).toBeVisible();
   await expect(limited.getByText('（rate_limit）', {exact: true})).toBeVisible();
-  await expect(page.getByRole('button', { name: '已在文献库', exact: true })).toBeDisabled();
+  await page.getByTestId('literature-import-hit-known').click();
+  assert.equal(await page.evaluate(() => window.openedItem), 'existing');
   await page.getByLabel('选择可添加文献').check();
   await expect(page.getByTestId('discovery-add-selected')).toHaveText('加入文献库（2 篇）');
   await page.getByTestId('discovery-add-selected').click();
@@ -333,4 +340,87 @@ test('explicit discovery search reports partial sources and excludes known proje
   assert.equal(captured.imported.ingestionPolicy, 'fulltext_auto');
   await page.getByRole('button', { name: '查看文献库', exact: true }).click();
   assert.equal(await page.evaluate(() => window.openedLibrary), true);
+});
+
+test('UX-16 keyboard import keeps the row available and does not steal focus after editing resumes', async () => {
+  await page.reload();
+  await page.evaluate(() => {window.mixed = window.acceptImport = true;});
+  const query = page.getByLabel('研究主题或关键词');
+  await query.fill('preserved');
+  await page.getByTestId('discovery-submit').click();
+  const row = page.getByTestId('literature-import-hit-first');
+  await page.getByLabel('选择 Paper first').check();
+  await row.press('Enter');
+  await expect(row).toHaveText('打开');
+  await expect(row).toBeFocused();
+  await expect(page.getByLabel('选择 Paper first')).toHaveCount(0);
+  await expect(page.getByTestId('discovery-add-selected')).toHaveCount(0);
+  await page.evaluate(() => {window.holdImport = true;});
+  const second = page.getByTestId('literature-import-hit-second');
+  await second.press('Enter');
+  await page.waitForFunction(() => !!window.finishImport);
+  await query.focus();
+  await page.evaluate(() => window.finishImport());
+  await expect(second).toHaveText('打开');
+  await expect(query).toBeFocused();
+  await expect(page.getByLabel('选择可添加文献')).toHaveCount(0);
+  await expect(page.getByText('来源标记已撤稿，请核对来源。',{exact:true}).first()).toBeVisible();
+});
+
+test('UX-10 restore once, retry the project link in place and open the accepted item', async () => {
+  await page.reload();
+  await page.evaluate(() => {window.mixed = window.acceptImport = window.linkFails = true;});
+  await page.getByLabel('研究主题或关键词').fill('preserved');
+  await page.getByTestId('discovery-submit').click();
+  await page.getByLabel('选择 Paper first').check();
+  const row = page.getByTestId('literature-import-hit-archived');
+  await row.click();
+  const dialog = page.getByTestId('discovery-restore');
+  await expect(dialog).toContainText('全局');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  assert.equal(await page.evaluate(() => window.restores.length), 0);
+  await row.click();
+  await dialog.getByRole('button', {name:'恢复并加入', exact:true}).evaluate(button => {button.click();button.click();});
+  await expect(row).toHaveText('重试关联');
+  await row.click();
+  await expect(row).toHaveText('打开');
+  await expect(page.getByLabel('选择 Paper first')).toBeChecked();
+  await expect(page.getByLabel('研究主题或关键词')).toHaveValue('preserved');
+  await row.click();
+  const captured = await page.evaluate(() => ({id:window.openedItem, restores:window.restores, imports:window.imports}));
+  assert.equal(captured.id,'saved');
+  assert.deepEqual(captured.restores,[{id:'saved',expectedRevision:3,archived:false}]);
+  assert.equal(captured.imports.length,2);
+  assert.deepEqual(captured.imports[0],captured.imports[1]);
+});
+
+test('UX-16 a confirmed import without a record id opens the library instead of resubmitting', async () => {
+  await page.reload();
+  await page.evaluate(() => {window.acceptImport = window.missingId = true;});
+  await page.getByLabel('研究主题或关键词').fill('preserved');
+  await page.getByTestId('discovery-submit').click();
+  const row = page.getByTestId('literature-import-hit-first');
+  await row.click();
+  await expect(row).toHaveText('查看文献库');
+  await expect(page.getByLabel('选择 Paper first')).toHaveCount(0);
+  await row.click();
+  assert.deepEqual(await page.evaluate(() => [window.openedLibrary, window.imports.length]), [true, 1]);
+});
+
+test('UX-16 a new archive receipt after restore requires fresh confirmation', async () => {
+  await page.reload();
+  await page.evaluate(() => {window.mixed = window.rearchived = true;});
+  await page.getByLabel('研究主题或关键词').fill('preserved');
+  await page.getByTestId('discovery-submit').click();
+  const row = page.getByTestId('literature-import-hit-archived');
+  const dialog = page.getByTestId('discovery-restore');
+  await row.click();
+  await dialog.getByRole('button', {name:'恢复并加入', exact:true}).click();
+  await expect(page.getByTestId('discovery-receipt')).toContainText('已归档，未加入');
+  await expect(row).toHaveText('恢复并加入');
+  await row.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(() => [window.restores.length, window.imports.length]), [1, 1]);
 });

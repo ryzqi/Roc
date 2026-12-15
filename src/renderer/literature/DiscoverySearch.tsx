@@ -1,3 +1,5 @@
+import {RestoreCandidateDialog} from './RestoreCandidateDialog';
+import type {LiteratureCandidate} from '../../shared/schemas/literature-import';
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import { useEffect, useRef, useState } from 'react';
@@ -40,7 +42,7 @@ const DISPOSITION_TONE: Record<LiteratureImportResult['items'][number]['disposit
 };
 
 type Props = {
-  store: LiteratureStore; actions: LiteratureImportActions; writable: boolean; onOpenLibrary: () => void;
+  store: LiteratureStore; actions: LiteratureImportActions; writable: boolean; onOpenLibrary: (id?: string) => void;
 };
 
 export default function DiscoverySearch(props: Props): React.JSX.Element {
@@ -55,12 +57,14 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
   const [sources, setSources] = useState<LiteratureSearchSource[]>(SOURCES.slice(0, 6).map(source => source.id));
   const [resultQuery, setResultQuery] = useState('');
   const [result, setResult] = useState<LiteratureSearchResult | null>(null);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [selection, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const previewCandidate = result?.candidates.find(candidate => candidate.candidateId === previewId) ?? result?.candidates[0] ?? null;
   const resultList = useRef<HTMLDivElement>(null);
-  const [added, setAdded] = useState<ReadonlySet<string>>(new Set());
+  const [added, setAdded] = useState<ReadonlyMap<string, string | null>>(new Map());
+  const [restore, setRestore] = useState<LiteratureCandidate | null>(null);
+  const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
   const [pending, setPending] = useState<'search' | 'more' | 'add' | null>(null);
   const [progress, setProgress] = useState<LiteratureSearchProgress[]>([]);
   const mounted = useRef(true);
@@ -68,11 +72,15 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
   const operationInFlight = useRef(false);
   const [addingIds, setAddingIds] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
-  const [receipt, setReceipt] = useState<{ result: LiteratureImportResult; titles: string[] } | null>(null);
+  const [receipt, setReceipt] = useState<{ result: LiteratureImportResult; titles: string[]; rowId?: string } | null>(null);
   const receiptRef = useRef<HTMLElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (viewSelected && receipt !== null) {receiptRef.current?.focus(); receiptRef.current?.scrollIntoView({block: 'nearest'});}
+    if (!viewSelected || !receipt || document.activeElement !== document.body) return;
+    const row = receipt.rowId && resultList.current?.querySelector<HTMLButtonElement>(`[data-testid="literature-import-hit-${CSS.escape(receipt.rowId)}"]`);
+    const target = row || receiptRef.current;
+    target?.focus({preventScroll: true});
+    target?.scrollIntoView({block: 'nearest'});
   }, [receipt]);
   useEffect(() => {
     if (error === null) return;
@@ -82,9 +90,26 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
     return () => cancelAnimationFrame(frame);
   }, [error]);
   const ime = useImeGuard();
-  const inLibrary = (candidate: LiteratureSearchResult['candidates'][number]): boolean => added.has(candidate.candidateId) ||
-    (candidate.matchedLibraryItemId !== null && store.items.some(item => item.id === candidate.matchedLibraryItemId));
+  const itemId = (candidate: LiteratureCandidate) => added.get(candidate.candidateId) ??
+    (!candidate.archived && candidate.matchedLibraryItemId && (store.projectId === null ||
+      store.items.some(item => item.id === candidate.matchedLibraryItemId && !item.archived)) ? candidate.matchedLibraryItemId : null);
+  const inLibrary = (candidate: LiteratureCandidate) => added.has(candidate.candidateId) || !!itemId(candidate);
   const selectable = result?.candidates.filter(candidate => !candidate.archived && !inLibrary(candidate)) ?? [];
+  const selected = new Set([...selection].filter(id => selectable.some(candidate => candidate.candidateId === id)));
+  const action = (candidate: LiteratureCandidate) => {
+    const {candidateId, archived, matchedLibraryItemId} = candidate;
+    const id = itemId(candidate);
+    if (inLibrary(candidate)) return {actionLabel: id ? '打开' : '查看文献库', pending: pending !== null,
+      onAdd: () => onOpenLibrary(id ?? undefined)};
+    const recover = archived && !restored.has(candidateId);
+    const actionLabel = recover ? store.projectId === null ? '恢复文献' : '恢复并加入' :
+      archived ? '重试关联' : matchedLibraryItemId ? '关联到项目' : '加入文献库';
+    return {actionLabel, pending: pending !== null || !writable || (recover && !matchedLibraryItemId),
+      onAdd: () => {
+        if (recover) setRestore(candidate);
+        else void add([candidateId], candidate.record.id);
+      }};
+  };
   const batch = selectable.slice(0, 30);
 
   const search = async (): Promise<void> => {
@@ -100,7 +125,7 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
         }});
       if (!mounted.current) return;
       if (!response.ok) { setError(response.message); return; }
-      setResult(response.result); setResultQuery(query.trim()); setSelected(new Set()); setAdded(new Set());
+      setResult(response.result); setResultQuery(query.trim()); setSelected(new Set()); setAdded(new Map()); setRestored(new Set());
       setPreviewId(response.result.candidates[0]?.candidateId ?? null); setPreviewOpen(false);
       resultList.current?.scrollTo({top: 0});
     } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause)); }
@@ -127,7 +152,7 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
     } catch (cause) {if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause));}
     finally {operationInFlight.current = false; if (mounted.current) setPending(null);}
   };
-  const add = async (ids: string[]): Promise<void> => {
+  const add = async (ids: string[], rowId?: string): Promise<void> => {
     if (operationInFlight.current || result === null || !writable || ids.length === 0 || ids.length > 30) return;
     operationInFlight.current = true;
     setPending('add'); setAddingIds(new Set(ids)); setError(null); setReceipt(null);
@@ -135,12 +160,22 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
       const response = await actions.addCandidates(result.searchId, ids);
       if (!mounted.current) return;
       if (!response.ok) { setError(response.message); return; }
-      const successful = response.result.items.filter(item =>
+      const accepted = response.result.items.filter(item =>
         item.disposition === 'created' || item.disposition === 'linked' || item.disposition === 'already_present')
-        .flatMap(item => item.inputPositions.map(index => ids[index]!));
-      setAdded(current => new Set([...current, ...successful]));
-      setSelected(current => new Set([...current].filter(id => !successful.includes(id))));
-      setReceipt({ result: response.result, titles: ids.map(id => result.candidates.find(candidate => candidate.candidateId === id)!.record.title) });
+        .flatMap(item => item.inputPositions.map(index => [ids[index], item.libraryItemId] as const));
+      const successful = accepted.map(([id]) => id);
+      setAdded(current => new Map([...current, ...accepted]));
+      const skipped = new Map(response.result.items.filter(item => item.disposition === 'skipped_archived')
+        .flatMap(item => item.inputPositions.map(index => [ids[index], item] as const)));
+      if (skipped.size) {
+        setRestored(current => new Set([...current].filter(id => !skipped.has(id))));
+        setResult({...result, candidates: result.candidates.map(candidate => {
+          const item = skipped.get(candidate.candidateId);
+          return item ? {...candidate, archived: true, matchedLibraryItemId: item.libraryItemId} : candidate;
+        })});
+      }
+      setSelected(current => new Set([...current].filter(id => !successful.includes(id) && !skipped.has(id))));
+      setReceipt({result: response.result, rowId, titles: ids.map(id => result.candidates.find(candidate => candidate.candidateId === id)!.record.title)});
       setPreviewOpen(false);
     } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause)); }
     finally { operationInFlight.current = false; if (mounted.current) {setPending(null); setAddingIds(new Set());} }
@@ -152,7 +187,7 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
     <form className="discovery-query-form ui-scroll-region" onSubmit={event => { event.preventDefault(); void search(); }}>
       <label htmlFor="discovery-query" className="discovery-query-label">研究主题或关键词</label>
       <div className="flex items-center gap-2">
-        <input id="discovery-query" type="search" value={query} disabled={pending !== null} onChange={event => setQuery(event.target.value)} className={formInputClass}
+        <input id="discovery-query" type="search" value={query} disabled={pending === 'search' || pending === 'more'} onChange={event => setQuery(event.target.value)} className={formInputClass}
           onCompositionStart={ime.onCompositionStart} onCompositionEnd={ime.onCompositionEnd}
           onKeyDown={event => { if (event.key === 'Enter' && ime.shouldIgnoreKeyDown(event)) event.preventDefault(); }} />
         <ActionButton type="submit" variant={selected.size > 0 ? 'secondary' : 'primary'}
@@ -222,22 +257,22 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
           {result.truncated ? <p className="text-ink-muted">候选仅覆盖本次已请求的来源页面，可缩小主题或时间范围继续检索。</p> : null}
         </div>
         {result.candidates.length === 0 ? <EmptyState compact title="没有匹配的文献" action={{ label: '修改查询', onClick: () => document.getElementById('discovery-query')?.focus() }} /> : <>
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 py-2">
+          {writable && batch.length > 0 && <div className="mt-4 flex flex-wrap items-center justify-between gap-2 py-2">
             <label className="flex min-h-6 items-center gap-2 text-ink-muted">
-              <input type="checkbox" checked={batch.length > 0 && batch.every(candidate => selected.has(candidate.candidateId))}
-                disabled={!writable || pending !== null || batch.length === 0}
+              <input type="checkbox" checked={batch.every(candidate => selected.has(candidate.candidateId))}
+                disabled={pending !== null}
                 onChange={event => setSelected(event.target.checked ? new Set(batch.map(candidate => candidate.candidateId)) : new Set())} />
               选择可添加文献
             </label>
             <span className="tabular-nums text-ink-muted">已选 {selected.size} 篇{selectable.length > 30 ? '，每次最多 30 篇' : ''}</span>
-          </div>
+          </div>}
           <ul>{result.candidates.map(candidate => <LiteratureCandidateReview key={candidate.candidateId} candidate={candidate}
             compact active={candidate.candidateId === previewCandidate?.candidateId}
             onPreview={() => {setPreviewId(candidate.candidateId); setPreviewOpen(true);}}
-            inLibrary={inLibrary(candidate)} adding={addingIds.has(candidate.candidateId)} selected={selected.has(candidate.candidateId)} pending={pending !== null || !writable}
-            onSelectionChange={checked => setSelected(current => {
-              const next = new Set(current); if (checked && next.size < 30) next.add(candidate.candidateId); else if (!checked) next.delete(candidate.candidateId); return next;
-            })} onAdd={() => void add([candidate.candidateId])} />)}</ul>
+            {...action(candidate)} inLibrary={inLibrary(candidate)} adding={addingIds.has(candidate.candidateId)} selected={selected.has(candidate.candidateId)}
+            onSelectionChange={!writable ? undefined : checked => setSelected(() => {
+              const next = new Set(selected); if (checked && next.size < 30) next.add(candidate.candidateId); else if (!checked) next.delete(candidate.candidateId); return next;
+            })} />)}</ul>
           {result.nextOffset == null ? null : <ActionButton className="my-3" data-testid="discovery-load-more"
             disabled={pending !== null} loading={pending === 'more'} loadingLabel="正在加载…" onClick={() => void loadMore()}>
             加载更多（{result.candidates.length} / {result.total}）
@@ -255,13 +290,12 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
           <StatusBadge tone={DISPOSITION_TONE[item.disposition]} label={DISPOSITION[item.disposition]} />
           {item.errorCode === null ? null : <span>（{item.errorCode}）</span>}
         </li>)}</ul>
-        <button type="button" className={`${formButtonClass} mt-3`} onClick={onOpenLibrary}>查看文献库</button>
+        <button type="button" className={`${formButtonClass} mt-3`} onClick={() => onOpenLibrary()}>查看文献库</button>
       </section>}</FeedbackMotion>
       {!writable ? <p role="note" className="mt-3 text-ink-muted">项目已归档，可搜索和查看，恢复项目后可添加文献。</p> : null}
     </div>
     {previewCandidate ? <DiscoveryCandidatePreview key={previewCandidate.candidateId} candidate={previewCandidate} revealed={previewOpen}
-      pending={pending !== null || !writable} adding={addingIds.has(previewCandidate.candidateId)} inLibrary={inLibrary(previewCandidate)}
-      onAdd={() => void add([previewCandidate.candidateId])}
+      {...action(previewCandidate)} adding={addingIds.has(previewCandidate.candidateId)}
       onBack={() => {setPreviewOpen(false); requestAnimationFrame(() => {
         resultList.current?.querySelector<HTMLButtonElement>(`[data-testid="discovery-preview-${CSS.escape(previewCandidate.candidateId)}"]`)?.focus({preventScroll: true});
       });}}/> : null}
@@ -273,5 +307,14 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
         加入文献库（{selected.size} 篇）
       </ActionButton> : null}
     </div>}
+    {restore && <RestoreCandidateDialog candidate={restore} client={store.client} projectId={store.projectId} writable={writable}
+      onCancel={() => setRestore(null)} onRestored={linked => {
+        setRestore(null);
+        setRestored(current => new Set(current).add(restore.candidateId));
+        if (linked) {
+          setAdded(current => new Map(current).set(restore.candidateId, restore.matchedLibraryItemId!));
+          store.reload();
+        } else void add([restore.candidateId], restore.record.id);
+      }}/>}
   </section></ReadingViewBoundary>;
 }

@@ -29,6 +29,8 @@ export type ImportDialogProps = {
   pickFile: () => Promise<string | null>;
   pickFiles: () => Promise<string[]>;
   searchLiterature: LiteratureImportActions['searchLiterature'];
+  libraryIds?: string[];
+  onOpenItem?: (itemId: string) => void;
   addCandidate: LiteratureImportActions['addCandidate'];
   addDocumentToNewItem: (input: {
     sourcePath: string;

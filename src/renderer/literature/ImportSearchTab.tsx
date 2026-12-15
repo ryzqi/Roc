@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import {RestoreCandidateDialog} from './RestoreCandidateDialog';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import type {ImportDialogController} from './use-import-dialog-controller';
 import {Search} from 'reicon-react/icons/Search';
@@ -24,6 +26,23 @@ export function ImportSearchTab({
     perform, pending, operation,
     busy,
 }: Props): React.JSX.Element {
+  const [restore, setRestore] = useState<(typeof searchHits)[number] | null>(null);
+  const [restored, setRestored] = useState<ReadonlySet<string>>(new Set());
+  const [accepted, setAccepted] = useState<ReadonlyMap<string, string | undefined>>(new Map());
+  const add = (id: string, linkedId?: string): void => {
+    if (!searchResult) return;
+    void run(async () => {
+      const result = linkedId ? {ok: true as const, libraryItemId: linkedId, duplicateCount: 1, createdCount: 0} : await props.addCandidate(searchResult.searchId, id);
+      if (result.ok) setAccepted(current => new Map(current).set(id, result.libraryItemId));
+      else if (result.archivedItemId) {
+        const matchedLibraryItemId = result.archivedItemId;
+        setRestored(current => new Set([...current].filter(candidateId => candidateId !== id)));
+        setSearchHits(searchHits.map(candidate => candidate.candidateId === id
+          ? {...candidate, archived: true, matchedLibraryItemId} : candidate));
+      }
+      return result;
+    });
+  };
   return (<div className="flex flex-col gap-2" data-testid="literature-import-panel-search">
       <label className={labelClass} htmlFor="literature-import-search">
         关键词或 arXiv 链接
@@ -45,7 +64,7 @@ export function ImportSearchTab({
             const query = arxivId ?? searchQuery.trim();
             const sources: LiteratureSearchSource[] = arxivId === null ? SEARCH_SOURCES : ['arxiv'];
             if (busy.current !== null) return;
-            setSearchError(null);
+            setRestored(new Set()); setAccepted(new Map()); setSearchError(null);
             setSearchResult(null);
             setSearchHits([]);
             void perform('search', () => props.searchLiterature(query, sources, 10), result => {
@@ -82,13 +101,29 @@ export function ImportSearchTab({
       )}</FeedbackMotion>
       {searchHits.length === 0 ? null : (
         <ul className="flex flex-col pe-1" aria-label="检索结果" tabIndex={0}>
-          {searchHits.map(candidate => <LiteratureCandidateReview key={candidate.candidateId}
-            candidate={candidate} pending={pending || searchResult === null || !writable}
-            onAdd={() => {
-              if (searchResult === null) return;
-              void run(() => props.addCandidate(searchResult.searchId, candidate.candidateId));
-            }} />)}
+          {searchHits.map(candidate => {
+            const {candidateId, archived, matchedLibraryItemId} = candidate;
+            const known = accepted.has(candidateId) || (!archived && matchedLibraryItemId !== null &&
+              (props.projectId === null || props.libraryIds?.includes(matchedLibraryItemId)));
+            const recover = archived && !restored.has(candidateId);
+            const itemId = accepted.get(candidateId) ?? matchedLibraryItemId;
+            const open = known && itemId && props.onOpenItem;
+            return <LiteratureCandidateReview key={candidateId} candidate={candidate}
+              pending={pending || !searchResult || (known ? !open : !writable || (recover && !matchedLibraryItemId))}
+              actionLabel={known ? open ? '打开' : '已收录' : recover ? props.projectId ? '恢复并加入' : '恢复文献' :
+                archived ? '重试关联' : undefined}
+              onAdd={() => {
+                if (open) open(itemId);
+                else if (recover) setRestore(candidate);
+                else add(candidateId);
+              }}/>;
+          })}
         </ul>
       )}
+      {restore && <RestoreCandidateDialog client={props.client} candidate={restore} projectId={props.projectId}
+        writable={writable} onCancel={() => setRestore(null)} onRestored={linked => {
+          setRestore(null); setRestored(current => new Set(current).add(restore.candidateId));
+          add(restore.candidateId, linked ? restore.matchedLibraryItemId! : undefined);
+        }}/>}
     </div>);
 }

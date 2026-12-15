@@ -232,7 +232,10 @@ test('window-local draft survives close/reopen; invalid years refuse before any 
   await page.evaluate(()=>document.documentElement.dataset.theme='light');
 
   await tid('artifact-review-save').click();
-  await page.getByRole('alert').filter({hasText: 'review_publication_window_invalid'}).waitFor();
+  await page.getByRole('alert').filter({hasText: '起始年不能晚于截止年'}).waitFor();
+  const year = page.getByLabel('发表起始年',{exact:true});
+  assert.equal(await year.evaluate(element=>element===document.activeElement),true);
+  assert.equal(await year.getAttribute('aria-invalid'),'true');
   assert.equal(f.db.prepare('SELECT count(*) FROM research_review_protocol_versions').pluck().get(), 0);
   await page.keyboard.press('Escape');
   await tid('artifact-review').waitFor({state: 'hidden'});

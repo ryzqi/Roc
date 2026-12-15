@@ -185,6 +185,36 @@ async function fill(verdict = 'contradicts') {
 }
 const history = c => f.repository.ideaOutcomes.history({projectId: f.project.id, artifactId: c.artifact.id, versionId: c.frozen.version.id, offset: 0, limit: 100});
 
+test('UX-14 repeated metric names focus the missing reason in the correct row', async () => {
+  const body = ideaPlanBodyFixture();
+  body.metrics.push({...body.metrics[0], id: 'missing'});
+  const c = await scene(canvas(body)); await choose(c);
+  const fields = page.getByLabel('Latency mean 实测指标', {exact: true});
+  await chooseOption(fields.nth(0), 'metric:mean');
+  await page.getByTestId('artifact-idea-outcome-save').click();
+  await expect(page.getByRole('alert')).toContainText('指标 2');
+  await chooseOption(fields.nth(1), '__missing');
+  await page.getByTestId('artifact-idea-outcome-save').click();
+  const reason = page.getByLabel('Latency mean 缺失原因', {exact: true});
+  await expect(reason).toBeFocused();
+  await expect(reason).toHaveAccessibleDescription(/指标 2.*缺失原因/);
+  await reason.fill('未记录');
+  await expect(reason).not.toHaveAttribute('aria-invalid', 'true');
+  assert.equal(calls.some(call => call.method === 'captureExperimentResultEvidence'), false);
+  await page.evaluate(() => unmount());
+});
+
+test('UX-09 UX-14 all missing values require a measured metric before any capture', async () => {
+  const c = await scene(); await choose(c);
+  const field = page.getByLabel('Latency mean 实测指标', {exact:true});
+  await chooseOption(field, '__missing');
+  await page.getByLabel('Latency mean 缺失原因', {exact:true}).fill('Unavailable');
+  await page.getByTestId('artifact-idea-outcome-save').click();
+  await expect(page.getByRole('alert')).toContainText('至少关联一项实测指标');
+  assert.equal(calls.some(call => call.method === 'captureExperimentResultEvidence'),false);
+  await page.evaluate(() => unmount());
+});
+
 test('UX-02 discard after a refused assessment must protect the draft and keep captured evidence', async t => {
   const body = ideaPlanBodyFixture();
   body.metrics.push({...body.metrics[0], id: 'tail', label: 'Tail latency'});

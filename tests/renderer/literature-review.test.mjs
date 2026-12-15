@@ -43,23 +43,30 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LazyMotion, MotionConfig, domAnimation} from 'motion/react';
     import {ImportDialog} from './src/renderer/literature/ImportDialog';
+    import {useLiteratureImportActions} from './src/renderer/literature/use-literature-import-actions';
     const root = createRoot(document.getElementById('root'));
     let generation = 0;
     function Harness({candidates}) {
       const [open, setOpen] = useState(false);
+      const client = {api:{research:{addLiterature: async ({entries: [entry]}) => {
+        const {searchId, candidateId} = entry;
+        window.adds.push({searchId, candidateId});
+        const archived = !!window.archivedItemId;
+        return {ok:true, data:{status:archived?'partial':'completed',
+          counts:{created:archived?0:1, linked:0, alreadyPresent:0, skippedArchived:archived?1:0, failed:0, cancelled:0, notProcessed:0},
+          items:[{inputPositions:[0], disposition:archived?'skipped_archived':'created', libraryItemId:window.archivedItemId ?? 'saved-result'}]}};
+      }}}};
+      const {addCandidate} = useLiteratureImportActions({store:{client, projectId:'fixture', reload(){}}});
       return React.createElement(React.Fragment, null,
         React.createElement('button', {id: 'review-open', onClick: () => setOpen(true)}, '打开检索'),
-        React.createElement(ImportDialog, {open, initialTab: 'search', onClose: () => setOpen(false),
+        React.createElement(ImportDialog, {open, projectId: 'fixture', initialTab: 'search', onClose: () => setOpen(false),
           selectedItem: null, canAttachToSelection: false, pickFile: async () => null, pickFiles: async () => [],
           searchLiterature: async () => ({ok: true, result: {schemaVersion: 14, strategy: null,
             executionId: 'search-exec-review', searchId: 'search-review', candidates, total: candidates.length,
             status: 'complete', warnings: [], sources: [], nextOffset: null}}),
-          addCandidate: async (searchId, candidateId) => {
-            window.adds.push({searchId, candidateId});
-            return {ok: true, createdCount: 1, duplicateCount: 0};
-          }}));
+          onOpenItem: id => {window.openedItem = id;}, client, addCandidate}));
     }
-    window.mount = candidates => { window.adds = []; flushSync(() => root.render(
+    window.mount = candidates => { window.adds = []; window.archivedItemId = null; flushSync(() => root.render(
       React.createElement(MotionConfig, {reducedMotion:'user'},
         React.createElement(LazyMotion, {features:domAnimation, strict:true},
           React.createElement(Harness, {key: ++generation, candidates}))))); };
@@ -136,8 +143,21 @@ test('candidate review exposes source conflicts and scoped declarations through 
   await page.keyboard.press('Enter');
   await page.waitForFunction(() => adds.length === 1);
   assert.deepEqual(await page.evaluate(() => adds), [{searchId: 'search-review', candidateId: 'candidate-review'}]);
+  await row.getByRole('button', {name:'打开', exact:true}).press('Enter');
+  assert.equal(await page.evaluate(() => window.openedItem), 'saved-result');
+  assert.equal(await page.evaluate(() => adds.length), 1);
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.activeElement.id === 'review-open');
+});
+test('UX-16 import dialog offers recovery if the record was archived after search', async () => {
+  await search([candidate()]);
+  await page.evaluate(() => {window.archivedItemId = 'saved-result';});
+  const row = page.getByTestId('literature-candidate');
+  await row.locator('button').click();
+  await row.getByRole('button', {name: '恢复并加入', exact: true}).click();
+  await page.getByTestId('discovery-restore').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => adds.length), 1);
 });
 test('unknown review stays unknown and archived candidate remains disabled', async () => {
   const paper = candidate({archived: true, conflicts: [], identityConflicts: []});

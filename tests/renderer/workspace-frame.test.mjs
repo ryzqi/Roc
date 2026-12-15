@@ -82,10 +82,11 @@ test('canvas precedes right dock and its divider grows toward the left',async()=
 });
 
 test('desktop and zoomed widths preserve drafts and move panels into overlays',async()=>{
+  await page.evaluate(()=>window.setAssistant(true));
   await page.getByTestId('canvas-draft').fill('修改后正文');
   await page.getByTestId('assistant-draft').fill('修改后问题');
   const clip=await readFile('scripts/ui-audit/clip-audit.js','utf8');
-  for(const theme of ['light','dark']) for(const width of [1184,1280,1099,640,380,1440]){
+  for(const theme of ['light','dark']) for(const width of [1184,1280,1099,1100,1439,640,380,1440]){
     await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
     await page.setViewportSize({width,height:900});
     await expect(page.getByTestId(width>=1440?'assistant-column':'assistant-drawer')).toBeVisible();

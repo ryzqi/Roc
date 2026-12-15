@@ -1,3 +1,4 @@
+import {useFormProblem, planField} from './use-form-problem';
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useLayoutEffect, useRef, useState} from 'react';
@@ -80,7 +81,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
   const description = current === null ? '将放弃新建方法计划的未保存内容。' :
     `将放弃方法计划版本 ${current.version.version} 的${reviewNote ? '冻结审核说明' : '未保存修订'}。`;
   useLayoutEffect(() => {onDirty(dirty, dirty ? description : undefined);}, [dirty, description, onDirty]);
-  const [validation, setValidation] = useState<string[]>([]);
+  const problem = useFormProblem();
   const [historyOffset, setHistoryOffset] = useState<number | null>(null);
   const [selection, setSelection] = useState<{versionId: string; expectedHash: string} | null>(null);
   const requests = useRef({save: crypto.randomUUID(), freeze: crypto.randomUUID()});
@@ -121,14 +122,14 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
     {label: '复核历史方法计划'});
   const change = (patch: Partial<PlanDraft>): void => {
     requests.current.save = crypto.randomUUID();
-    setDraft(previous => ({...previous, ...patch})); setValidation([]); save.reset();
+    setDraft(previous => ({...previous, ...patch})); problem.clear(); save.reset();
   };
   const discard = (): void => {
     const request = requests.current.save;
     guard.request(() => {
       if (!mounted.current || request !== requests.current.save) return;
       requests.current.save = crypto.randomUUID();
-      setEditing(false); setDraft(initial); setValidation([]); save.reset();
+      setEditing(false); setDraft(initial); problem.clear(); save.reset();
     });
   };
   const finish = (action: 'save' | 'freeze', requestId: string, ok: boolean): void => {
@@ -146,10 +147,10 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
     {current === null ? <p className="text-ink-muted">尚无已保存方法计划。</p> : <IdeaPlanReceipt plan={current}/>}
     {!canEdit || editing ? null : <button type="button" className={button} disabled={pending || locked || dirty} data-testid="artifact-idea-plan-revise"
       onClick={() => setEditing(true)}>修订方法计划</button>}
-    {!editing ? null : <form className="flex min-w-0 flex-col gap-3" data-testid="artifact-idea-plan-form" onSubmit={event => {
+    {!editing ? null : <form ref={problem.form} noValidate className="flex min-w-0 flex-col gap-3" data-testid="artifact-idea-plan-form" onSubmit={event => {
       event.preventDefault();
       if (!canEdit || locked || busy.current) return;
-      if (observationChoice === '') {setValidation(['请选择此版本的观察时序。']); return;}
+      if (observationChoice === '') {problem.show('观察时序声明','请选择此版本的观察时序。'); return;}
       let requestBody = body;
       if (body.sampleSize.kind === 'calculated') {
         const entries = parameters.split('\n').filter(line => line.trim().length > 0).map(line => {
@@ -158,7 +159,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
         });
         if (entries.some(entry => entry === null || entry[0].length === 0 || entry[1].length === 0) ||
           new Set(entries.map(entry => entry?.[0])).size !== entries.length) {
-          setValidation(['计算参数必须逐行填写唯一名称和非空值。']); return;
+          problem.show('计算参数（每行名称=值）','计算参数必须逐行填写唯一名称和非空值。'); return;
         }
         requestBody = {...body, sampleSize: {...body.sampleSize, parameters: Object.fromEntries(entries as [string, string][])}};
       }
@@ -166,7 +167,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
         requestId: requests.current.save, canvas: {version: canvas.version, contentHash: canvas.contentHash},
         parent: current === null ? null : {versionId: current.version.id, versionHash: current.versionHash},
         revisionReason: current === null ? null : revisionReason, body: requestBody});
-      if (!parsed.success) {setValidation(parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`)); return;}
+      if (!parsed.success) {const issue = parsed.error.issues[0]; problem.report(issue, planField(issue, body.metrics)); return;}
       busy.current = true; onPending(true); void save.run(parsed.data).then(reply => finish('save', parsed.data.requestId, reply.ok));
     }}>
       <IdeaPlanFields writable={canEdit} body={body} disabled={pending || locked} onChange={body => change({body})} parameters={parameters}
@@ -184,8 +185,7 @@ export function IdeaPlans({client, canvas, artifactVersion, current, writable, l
     </form>}
     {current !== null || editing || !canEdit ? null : <button type="button" className={button} disabled={locked}
       onClick={() => setEditing(true)}>编写方法计划</button>}
-    {validation.length === 0 ? null : <ul role="alert" className="break-words text-[var(--st-warn)]">
-      {validation.map((issue, i) => <li key={i}>{issue}</li>)}</ul>}
+    {problem.feedback}
     {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}
     {current === null || (!canEdit && !reviewNote) || editing || current.freeze !== null || !current.canvasCurrent ? null :
       <form className="flex flex-col gap-2 pt-4" onSubmit={event => {

@@ -46,6 +46,26 @@ The export inspector provides lazy reviewed Zenodo publishing inside the existin
 
 Full local and remote metadata, files, ownership, marker, hashes and DOI receipts remain visible before the independent publish approval. Draft protection, export switching and late-response isolation follow the [artifact inspector rules](research-artifact-inspector.md#人工编辑与异步状态). Credentials remain environment scoped and transient masked input; plaintext clears at dispatch and never enters a persisted retry. Archived projects retain history and prohibit write controls. Both histories page independently in groups of twenty. Cancel aborts the current transport and retains uncertain remote state; it does not withdraw a published record.
 
+### Publication controls by state
+
+The inspector identifies the sandbox or production environment and what will become public. Saving a local preparation, uploading, granting approval and publishing each require a separate action.
+
+| Receipt | Available action | Effect |
+| --- | --- | --- |
+| Local preparation | Create draft and upload after checking credentials and existing operations | Sends the reviewed files and public marker to the selected environment. |
+| `creating`, `uploading` | Cancel upload while this window owns the request | Stops transport. Any files received remotely may remain there. |
+| `create_unknown`, `upload_unknown` | Query the remote state | Reconciles the marker or known draft before any further upload. |
+| `draft` | Check the draft and upload missing files when the review has no error | Preserves matching files. Resolve reported differences first. |
+| `ready` without a current grant | Review the complete snapshot, then save independent approval | Binds the local and remote hashes to the reviewed revision. |
+| `ready` with a current grant | Publish using this approval | Rechecks both snapshots and the revision before one publication request. |
+| `publish_requested`, `publish_unknown` | Query the remote state | Stopping the wait cannot withdraw a remote publication. |
+| `remote_error` | Inspect the error and query the known remote ID when available | No automatic retry of a remote write. |
+| `published` | View the verified record | DOI and record address stay visible. |
+
+When the IPC reply to a remote write is lost, first read the persisted operation. If the remote outcome remains uncertain, query Zenodo. Replaying a lost approval reply uses the original approval request. Only the revision immediately following the approval can use that grant, even if a later revision restores the same hashes. Outside approval review, technical details hold the request IDs and full checksums. Copying the operation ID excludes the credential and metadata.
+
+The [renderer tests](../tests/renderer/zenodo-publication.test.mjs) simulate an interrupted upload, a lost publish reply and cancellation after the provider completed the POST. The [service tests](../tests/unit/research-zenodo-publication.test.mjs) check approval revision and request counts.
+
 ## Validation boundary
 
 Local connector tests use controlled remote responses and an isolated encryption port. They do not establish live native safeStorage plus live Zenodo acceptance. Environment requirements and authorization for live publication are described in the [development guide](development.md).

@@ -496,7 +496,7 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
           {(visited.has('search') || subView === 'search') ? <ViewActivity active={subView === 'search'}>
             <div className="min-h-0 flex-1" hidden={subView !== 'search'}>
               <LazyBoundary fallback={<p role="status" className="p-3">加载学术搜索…</p>}>
-                <DiscoverySearch store={store} actions={actions} writable={scope.writable} onOpenLibrary={() => scope.openView('library')} />
+                <DiscoverySearch store={store} actions={actions} writable={scope.writable} onOpenLibrary={id => id ? scope.openLiterature({kind: 'reader', libraryItemId: id}) : scope.openView('library')} />
               </LazyBoundary>
             </div>
           </ViewActivity> : null}
@@ -565,6 +565,8 @@ export function LiteratureHubView({ view }: ViewProps): React.JSX.Element {
         pickFile={actions.pickFile}
         pickFiles={actions.pickFiles}
         searchLiterature={actions.searchLiterature}
+        libraryIds={store.items.map(item => item.id)}
+        onOpenItem={libraryItemId => scope.openLiterature({kind: 'reader', libraryItemId}, () => setImportOpen(false))}
         addCandidate={actions.addCandidate}
         addDocumentToNewItem={store.addPdfToNewItem}
         addDocumentToItem={store.addPdfToItem}

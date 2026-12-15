@@ -18,10 +18,10 @@ function retractionText(status: LiteratureCandidate['origins'][number]['review']
 }
 
 export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary = false, adding = false, selected, onSelectionChange,
-  compact = false, preview = false, active = false, onPreview}: {
+  actionLabel, compact = false, preview = false, active = false, onPreview}: {
   candidate: LiteratureCandidate; pending: boolean; onAdd: () => void;
   inLibrary?: boolean; adding?: boolean; selected?: boolean; onSelectionChange?: (selected: boolean) => void;
-  compact?: boolean; preview?: boolean; active?: boolean; onPreview?: () => void;
+  actionLabel?: string; compact?: boolean; preview?: boolean; active?: boolean; onPreview?: () => void;
 }): React.JSX.Element {
   const publicationTypes = [...new Set(candidate.origins.flatMap(origin => origin.review.publicationType === null ? [] :
     [types[origin.review.publicationType] ?? origin.review.publicationType]))];
@@ -36,8 +36,8 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
   return <Container className={`min-w-0 py-3${compact ? ' discovery-candidate-row' : ''}`}
     data-active={active} data-testid={preview ? 'discovery-preview-review' : 'literature-candidate'}>
     <div className="flex items-start gap-2">
-      {onSelectionChange === undefined ? null : <label className="flex min-h-6 min-w-6 shrink-0 items-center justify-center">
-        <input type="checkbox" checked={selected} disabled={pending || inLibrary || candidate.archived}
+      {onSelectionChange === undefined || inLibrary || candidate.archived ? null : <label className="flex min-h-6 min-w-6 shrink-0 items-center justify-center">
+        <input type="checkbox" checked={selected} disabled={pending}
           onChange={event => onSelectionChange(event.target.checked)} aria-label={`选择 ${candidate.record.title}`} />
       </label>}
       <div className="min-w-0 flex-1">
@@ -51,17 +51,17 @@ export function LiteratureCandidateReview({candidate, pending, onAdd, inLibrary 
           <span>{candidate.record.openAccessUrl === null ? '未提供全文链接' : '提供全文链接'}</span>
         </div>
       </div>
-      {preview ? null : <ActionButton variant="unstyled" disabled={pending || inLibrary || candidate.archived}
+      {preview ? null : <ActionButton variant="unstyled" disabled={pending || (actionLabel === undefined && (inLibrary || candidate.archived))}
         onClick={onAdd} loading={adding} loadingLabel="添加中"
-        title={candidate.archived ? '文献已归档，请先在文献库恢复' : inLibrary ? '已在当前项目文献库' : '加入文献库并提交后台全文处理'}
+        title={actionLabel ?? (candidate.archived ? '文献已归档，请先在文献库恢复' : inLibrary ? '已在当前项目文献库' : '加入文献库并提交后台全文处理')}
         data-testid={`literature-import-hit-${candidate.record.id}`}
         className="inline-flex min-h-[var(--control-height-compact)] shrink-0 items-center gap-2 rounded-control px-2 text-ink-primary text-[length:var(--font-meta-size)] enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-40">
-        {candidate.archived ? '已归档' : inLibrary ? '已在文献库' : candidate.matchedLibraryItemId === null ? '加入' : '关联到项目'}
+        {actionLabel ?? (candidate.archived ? '已归档' : inLibrary ? '已在文献库' : candidate.matchedLibraryItemId === null ? '加入' : '关联到项目')}
       </ActionButton>}
     </div>
     {hasConflicts || retracted || updates.length > 0 ? <p className="mt-2 flex items-start gap-1 text-[var(--st-warn)] text-[length:var(--font-meta-size)]">
       <DesktopIcon glyph={TriangleWarning} className="ui-icon-first-line" />
-      <span className="min-w-0">{retracted ? '来源标记已撤稿，请核对来源。' : hasConflicts ? '来源信息存在冲突，请核对后收录。' : '有更正/更新关系，请核对对象。'}</span>
+      <span className="min-w-0">{retracted ? '来源标记已撤稿，请核对来源。' : ''}{hasConflicts ? '来源信息存在冲突，请核对后收录。' : ''}{updates.length ? '有更正/更新关系，请核对对象。' : ''}</span>
     </p> : null}
     {compact ? null : <DetailsMotion className="mt-2 text-[length:var(--font-meta-size)]">
       <summary className="min-h-7 cursor-default py-1 text-ink-muted hover:text-ink-primary" data-testid="literature-candidate-review-toggle">核对来源与冲突</summary>

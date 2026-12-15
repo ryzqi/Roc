@@ -1,3 +1,4 @@
+import {useFormProblem, publicationField} from './use-form-problem';
 import {useDraftUndo} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
 import {researchCitationStyles, researchCitationStyleSchema, type ResearchCitationStyle} from '../../shared/schemas/research-citation-style';
@@ -32,7 +33,8 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
   const [references, setReferences] = useState(() => inputs.references.map(reference =>
     ({...emptyExportMetadata(), name: reference.name, url: reference.url ?? '', instructions: ''})));
   const [selected, setSelected] = useState(0), [referenceIndex, setReferenceIndex] = useState(0);
-  const [validation, setValidation] = useState<string | null>(null);
+  const problem = useFormProblem();
+  const [sourceError, setSourceError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PrepareRequest | null>(null);
   const busy = useRef(false), mounted = useRef(true), requestId = useRef(crypto.randomUUID());
   useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
@@ -40,7 +42,7 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
   const prepare = useAsyncAction((request: PrepareRequest) => client.api.research.prepareExport(request), {label: '生成科研交付包'});
   const pending = recapture.pending || prepare.pending;
   const change = (): void => {
-    onDirty(true); setPreview(null); setValidation(null); requestId.current = crypto.randomUUID(); recapture.reset(); prepare.reset();
+    onDirty(true); setPreview(null); problem.clear(); setSourceError(null); requestId.current = crypto.randomUUID(); recapture.reset(); prepare.reset();
   };
   const finish = (): boolean => {
     busy.current = false;
@@ -49,7 +51,7 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
   };
   const candidate = inputs.resources[selected], resource = resources[selected], reference = references[referenceIndex];
   const undo = useDraftUndo(authors, next => {setAuthors(next); change();}, pending || !writable);
-  return <form className="flex min-w-0 flex-col gap-3" data-testid="artifact-export-editor" noValidate onSubmit={event => {
+  return <form ref={problem.form} noValidate className="flex min-w-0 flex-col gap-3" data-testid="artifact-export-editor" onSubmit={event => {
     event.preventDefault();
     if (!writable || busy.current || preview === null) return;
     busy.current = true; onPending(true);
@@ -92,11 +94,11 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
         <h3 className="font-semibold">出版许可</h3>
         <ExportLicenseFields value={publication.license} onChange={license => {setPublication({...publication, license}); change();}}/>
       </section>
-      {candidate === undefined || resource === undefined ? null : <section className="flex min-w-0 flex-col gap-2 pt-4">
+      {candidate === undefined || resource === undefined ? null : <section aria-label={`资源 ${selected + 1}`} className="flex min-w-0 flex-col gap-2 pt-4">
         <h3 className="font-semibold">原始资源，共 {inputs.resources.length} 项</h3>
         <label className="flex flex-col gap-1 text-ink-muted">选择待审查资源
           <ChoiceField className={formSelectClass} value={selected}
-            onChange={choiceValue => setSelected(Number(choiceValue))}>
+            onChange={choiceValue => {problem.clear();setSelected(Number(choiceValue));}}>
             {inputs.resources.map((value, index) => <option key={index} value={index}>
               {index + 1}. {value.source.kind} / {value.source.path}
             </option>)}
@@ -106,11 +108,11 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
           setResources(resources.map((item, index) => index === selected ? value : item)); change();
         }}/>
       </section>}
-      {reference === undefined ? null : <section className="flex min-w-0 flex-col gap-2 pt-4">
+      {reference === undefined ? null : <section aria-label={`参考文献 ${referenceIndex + 1}`} className="flex min-w-0 flex-col gap-2 pt-4">
         <h3 className="font-semibold">参考文献，共 {references.length} 项</h3>
         <label className="flex flex-col gap-1 text-ink-muted">选择待审查文献
           <ChoiceField className={formSelectClass} value={referenceIndex}
-            onChange={choiceValue => setReferenceIndex(Number(choiceValue))}>
+            onChange={choiceValue => {problem.clear();setReferenceIndex(Number(choiceValue));}}>
             {inputs.references.map((value, index) => <option key={value.id} value={index}>{value.id}</option>)}
           </ChoiceField>
         </label>
@@ -123,7 +125,8 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
         }}/>
       </section>}
     </fieldset>
-    <FeedbackMotion>{validation === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{validation}</ActionStatus>}</FeedbackMotion>
+    {problem.feedback}
+    <FeedbackMotion>{sourceError === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{sourceError}</ActionStatus>}</FeedbackMotion>
     <FeedbackMotion>{recapture.error === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{recapture.error}</ActionStatus>}</FeedbackMotion>
     <FeedbackMotion>{prepare.error === null ? null : <ActionStatus state="error" className="text-[var(--st-warn)]">{prepare.error}</ActionStatus>}</FeedbackMotion>
     {pending ? <ActionStatus state="pending" icon={null}>
@@ -149,7 +152,7 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
           if (!writable || busy.current) return;
           const missing = resources.findIndex((value, index) => value.delivery === '' || value.kind === '' ||
             inputs.resources[index]!.mandatory && value.delivery !== 'bundled');
-          if (missing !== -1) {setValidation(`资源 ${missing + 1} 需要明确选择对象类型与交付方式。`); return;}
+          if (missing !== -1) {setSelected(missing); problem.show(resources[missing].kind === '' ? '科研对象类型' : '交付方式','请明确选择对象类型与交付方式。',`资源 ${missing + 1}`); return;}
           const parsed = researchExportPrepareRequestSchema.safeParse({
             ...selection, requestId: requestId.current, title: publication.name,
             ...(conversionFormats.length ? {conversionFormats} : {}),
@@ -171,13 +174,21 @@ export function ExportPublicationEditor({client, selection, inputs, initialPubli
             }
           });
           if (!parsed.success) {
-            setValidation(parsed.error.issues.map(issue => `${issue.path.join('.')}：${issue.message}`).join('；')); return;
+            const issue = parsed.error.issues[0];
+            const [,group,row] = issue.path;
+            if (typeof row === 'number' && (group === 'resources' || group === 'references')) {
+              if (group === 'resources') setSelected(row); else setReferenceIndex(row);
+              const field = issue.message === 'research_export_software_metadata_required' && resources[row]?.version.trim()
+                ? '公开 URL（软件必填）' : publicationField(issue);
+              problem.report(issue, field, `${group === 'resources' ? '资源' : '参考文献'} ${row + 1}`);
+            } else problem.report(issue, publicationField(issue));
+            return;
           }
-          setPreview(null); setValidation(null); busy.current = true; onPending(true);
+          setPreview(null); problem.clear(); setSourceError(null); busy.current = true; onPending(true);
           void recapture.run().then(result => {
             if (!finish() || !result.ok) return;
             if (result.data.sourceHash !== inputs.sourceHash) {
-              setValidation('出版来源已变化。请放弃本次编辑，重新读取来源并审查。'); return;
+              setSourceError('出版来源已变化。请放弃本次编辑，重新读取来源并审查。'); return;
             }
             setPreview(parsed.data);
           });

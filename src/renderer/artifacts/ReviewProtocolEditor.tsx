@@ -1,3 +1,4 @@
+import {useFormProblem, protocolField} from './use-form-problem';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useEffect, useRef, useState} from 'react';
 import type {ResearchReviewProtocolInspection, ResearchReviewProtocolSaveRequest, ResearchReviewProtocolFreezeRequest} from '../../shared/schemas/research-systematic-review';
@@ -21,7 +22,7 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
     deviationReason: '', reviewNote: '', editing: current === null,
     saveRequestId: crypto.randomUUID(), freezeRequestId: crypto.randomUUID()
   });
-  const [validation, setValidation] = useState<string[] | null>(null);
+  const problem = useFormProblem();
   const [showRetainedDraft, setShowRetainedDraft] = useState(false);
   const busy = useRef(false);
   const activity = useArtifactEditorStatus({
@@ -38,7 +39,7 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
   const update = (change: Partial<ReviewProtocolDraft>): void => {
     if (busy.current || activity.isLocked()) return;
     const next = {...draft, ...change, saveRequestId: crypto.randomUUID(), freezeRequestId: crypto.randomUUID()};
-    drafts.set(draftKey, next); setDraft(next); setValidation(null); save.reset(); freeze.reset();
+    drafts.set(draftKey, next); setDraft(next); problem.clear(); save.reset(); freeze.reset();
   };
   const begin = (): void => {busy.current = true; onPending(true); drafts.set(draftKey, draft);};
   const finish = (result: {ok: true; data: ResearchReviewProtocolInspection} | {ok: false; error: string}): void => {
@@ -71,7 +72,7 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
       data-testid="artifact-review-retained-draft-toggle" onClick={() => setShowRetainedDraft(value => !value)}>
       {showRetainedDraft ? '返回历史版本' : '查看未保存草稿'}
     </button>}
-    <form onSubmit={event => {
+    <form ref={problem.form} noValidate onSubmit={event => {
       event.preventDefault();
       if (!editable || busy.current || activity.isLocked()) return;
       const input: ResearchReviewProtocolSaveRequest = {
@@ -81,7 +82,25 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
       };
       const parsed = researchReviewProtocolSaveRequestSchema.safeParse(input);
       if (!parsed.success) {
-        setValidation(parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`)); return;
+        const issue = parsed.error.issues[0];
+        if (issue.message === 'review_database_duplicate') {
+          const row = draft.body.databases.findIndex(({source}, index, rows) => rows.findIndex(row => row.source === source) < index);
+          if (row >= 0) {problem.show('数据库', '已选择此数据库，请合并检索式或改选其他数据库。', `数据库 ${row + 1}`); return;}
+        }
+        const index = issue.path[2];
+        if (issue.path[1] === 'databases' && typeof index === 'number' &&
+            (issue.message === 'literature_collection_scope_required' || issue.path[3] === 'collections')) {
+          const source = draft.body.databases[index].source;
+          problem.report(issue, source === 'acl' ? 'ACL 集合（如 2025.acl）' : 'CVF 集合（如 CVPR2025）', `数据库 ${index + 1}`);
+          return;
+        }
+        if (issue.message === 'review_query_duplicate') {
+          for (const [index, database] of draft.body.databases.entries()) {
+            const at = database.queries.findIndex((query, i) => database.queries.some((value, j) => j < i && value.trim() === query.trim()));
+            if (at >= 0) {problem.report(issue, `检索式 ${at + 1}`, `数据库 ${index + 1}`); return;}
+          }
+        }
+        problem.report(issue, ...protocolField(issue)); return;
       }
       begin(); void save.run(parsed.data).then(finish);
     }} className="flex min-w-0 flex-col gap-3" data-testid="artifact-review-save-form">
@@ -94,7 +113,7 @@ export function ReviewProtocolEditor({client, projectId, current, writable, draf
       {!editable ? null : (writable ? <button type="submit" className={`${formPrimaryButtonClass} self-start`} disabled={pending || activity.locked}
         data-testid="artifact-review-save">{pending ? '正在保存…' : current === null ? '保存协议草稿' : '保存新版本'}</button> : null)}
     </form>
-    {validation === null ? null : <ul role="alert" className="text-[var(--st-warn)] break-words">{validation.map((issue, at) => <li key={at}>{issue}</li>)}</ul>}
+    {problem.feedback}
     {save.error === null ? null : <p role="alert" className="text-[var(--st-warn)] break-words">{save.error}</p>}
     {current === null || !writable || !current.isLatest || current.freeze !== null || draft.editing ? null :
       <form className="flex flex-col gap-2 pt-4" data-testid="artifact-review-freeze-form" onSubmit={event => {

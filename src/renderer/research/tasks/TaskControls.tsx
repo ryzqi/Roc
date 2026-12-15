@@ -64,7 +64,7 @@ export function TaskControls({ client, data, onChanged, surface = 'tasks' }: {
         ) : null}
         {status !== 'completed' && status !== 'cancelled' ? (
           <ActionButton variant="unstyled" loading={action.pending && intent === 'cancel'} type="button" className={formSecondaryButtonClass} disabled={pending}
-            data-testid="task-cancel" onClick={() => { if (!running.current) setCancelTarget(taskKey); }}>取消整个任务</ActionButton>
+            data-testid="task-cancel" onClick={() => { if (!running.current) setCancelTarget(taskKey); }}>终止任务</ActionButton>
         ) : null}
         {canContinue ? (
           <ActionButton variant="unstyled" loading={action.pending && intent === 'continue'} type="button" className={formSecondaryButtonClass} disabled={pending}
@@ -83,10 +83,10 @@ export function TaskControls({ client, data, onChanged, surface = 'tasks' }: {
       {error === null ? null : <p role="alert" className="break-words text-[var(--st-bad)]">{error}</p>}
       <ConfirmDialog
         open={cancelTarget === taskKey && status !== 'completed' && status !== 'cancelled'}
-        title="取消整个任务"
-        message={`确定取消「${data.task.goal}」？`}
+        title="终止任务？"
+        message={`确定终止「${data.task.goal}」？`}
         detail="将停止后续执行并等待资源清理，不撤销已完成的操作。"
-        confirmLabel="取消整个任务"
+        confirmLabel="终止任务"
         cancelLabel="保留任务"
         confirmDisabled={pending}
         tone="destructive"

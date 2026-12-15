@@ -79,7 +79,7 @@ export type WorkspaceScope = {
    * The shell writes the route, including any discovery or knowledge subview.
    */
   openView: (view: AppViewTarget, onNavigated?: () => void) => void;
-  openLiterature: (target: LiteratureOpenTarget) => void;
+  openLiterature: (target: LiteratureOpenTarget, onOpened?: () => void) => void;
   literatureRequest: LiteratureOpenRequest | null;
   consumeLiteratureRequest: (nonce: number) => void;
   tool: WorkbenchTool | null;

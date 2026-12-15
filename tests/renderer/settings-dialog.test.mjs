@@ -1240,3 +1240,18 @@ for (const guard of ['defer', 'veto']) {
     assert.equal(await page.evaluate(() => new URLSearchParams(location.search).get('page')), 'research');
   });
 }
+
+
+test('UX-14 Hooks feedback names the failing group and handler without echoing config', async () => {
+  await page.evaluate(() => window.mount());
+  await page.getByTestId('activity-settings').click();await selectSection('hooks');
+  const field = page.getByTestId('settings-hooks-json');
+  await field.fill(JSON.stringify({schemaVersion:1,hooks:{PreToolUse:[{hooks:[{type:'invalid',command:'private-value'}]}]}}));
+  await page.getByTestId('settings-hooks-apply').click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleDescription(/第 1 组.*第 1 条/);
+  await expect(page.getByTestId('settings-hooks-json-error')).not.toContainText('private-value');
+  await field.fill('{}');
+  await expect(field).not.toHaveAttribute('aria-invalid','true');
+  await page.evaluate(() => window.unmount());
+});

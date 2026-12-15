@@ -138,11 +138,14 @@ export class ZenodoPublicationService {
     if (operation.approval?.id !== approval.id) throw new Error('research_zenodo_publication_review_changed');
     if (['publish_requested', 'publish_unknown', 'published'].includes(operation.status)) return operation;
     this.revision(operation, request.expectedRevision);
+    if (operation.status !== 'ready' || approval.request.expectedRevision + 1 !== operation.revision) {
+      throw new Error('research_zenodo_publication_review_changed');
+    }
     return this.attempt(operation, async cursor => {
       const preparation = await this.currentPreparation(cursor);
       await this.observe(cursor);
       await this.currentPreparation(cursor);
-      if (cursor.current.status !== 'ready' || cursor.current.remote?.contentHash !== approval.request.expectedRemoteHash ||
+      if (cursor.current.revision !== operation.revision || cursor.current.status !== 'ready' || cursor.current.remote?.contentHash !== approval.request.expectedRemoteHash ||
         preparation.contentHash !== approval.request.expectedPreparationHash) throw new Error('research_zenodo_publication_review_changed');
       this.update(cursor, {status: 'publish_requested', error: null});
       cursor.mutation = 'publish';

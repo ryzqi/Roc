@@ -1,5 +1,5 @@
 import {DesktopIcon} from '../../shared/DesktopIcon';
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useRef, useState } from 'react';
 import {ShieldCheck} from 'reicon-react/icons/ShieldCheck';
 import {ShieldSearch} from 'reicon-react/icons/ShieldSearch';
 import { rocHookConfigSchema } from '../../../shared/schemas/ipc-memory-settings';
@@ -77,6 +77,7 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
   const draft = store.draft;
   const snapshot: RocHookConfigSnapshot | null = store.snapshot?.hooks ?? null;
   const [jsonEdit, setJsonEdit] = useState<string | null>(null);
+  const input = useRef<HTMLTextAreaElement>(null), errorId = useId();
   const [jsonError, setJsonError] = useState<string | null>(null);
 
   const trust = useAsyncAction(
@@ -219,6 +220,7 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
         <label className="flex flex-col gap-1">
           <span className="text-ink-muted text-[length:var(--font-micro-size)]">配置 JSON</span>
           <textarea
+            ref={input} aria-invalid={jsonError ? true : undefined} aria-describedby={jsonError ? errorId : undefined}
             value={jsonText}
             rows={8}
             spellCheck={false}
@@ -240,12 +242,17 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
               try {
                 parsed = JSON.parse(jsonText) as unknown;
               } catch {
-                setJsonError('不是合法的 JSON。');
+                setJsonError('配置 JSON 格式错误，请检查引号、逗号和括号。'); input.current?.focus();
                 return;
               }
               const result = rocHookConfigSchema.safeParse(parsed);
               if (!result.success) {
-                setJsonError(result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('；'));
+                const [root,event,group,,handler,key] = result.error.issues[0].path;
+                const field = ({type:'处理类型', command:'命令', timeoutSeconds:'超时秒数',failureMode:'失败处理',enabled:'启用状态'})[String(key)];
+                const target = root === 'hooks' && typeof group === 'number' ?
+                  `${String(event)} 第 ${group+1} 组${typeof handler === 'number' ? `第 ${handler+1} 条` : ''}` : '配置 JSON';
+                setJsonError(`${target}，请检查${field ?? '事件、匹配条件和处理程序'}。`);
+                input.current?.focus();
                 return;
               }
               store.update((next) => void (next.hooks = result.data));
@@ -267,7 +274,7 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
         </div>
         {jsonError === null ? null : (
           <FormNote tone="warn" testId="settings-hooks-json-error">
-            {jsonError}
+            <span id={errorId} role="alert">{jsonError}</span>
           </FormNote>
         )}
       </div>

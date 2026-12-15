@@ -46,6 +46,10 @@ before(async () => {
     const blocks=[{id:'heading',kind:'heading',label:'Introduction',text:'Evidence and understanding',locator:'page:1',locations:[],imageAssetId:null},
       {id:'paragraph',kind:'paragraph',label:'Introduction',text:'A useful reading workspace keeps the paper in focus. '.repeat(100),locator:'page:1',locations:[],imageAssetId:null}];
     const client={api:{research:{
+      searchLiterature:async()=>ok({searchId:'fixture-search',status:'complete',total:1,warnings:[],sources:[],candidates:[{
+        candidateId:'known',matchedLibraryItemId:second.id,archived:false,identity:'second',record:{...second.metadata,id:'known'},
+        conflicts:[],identityConflicts:[],versionRelations:[],origins:[]
+      }]}),
       listLibraryPage:async()=>ok({items:[item,second],total:2,hasMore:false,nextCursor:null}),wikiSnapshot:async()=>ok({claims:[],sources:[]}),
       getModelsStatus:async()=>ok({ready:false,error:null,models:[],downloading:false,selectedPack:'compact'}),
       listAcquisition:async()=>ok({jobs:[],total:0,nextOffset:null}),onLibraryChanged:()=>()=>{},
@@ -77,10 +81,12 @@ before(async () => {
       window.setHubActive=setHubActive;
       window.requestImport=sharedStore.requestImport;
       window.setContextDrawerOpen=setContextDrawerOpen;
-      const openLiterature=target=>{
+      const openLiterature=(target,onOpened)=>{
+        if(window.vetoOpen)return;
         if(target.kind==='reader')setSelected(target.libraryItemId??selectedId);
         setView(target.kind==='concept'?'knowledge':'library');
         setLiteratureRequest({projectId:'fixture',nonce:++requestNonce.current,target});
+        onOpened?.();
       };
       window.openObject=openLiterature;
       const selected=selectedId==='paper'?item:second;
@@ -378,4 +384,20 @@ test('sidebar import requests open once across hub remounts and wait for an acti
   await expect(page.getByTestId('literature-import-tab-document')).toHaveAttribute('aria-selected','true');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+});
+
+
+test('UX-16 opening an existing paper closes import only after navigation succeeds',async()=>{
+  await page.evaluate(()=>{window.selectWorkspace('library');window.setHubActive(true);window.requestImport('search');});
+  const dialog=page.getByTestId('literature-import-dialog');
+  await page.getByTestId('literature-import-search').fill('references');
+  await page.getByTestId('literature-import-search-submit').click();
+  const open=dialog.getByRole('button',{name:'打开',exact:true});
+  await page.evaluate(()=>{window.vetoOpen=true;});
+  await open.click();
+  await expect(dialog).toBeVisible();
+  await page.evaluate(()=>{window.vetoOpen=false;});
+  await open.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('reader-title')).toHaveText('Second paper for navigation');
 });

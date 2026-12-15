@@ -1,3 +1,4 @@
+import {useFormProblem} from './use-form-problem';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useLayoutEffect, useRef, useState} from 'react';
 import type {ResearchIdeaPlanInspection} from '../../shared/schemas/research-idea-plans';
@@ -25,8 +26,9 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
   const [verdict, setVerdict] = useState<ResearchIdeaOutcomeSave['verdict'] | ''>('');
   const [reviewNote, setReviewNote] = useState('');
   const [revisionReason, setRevisionReason] = useState('');
-  const [validation, setValidation] = useState<string[]>([]);
+  const problem = useFormProblem();
   const [captured, setCaptured] = useState<string[]>([]);
+  const plannedMetrics = plan.version.request.body.metrics;
   const dirty = verdict !== '' || reviewNote !== '' || revisionReason !== '' ||
     choices.some(choice => choice.metricId !== '' || choice.reason !== '');
   const description = `将放弃方法版本 ${plan.version.version} 的未保存结果评估。` +
@@ -68,7 +70,7 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
     }
     return reply;
   }, {label: '关联指标证据并保存评估'});
-  const change = (): void => {requestId.current = crypto.randomUUID(); setValidation([]); save.reset();};
+  const change = (): void => {requestId.current = crypto.randomUUID(); problem.clear(); save.reset();};
   const discard = (): void => {
     const request = requestId.current;
     guard.request(() => {
@@ -85,12 +87,22 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
     const fields = (['definition', 'unit', 'direction'] as const).filter(field => planned[field] !== actual[field]);
     return fields.length === 0 ? [] : [`${planned.label}：${fields.map(field => ({definition: '定义', unit: '单位', direction: '方向'})[field]).join('、')}`];
   });
-  return <form className="flex min-w-0 flex-col gap-3" data-testid="artifact-idea-outcome-form" onSubmit={event => {
+  return <form ref={problem.form} noValidate className="flex min-w-0 flex-col gap-3" data-testid="artifact-idea-outcome-form" onSubmit={event => {
     event.preventDefault();
     if (!writable || locked || busy.current) return;
-    if (choices.some(choice => choice.metricId === '')) {setValidation(['请逐项选择实测指标或填写缺失原因。']); return;}
+    const incomplete = choices.findIndex(choice => !choice.metricId || (choice.metricId === '__missing' && !choice.reason.trim()));
+    if (incomplete >= 0) {
+      const missing = choices[incomplete].metricId === '__missing';
+      problem.show(`${plannedMetrics[incomplete].label} ${missing ? '缺失原因' : '实测指标'}`,
+        missing ? '请说明该指标缺失的原因。' : '请选择实测指标或标记缺失。', `指标 ${incomplete + 1}`);
+      return;
+    }
+    if (choices.every(choice => choice.metricId === '__missing')) {
+      problem.show(`${plannedMetrics[0].label} 实测指标`, '至少关联一项实测指标。', '指标 1'); return;
+    }
+    if (!verdict) {problem.show('人工结果评估','请选择人工判断。'); return;}
     if ((differences.length > 0) !== (verdict === 'not_comparable')) {
-      setValidation([differences.length > 0 ? '指标存在差异，请选择不可比并说明原因。' : '指标无可比性差异，请选择支持、反驳或结果不确定。']); return;
+      problem.show('人工结果评估', differences.length > 0 ? '指标存在差异，请选择不可比并说明原因。' : '指标无可比性差异，请选择支持、反驳或结果不确定。'); return;
     }
     const parsed = researchIdeaOutcomeSaveSchema.safeParse({
       projectId: plan.version.request.projectId, artifactId: plan.version.request.artifactId, requestId: requestId.current,
@@ -102,7 +114,14 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
       verdict, reviewNote, parent: parent === null ? null : {outcomeId: parent.outcomeId, outcomeHash: parent.outcomeHash},
       revisionReason: parent === null ? null : revisionReason
     });
-    if (!parsed.success) {setValidation(parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`)); return;}
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0], [key,index] = issue.path;
+      if (key === 'metrics' && typeof index === 'number' && plannedMetrics[index]) {
+        const field = issue.path[2] === 'reason' ? '缺失原因' : '实测指标';
+        problem.report(issue, `${plannedMetrics[index].label} ${field}`, `指标 ${index + 1}`);
+      } else problem.report(issue, key === 'reviewNote' ? '结果评估审核说明' : key === 'revisionReason' ? '结果评估修订原因' : undefined);
+      return;
+    }
     busy.current = true; interrupted.current = false; onPending(true);
     void save.run(parsed.data).then(reply => {
       busy.current = false;
@@ -113,7 +132,7 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
   }}>
     <ExperimentResultReceipt receipt={result}/>
     <fieldset disabled={locked || save.pending} className="flex min-w-0 flex-col gap-3">
-      {plan.version.request.body.metrics.map((planned, index) => <section key={planned.id}
+      {plan.version.request.body.metrics.map((planned, index) => <section key={planned.id} aria-label={`指标 ${index + 1}`}
         className="flex min-w-0 flex-col gap-2 pt-4">
         <h3 className="font-semibold break-words">{planned.label} {planned.id}</h3>
         <p className="break-words">{planned.definition}，{planned.unit}，{{higher: '越高越好', lower: '越低越好', neutral: '无优劣方向'}[planned.direction]}</p>
@@ -142,9 +161,7 @@ export function IdeaOutcomeForm({client, plan, result, parent, writable, locked,
       <PlanText readOnly={!writable} label="结果评估审核说明" value={reviewNote} onChange={value => {setReviewNote(value); change();}}/>
       {parent === null ? null : <PlanText readOnly={!writable} label="结果评估修订原因" value={revisionReason} onChange={value => {setRevisionReason(value); change();}}/>}
     </fieldset>
-    {validation.length === 0 ? null : <ul role="alert" className="break-words text-[var(--st-warn)]">
-      {validation.map((issue, index) => <li key={index}>{issue}</li>)}
-    </ul>}
+    {problem.feedback}
     {save.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{save.error}</p>}
     {captured.length === 0 ? null : <p role="status" className="break-all text-ink-muted">
       已保存指标证据 {captured.join('、')}。评估失败时这些证据仍保留。

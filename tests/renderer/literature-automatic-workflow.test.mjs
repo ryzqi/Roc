@@ -1897,7 +1897,7 @@ test('the same still-valid search candidate can be re-added after removal and la
   const input = {searchId: search.result.searchId, candidateId: search.result.candidates[0].candidateId};
   const original = await snapshot();
   await start('candidate', input, 'candidate-first');
-  assert.deepEqual(await result('candidate-first'), {ok: true, createdCount: 1, duplicateCount: 0});
+  assert.deepEqual(await result('candidate-first'), {ok: true, libraryItemId: 'paper-1', createdCount: 1, duplicateCount: 0});
   await expectImportedProjectItem();
   await start('link', {id: 'paper-1', linked: false}, 'candidate-unlink');
   assert.equal(await result('candidate-unlink'), true);
@@ -1905,7 +1905,7 @@ test('the same still-valid search candidate can be re-added after removal and la
     !window.fixture.snapshot().refreshing);
   await expect(page.getByTestId('literature-row-paper-1')).toHaveCount(0);
   await start('candidate', input, 'candidate-readded');
-  assert.deepEqual(await result('candidate-readded'), {ok: true, createdCount: 1, duplicateCount: 0});
+  assert.deepEqual(await result('candidate-readded'), {ok: true, libraryItemId: 'paper-1', createdCount: 1, duplicateCount: 0});
   await expectImportedProjectItem();
   let state = await snapshot();
   const requests = calls(state, 'addLiterature').map(call => call.input);

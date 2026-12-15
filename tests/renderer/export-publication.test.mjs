@@ -224,6 +224,16 @@ test('mandatory template bytes require explicit bundled permission and preview p
     await select('科研对象类型','software'); await metadata(resource,{software:true});
     await select('交付方式','bundled');
   }
+  await select('选择待审查资源','0');
+  const url=resource.getByLabel('公开 URL（软件必填）',{exact:true});
+  await url.fill('');
+  await select('选择待审查资源',String(count-1));
+  await page.getByTestId('artifact-export-preview-button').click();
+  await editor().getByRole('alert').waitFor();
+  assert.equal(await url.evaluate(field=>field===document.activeElement),true);
+  assert.match(await editor().getByRole('alert').innerText(),/资源 1.*公开 URL/);
+  await url.fill('https://example.org/software');
+  assert.equal(await url.getAttribute('aria-describedby'),null);
   await preview();
   const receipt=page.getByTestId('artifact-export-preview');
   assert.match(await receipt.innerText(),/Human reviewed the permitted delivery/u);

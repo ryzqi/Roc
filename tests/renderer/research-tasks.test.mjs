@@ -416,7 +416,10 @@ test('task cancellation requires a deliberate confirmation for the current task'
   });
   const panel = page.getByTestId('task-cancel-dialog-panel');
   const cancelCalls = () => page.evaluate(() => calls.filter(row => row.method === 'cancel'));
+  await expect(page.getByTestId('task-cancel')).toHaveAccessibleName('终止任务');
   await page.getByTestId('task-cancel').click();
+  await expect(page.getByTestId('task-cancel-dialog-confirm')).toHaveAccessibleName('终止任务');
+  await expect(page.getByTestId('task-cancel-dialog-cancel')).toHaveAccessibleName('保留任务');
   await expect(page.getByTestId('task-cancel-dialog-message')).toContainText('验证科研任务 task-a');
   await expect(panel).toContainText('不撤销已完成的操作');
   await expect(page.getByTestId('task-cancel-dialog-cancel')).toBeFocused();

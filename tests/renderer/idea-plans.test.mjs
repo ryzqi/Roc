@@ -146,6 +146,23 @@ async function receiptVersion(version) {
 const history = f => f.repository.ideaPlans.history({projectId: f.project.id, artifactId: f.artifactId, offset: 0, limit: 100});
 const changes = f => f.db.prepare('SELECT total_changes()').pluck().get();
 
+test('UX-14 metric feedback targets the current row and clears on correction', async () => {
+  const f = await scene(); await fillPlan();
+  await page.getByRole('button',{name:'添加指标',exact:true}).click();
+  await page.getByRole('button',{name:'移除指标 1',exact:true}).click();
+  await enter('artifact-idea-plan-save');
+  const field = page.getByLabel('指标 1 ID',{exact:true});
+  await expect(field).toBeFocused();
+  await expect(field).toHaveAccessibleDescription(/指标 1 ID/);
+  await expect(field).toHaveAttribute('aria-invalid','true');
+  await field.fill('corrected');
+  await expect(field).not.toHaveAttribute('aria-invalid','true');
+  assert.equal(await field.getAttribute('aria-describedby'),null);
+  assert.equal(history(f).total,0);
+  await enter('artifact-idea-plan-discard');
+  await page.getByTestId('artifact-draft-discard-confirm').click();
+});
+
 test('UX-01 leaving a blank plan needs no decision or write', async () => {
   const f = await scene(), before = changes(f);
   await enter('artifact-idea-plan-discard');

@@ -89,6 +89,7 @@ async function approve(){await page.getByRole('checkbox',{name:'已审查完整�
 test('local preparation requires explicit files, metadata and declarations, locks the shell, and invalidates preview on changes',async()=>{
   const f=await scene();await button('审查新的 Zenodo 准备').focus();await page.keyboard.press('Enter');
   await expect(button('关闭工件')).toBeDisabled();await button('预览并核对拟上传文件').click();assert.equal(calls.some(value=>value.method==='prepareZenodo'),false);
+  await expect(page.getByRole('checkbox',{name:'archive / paper.zip',exact:false})).toBeFocused();
   await button('放弃 Zenodo 编辑').click();await expect(button('关闭工件')).toBeEnabled();
   await prepare({save:false});
   await page.getByLabel('Zenodo 标题',{exact:true}).fill('Corrected synthetic title');
@@ -108,12 +109,51 @@ test('local preparation requires explicit files, metadata and declarations, lock
 });
 test('complete remote review and independent main human grant precede publishing; unknown replies query without repeat POST',async()=>{
   const f=await scene();await prepare();await start();assert.equal(f.provider.records.size,1);assert.equal(f.provider.uploads.length,1);
-  await expect(button('使用该批准公开发布')).toBeDisabled();assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,0);
+  await expect(button('使用该批准公开发布')).toHaveCount(0);assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,0);
   assert.match(await page.getByTestId('artifact-zenodo-remote').innerText(),/urn:uuid:/);
-  await approve();const held=f.hold('publishZenodo',true);await button('使用该批准公开发布').click();await held.ready.promise;
-  await expect(button('关闭工件')).toBeDisabled();held.release();await button('重试同一远端请求').waitFor();
-  await button('重试同一远端请求').click();await page.getByText('已公开发布',{exact:true}).waitFor();assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,1);
+  await expect(page.getByLabel('远端完整元数据')).toBeVisible();
+  await expect(page.getByTestId('artifact-zenodo-receipt')).toContainText(hash(f.bytes));
+  await approve();const held=f.hold('publishZenodo',true);await button('使用该批准公开发布').evaluate(el=>{el.click();el.click();});await held.ready.promise;
+  await expect(button('关闭工件')).toBeDisabled();held.release();await button('核对发布结果').waitFor();
+  await expect(button('使用该批准公开发布')).toHaveCount(0);
+  await expect(button('重试同一远端请求')).toHaveCount(0);
+  await button('核对发布结果').click();await page.getByText('已公开发布',{exact:true}).waitFor();assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,1);
+  await expect(page.getByRole('link',{name:'查看公开记录'})).toHaveAttribute('href',/^https:\/\/sandbox\.zenodo\.org\/records\//);
+  assert.equal(calls.filter(call=>call.method==='publishZenodo').length,1);
+  await expect(page.getByLabel('远端完整元数据')).toBeHidden();
+  await expect(button('查看远端快照')).toBeVisible();
   assert.match(await page.getByTestId('artifact-zenodo-remote').innerText(),/10\.5072/);await expect(button('关闭工件')).toBeEnabled();
+});
+test('UX-15 stopping a publish wait does not withdraw a completed remote publication',async()=>{
+  const f=await scene();await prepare();await start();await approve();
+  const reached=Promise.withResolvers();
+  f.provider.override=async(url,init,respond)=>{
+    if(!url.pathname.endsWith('/actions/publish'))return respond();
+    await respond();reached.resolve();
+    return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
+  };
+  await button('使用该批准公开发布').click();await reached.promise;
+  await expect(button('取消上传')).toHaveCount(0);
+  await button('停止等待发布回执').click();
+  await page.getByText('发布结果待查询',{exact:true}).waitFor();
+  await expect(button('使用该批准公开发布')).toHaveCount(0);
+  await expect(button('保存独立公开批准')).toHaveCount(0);
+  await button('查询远端实际状态').click();
+  await expect(page.getByRole('link',{name:'查看公开记录'})).toBeVisible();
+  assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,1);
+  assert.equal(calls.filter(call=>call.method==='cancelZenodoOperation').length,1);
+});
+test('UX-18 receipt details keep public identifiers copyable and exclude credentials',async()=>{
+  const f=await scene();await prepare();await start();
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:text=>{window.copied=text;}}}));
+  const trigger=button('技术详情');await trigger.focus();
+  const position=await page.evaluate(()=>scrollY);
+  await trigger.press('Enter');await button('复制操作标识').press('Enter');
+  const operation=f.operations.list({projectId:f.project.id,offset:0,limit:20}).records[0];
+  assert.equal(await page.evaluate(()=>window.copied),operation.id);
+  await page.keyboard.press('Escape');await expect(trigger).toBeFocused();
+  assert.equal(await page.evaluate(()=>scrollY),position);
+  await page.evaluate(()=>{delete navigator.clipboard;});
 });
 test('lost approval reply reuses the exact immutable grant, while local and remote drift stop public writes',async()=>{
   const f=await scene();await prepare();await start();
@@ -121,8 +161,12 @@ test('lost approval reply reuses the exact immutable grant, while local and remo
   await button('重试同一远端请求').click();await expect(button('使用该批准公开发布')).toBeEnabled();
   assert.equal(f.db.prepare('SELECT count(*) FROM research_zenodo_publication_approvals').pluck().get(),1);
   const attempts=calls.filter(value=>value.method==='approveZenodoPublication');assert.deepEqual(attempts[0].input,attempts[1].input);
-  f.source='changed';await button('使用该批准公开发布').click();await page.getByText('research_zenodo_inputs_changed',{exact:true}).waitFor();assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,0);
-  f.source='original';const remote=[...f.provider.records.values()][0];remote.metadata.title='Changed remotely';await button('查询远端实际状态').click();await page.getByText('research_zenodo_remote_metadata_changed',{exact:true}).waitFor();await expect(button('使用该批准公开发布')).toHaveCount(0);
+  f.source='changed';await button('使用该批准公开发布').click();await page.getByText('本地来源已变化，请重新准备并审核。',{exact:true}).waitFor();assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,0);
+  await expect(button('保存独立公开批准')).toHaveCount(0);
+  f.source='original';await button('查询远端实际状态').click();
+  await expect(button('保存独立公开批准')).toBeDisabled();
+  await expect(button('使用该批准公开发布')).toHaveCount(0);
+  const remote=[...f.provider.records.values()][0];remote.metadata.title='Changed remotely';await button('查询远端实际状态').click();await page.getByText('远端元数据已变化，请核对远端草稿。',{exact:true}).waitFor();await expect(button('使用该批准公开发布')).toHaveCount(0);
 });
 test('credential entry is transient, environment scoped and masked; archive retains readonly history',async()=>{
   const f=await scene();await chooseOption(page.getByLabel('凭据环境',{exact:true}), 'production');await page.getByText('该环境没有保存凭据',{exact:true}).waitFor();
@@ -158,7 +202,7 @@ test('lookup failures block creation until retry and old project replies cannot 
   await prepare();await lookup.ready.promise;await expect(button('创建草稿并上传文件')).toBeDisabled();lookup.release();
   await button('重试读取既有操作').click();await expect(button('创建草稿并上传文件')).toBeEnabled();
   const held=f.hold('startZenodoOperation');await button('创建草稿并上传文件').click();await held.ready.promise;
-  await expect(button('取消正在进行的请求')).toBeEnabled();await button('取消正在进行的请求').click();
+  await expect(button('取消上传')).toBeEnabled();await button('取消上传').click();
   await expect(button('关闭工件')).toBeDisabled();
   const next=await scene();held.release();await expect(button('关闭工件')).toBeEnabled();
   await expect(page.getByTestId('artifact-zenodo-operation')).toHaveCount(0);
@@ -178,7 +222,9 @@ test('cancelling an in-flight upload stops the transport and preserves its uncer
     reached.resolve();return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
   };
   await button('创建草稿并上传文件').click();await reached.promise;
-  await button('取消正在进行的请求').click();await page.getByText('上传结果待查询',{exact:true}).waitFor();
+  await button('取消上传').click();await page.getByText('上传结果待查询',{exact:true}).waitFor();
+  await expect(button('核对草稿并补传缺失文件')).toHaveCount(0);
+  await expect(button('查询远端实际状态')).toBeEnabled();
   await expect(button('关闭工件')).toBeEnabled();assert.equal(f.provider.uploads.length,0);assert.equal(f.provider.records.size,1);
   assert.equal(f.provider.calls.filter(call=>call.pathname.endsWith('/actions/publish')).length,0);
 });
@@ -190,7 +236,7 @@ test('Zenodo cancellation rejects repeated clicks in one event while retaining t
   };
   await button('创建草稿并上传文件').click();await reached.promise;
   const held=f.hold('cancelZenodoOperation');
-  await button('取消正在进行的请求').evaluate(element=>{element.click();element.click();});
+  await button('取消上传').evaluate(element=>{element.click();element.click();});
   await held.ready.promise;
   assert.equal(calls.filter(value=>value.method==='cancelZenodoOperation').length,1);
   held.release();
@@ -207,7 +253,7 @@ test('Zenodo cancellation acknowledgement keeps the shell locked after the trans
   };
   await button('创建草稿并上传文件').click();await reached.promise;
   const held=f.hold('cancelZenodoOperation');
-  await button('取消正在进行的请求').click();await held.ready.promise;
+  await button('取消上传').click();await held.ready.promise;
   await page.getByText('上传结果待查询',{exact:true}).waitFor();
   await expect(button('关闭工件')).toBeDisabled();
   await expect(button('审查新的 Zenodo 准备')).toBeDisabled();

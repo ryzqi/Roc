@@ -241,11 +241,15 @@ test('publish requires unchanged source and refreshed remote review; changed loc
     assert.equal(stale.error, 'research_zenodo_inputs_changed');
     assert.equal(f.provider.calls.filter(call => call.pathname.endsWith('/actions/publish')).length, 0);
     f.source = 'original';
+    const recovered = await f.service.refresh({projectId: f.project.id, operationId: stale.id});
+    assert.equal(recovered.status, 'ready');
+    assert.equal(recovered.remote.contentHash, approved.remote.contentHash);
+    await assert.rejects(f.publish(recovered, approval), /publication_review_changed/);
     const raw = f.provider.records.get(ready.remoteId);
     raw.metadata.version = 'fixture-2'; f.provider.touch(raw);
-    const remoteChanged = await f.publish(stale, approval);
+    const remoteChanged = await f.service.refresh({projectId:f.project.id,operationId:stale.id});
     assert.equal(remoteChanged.remote.metadata.version, 'fixture-2');
-    assert.equal(remoteChanged.status, 'draft'); assert.equal(remoteChanged.error, 'research_zenodo_publication_review_changed');
+    assert.equal(remoteChanged.status, 'draft'); assert.equal(remoteChanged.error, 'research_zenodo_remote_metadata_changed');
     assert.equal(f.provider.calls.filter(call => call.pathname.endsWith('/actions/publish')).length, 0);
   } finally {await f.dispose();}
 });

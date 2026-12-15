@@ -8,9 +8,9 @@ import {FeedbackMotion,ActionStatus} from '../shared/action-status';
 import {useCopyFeedback} from '../shared/hooks/use-copy-feedback';
 import {LiteratureCandidateReview} from './LiteratureCandidateReview';
 
-export function DiscoveryCandidatePreview({candidate, onBack, revealed, onAdd, pending, adding, inLibrary}: {
+export function DiscoveryCandidatePreview({candidate, onBack, revealed, onAdd, pending, adding, actionLabel}: {
   candidate: LiteratureCandidate; onBack: () => void; revealed: boolean; onAdd: () => void;
-  pending: boolean; adding: boolean; inLibrary: boolean;
+  pending: boolean; adding: boolean; actionLabel: string;
 }): React.JSX.Element {
   const copy = useCopyFeedback();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -41,9 +41,9 @@ export function DiscoveryCandidatePreview({candidate, onBack, revealed, onAdd, p
       <FeedbackMotion>{copy.error ? <ActionStatus state="error">{copy.error}</ActionStatus> : null}</FeedbackMotion>
     </div>
     <div className="discovery-preview-heading">
-      <ActionButton disabled={pending || inLibrary || candidate.archived} loading={adding} loadingLabel="正在加入文献库"
+      <ActionButton disabled={pending} loading={adding} loadingLabel="正在加入文献库"
         onClick={onAdd} data-testid="discovery-preview-add">
-        {candidate.archived ? '文献已归档' : inLibrary ? '已在当前项目' : '加入文献库'}
+        {actionLabel}
       </ActionButton>
     </div>
   </aside>;

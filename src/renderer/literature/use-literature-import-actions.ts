@@ -3,6 +3,8 @@ import type { LiteratureImportResult, LiteratureSearchInput, LiteratureSearchRes
 import type { LiteratureImportOutcome, LiteratureStore } from './use-literature-store';
 import type { LiteratureSearchSource } from './library-store';
 
+type CandidateImportOutcome = LiteratureImportOutcome & {archivedItemId?: string};
+
 /**
  * The two import actions that need the IPC surface rather than the store.
  *
@@ -26,7 +28,7 @@ export type LiteratureImportActions = {
   ) => Promise<{ ok: true; result: LiteratureSearchResult } | { ok: false; message: string }>;
   readSearch: (searchId: string, offset: number, limit: number) => Promise<{ok: true; result: LiteratureSearchResult} | {ok: false; message: string}>;
   addCandidates: (searchId: string, candidateIds: string[]) => Promise<{ ok: true; result: LiteratureImportResult } | { ok: false; message: string }>;
-  addCandidate: (searchId: string, candidateId: string) => Promise<LiteratureImportOutcome>;
+  addCandidate: (searchId: string, candidateId: string) => Promise<CandidateImportOutcome>;
 };
 
 export function useLiteratureImportActions({ store }: { store: LiteratureStore }): LiteratureImportActions {
@@ -85,14 +87,21 @@ export function useLiteratureImportActions({ store }: { store: LiteratureStore }
     return { ok: true as const, result: response.data };
   }, [client, projectId, reload]);
 
-  const addCandidate = useCallback(async (searchId: string, candidateId: string): Promise<LiteratureImportOutcome> => {
+  const addCandidate = useCallback(async (searchId: string, candidateId: string): Promise<CandidateImportOutcome> => {
     const response = await addCandidates(searchId, [candidateId]);
     if (!response.ok) return response;
     const { counts } = response.result;
+    const item = response.result.items.find(entry => entry.inputPositions.includes(0));
+    if (item?.disposition === 'skipped_archived' && item.libraryItemId) {
+      return {ok: false, archivedItemId: item.libraryItemId, message: '文献已归档，请先确认恢复。'};
+    }
     if (counts.failed + counts.cancelled + counts.skippedArchived + counts.notProcessed > 0) {
       return { ok: false, message: counts.skippedArchived > 0 ? '文献已归档，请先在文献库恢复后再加入。' : '元数据导入未完成，请查看导入结果。' };
     }
-    return { ok: true, createdCount: counts.created + counts.linked, duplicateCount: counts.alreadyPresent };
+    if (!item?.libraryItemId || !['created', 'linked', 'already_present'].includes(item.disposition)) {
+      return {ok: false, message: '尚未确认收录结果，请核对文献库后重试。'};
+    }
+    return {ok: true, libraryItemId: item.libraryItemId, createdCount: counts.created + counts.linked, duplicateCount: counts.alreadyPresent};
   }, [addCandidates]);
 
   return useMemo(
