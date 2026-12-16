@@ -69,6 +69,20 @@ test('failed and cancelled compilation report actual outcomes and clean job snap
   await noJobs(workspacePath);
 });
 
+test('workspace compilation omits unrelated symlinks while template import still rejects them', async t => {
+  const { service, workspacePath, request } = await fixture(t, async input => {
+    assert.deepEqual(await readdir(input.rootPath), ['main.tex']);
+    await writeFile(join(input.outputDir, 'main.pdf'), '%PDF-1.7\nworkspace result');
+    return { exitCode: 0, stdout: '', stderr: '' };
+  });
+  await symlink('main.tex', join(workspacePath, 'alias.tex'));
+  await symlink('.', join(workspacePath, 'loop'), 'dir');
+  await symlink('missing', join(workspacePath, 'dangling'));
+  await assert.rejects(service.importTemplate({ projectId: request.projectId, sourcePath: workspacePath }), /research_template_symlink/);
+  assert.equal((await service.compileWorkspace(request)).status, 'ready');
+  await noJobs(workspacePath);
+});
+
 test('workspace compilation refuses archived projects, traversal and linked files', async t => {
   const { service, workspacePath, project, request } = await fixture(t, () => assert.fail('compiler must not run'));
   project.status = 'archived';

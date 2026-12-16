@@ -105,7 +105,7 @@ export class ResearchTemplateService {
     if (extname(request.entryPath).toLowerCase() !== '.tex') throw new Error('latex_workspace_entry_invalid');
     const job = await this.job(root);
     try {
-      const files = await listTemplateFiles(root);
+      const files = await listTemplateFiles(root, 'skip');
       const source = join(job, 'source');
       signal.throwIfAborted();
       await copyTemplateFiles(root, source, files);
@@ -122,9 +122,10 @@ export class ResearchTemplateService {
       return { requestId: request.requestId, entryPath: request.entryPath, status: 'ready', outputPath,
         pdfHash: result.pdfHash, diagnostics: result.diagnostics };
     } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
       return { requestId: request.requestId, entryPath: request.entryPath, status: signal.aborted ? 'cancelled' : 'failed',
         outputPath: null, pdfHash: null, diagnostics: [{ severity: signal.aborted ? 'info' : 'error', file: null, line: null,
-          message: signal.aborted ? '编译已取消。' : error instanceof Error ? error.message : String(error) }] };
+          message: signal.aborted ? '编译已取消。' : detail }] };
     } finally {
       await rm(job, { recursive: true, force: true });
       this.onPathStructureChanged?.(workspacePath, 'research.workspace-compile-finished');
@@ -326,7 +327,9 @@ export class ResearchTemplateService {
         const current = this.repository.getTemplate({ projectId: state.template.projectId, templateId: state.template.id });
         if (current.activeCompileId !== state.runId) return current;
         const code = error instanceof Error ? error.message : 'research_compile_failed';
-        const message = code === 'research_process_timeout' ? '编译超时，请检查模板。' : code === 'research_process_cancelled' ? '编译已取消。' : `编译失败：${code}`;
+        let message = `编译失败：${code}`;
+        if (code === 'research_process_timeout') message = '编译超时，请检查模板。';
+        if (code === 'research_process_cancelled') message = '编译已取消。';
         const next = this.repository.saveTemplate({ ...current, status: 'failed', activeCompileId: null, errors: [code],
           diagnostics: [{ severity: 'error', message, file: null, line: null }], lastCompiledAt: new Date().toISOString() }, current.revision);
         return next;

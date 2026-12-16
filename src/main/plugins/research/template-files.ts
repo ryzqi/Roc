@@ -9,7 +9,7 @@ export const editableTemplateExtensions = new Set(['.tex', '.cls', '.sty', '.bib
 const ignoredNames = new Set(['.git', '.roc-research', '.roc-build', '.DS_Store', '__MACOSX', 'node_modules']);
 const maximumFileBytes = 64 * 1024 * 1024;
 
-export async function listTemplateFiles(rootPath: string): Promise<TemplateFile[]> {
+export async function listTemplateFiles(rootPath: string, symlinks: 'reject' | 'skip' = 'reject'): Promise<TemplateFile[]> {
   const root = await researchWorkspace(rootPath);
   const files: TemplateFile[] = [];
   const paths = new Set<string>();
@@ -20,7 +20,10 @@ export async function listTemplateFiles(rootPath: string): Promise<TemplateFile[
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       if (++visited > 5000) throw new Error('research_template_too_many_files');
       if (ignoredNames.has(entry.name)) continue;
-      if (entry.isSymbolicLink()) throw new Error('research_template_symlink');
+      if (entry.isSymbolicLink()) {
+        if (symlinks === 'skip') continue;
+        throw new Error('research_template_symlink');
+      }
       const path = researchRelativePath(`${prefix}${entry.name}`);
       const key = path.normalize('NFC').toLowerCase();
       if (paths.has(key)) throw new Error('research_template_path_collision');

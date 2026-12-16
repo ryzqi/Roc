@@ -46,7 +46,7 @@
 .authoring-problems-toggle:active { background: var(--overlay-active); }
 .authoring-problems-content { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 12px 8px; }
 .authoring-problems-content[hidden] { display: none; }
-.authoring-problems li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; padding-block: 8px; overflow-wrap: anywhere; }
+.authoring-problems li { display: flex; flex-wrap: wrap; align-items: flex-start; line-height: max(20px, 1.5em); gap: 8px; padding-block: 8px; overflow-wrap: anywhere; }
 .authoring-problem-severity { display: inline-flex; align-items: center; gap: 4px; }
 .authoring-problem-message { min-width: 0; flex: 1 1 200px; }
 .authoring-diagnostic-link { text-decoration: underline; text-underline-offset: 2px; font-family: var(--font-mono); }
