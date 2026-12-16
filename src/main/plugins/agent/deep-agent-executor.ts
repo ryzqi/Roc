@@ -25,7 +25,7 @@ import type { AgentDeepAgentExecutor } from './runtime';
 import type { AgentModelUsageTelemetry } from './run-telemetry';
 import { createAgentDeepAgentExecution, type RunOutcome } from './agent-execution';
 import { createChatRunEventQueue } from './chat-run-event-queue';
-import { createRunInterruptedEvents, projectDeepAgentInterrupts } from './interrupt-projection';
+import { createRunInterruptedEvents, projectDeepAgentInterrupts, type PendingInterrupt } from './interrupt-projection';
 import { buildRunHarness, type RunHarnessServices } from './run-harness';
 import { runInputMessageId } from '../../services/deep-agent/run-usage-ledger';
 import { drainToolEffectExecutions } from '../../services/deep-agent/tool-effect-execution-scope';
@@ -70,7 +70,7 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
             });
 
           case 'resume_with_interrupt': {
-            let interrupts;
+            let interrupts: PendingInterrupt[];
             try {
               interrupts = projectDeepAgentInterrupts(recovery.interrupts);
             } catch (error) {
@@ -148,19 +148,22 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
       const agent = harness.agent;
       // LangGraph null resumes pending nodes. A completed graph needs fresh input
       // on the existing thread, including after a crash at the completion boundary.
-      const checkpointState = effectiveResumeFromCheckpoint && input.resumePayload === undefined
-        ? await agent.getState({ configurable: { thread_id: input.run.threadId } }) : null;
-      const pendingInputs = checkpointState?.next.length === 0
-        ? options.usageLedger.pendingCorrections(input.run.id, true, true) : [];
-      const runInput =
-        input.resumePayload !== undefined
-          ? new Command({ resume: input.resumePayload })
-          : effectiveResumeFromCheckpoint
-            ? pendingInputs.length === 0 ? null : { messages: pendingInputs.map(item => new HumanMessage({
-                id: runInputMessageId(input.run.id, item.submission_id), content: item.content
-              })) }
-            : createInitialState(input.run.userInput, input.validatedAttachments);
-      const rawRun = await agent.stream(runInput as never, {
+      let runInput: AgentInitialState | Command | null;
+      if (input.resumePayload !== undefined) {
+        runInput = new Command({ resume: input.resumePayload });
+      } else if (effectiveResumeFromCheckpoint) {
+        const checkpoint = await agent.getState({ configurable: { thread_id: input.run.threadId } });
+        const pendingInputs = checkpoint.next.length === 0
+          ? options.usageLedger.pendingCorrections(input.run.id, true, true) : [];
+        runInput = pendingInputs.length === 0 ? null : {
+          messages: pendingInputs.map(item => new HumanMessage({
+            id: runInputMessageId(input.run.id, item.submission_id), content: item.content
+          }))
+        };
+      } else {
+        runInput = createInitialState(input.run.userInput, input.validatedAttachments);
+      }
+      const rawRun = await agent.stream(runInput, {
         streamMode: ['messages', 'updates', 'tasks'],
         subgraphs: true,
         callbacks: [...(harness.callbacks ?? []), preserveModelCompletion],
@@ -199,7 +202,7 @@ export function createAgentDeepAgentExecutor(options: AgentDeepAgentExecutorOpti
             usageAccumulator
           });
           const domainInterrupts = streamState.interrupted;
-          if (domainInterrupts !== null) {
+          if (domainInterrupts) {
             const interrupts = projectDeepAgentInterrupts(domainInterrupts);
             for (const event of createRunInterruptedEvents(input.run.id, input.run.threadId, interrupts)) {
               emitRuntimeEvent(event);
@@ -350,10 +353,7 @@ function recordPromptCacheMetrics(input: {
   });
 }
 
-/**
- * The initial LangGraph state. Named instead of `unknown` so the builder of this object and the
- * `streamEvents` call site agree on its keys; the caller already narrows it with `as never`.
- */
+/** Initial messages for a new turn or a correction on a completed graph. */
 type AgentInitialState = {
   messages: HumanMessage[];
 };

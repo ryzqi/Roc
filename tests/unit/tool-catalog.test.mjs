@@ -438,7 +438,7 @@ test('real research factories normalize successfully and expose evidence-backed 
   const card = name => api.getToolDescriptor(catalog, `research:research_${name}`);
   for (const [name, prior] of [
     ['read_literature_search', 'search_literature'], ['wiki_read', 'wiki_search'], ['wiki_read_section', 'wiki_read'],
-    ['validate_scientific_evidence', 'read_scientific_context'], ['check_draft_grounding', 'prepare_writing_context'],
+    ['validate_scientific_evidence', 'read_scientific_context'], ['check_draft_grounding', 'read_artifact'],
     ['cancel_stage_run', 'stage_runs'], ['review_cancel_query', 'review_get_query']
   ]) assert.ok(card(name).prerequisites.includes(`research:research_${prior}`));
   assert.deepEqual(card('add_literature').prerequisites, []);

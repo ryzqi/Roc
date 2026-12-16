@@ -2721,7 +2721,7 @@
             "type": "string"
           },
           "contextId": {
-            "description": "Exact contextId returned by research_prepare_writing_context for this artifact; may come from an earlier conversation.",
+            "description": "Exact section contextId from research_read_artifact.writingContexts or research_prepare_writing_context in this project. The original anchor may be an upstream artifact.",
             "maxLength": 2048,
             "minLength": 1,
             "type": "string"
@@ -2746,7 +2746,7 @@
       "registeredIn": [],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
       "replacement": "research_inspect_writing",
-      "schemaHash": "4955305b73aedb33cfa94d07b084ac0ddb20fd3308e8ba21f8ef893d14ef7c87",
+      "schemaHash": "2f3bb025b1c7205ae8e6f488ec6654080dd2fae063ef29e0ebbdd7a8277c10bc",
       "source": "builtin"
     },
     {
@@ -4058,7 +4058,7 @@
       "name": "research_inspect_workflow",
       "outputContract": {
         "localDecoderBound": true,
-        "schemaHash": "974d3d8324ec3401afb1a24aa9d462b996bb8cc764cf7aae63ac2bc7ce1139cb",
+        "schemaHash": "7359cff826552c51d2a7f860c495c4538430ce2f340e96aa8cf0463c3456e5ef",
         "source": "runtime.metadata.outputSchema",
         "status": "declared"
       },
@@ -4124,7 +4124,7 @@
             "type": "string"
           },
           "contextId": {
-            "description": "Exact contextId returned by research_prepare_writing_context for this artifact; may come from an earlier conversation.",
+            "description": "Exact section contextId from research_read_artifact.writingContexts or research_prepare_writing_context in this project. The original anchor may be an upstream artifact.",
             "maxLength": 2048,
             "minLength": 1,
             "type": "string"
@@ -4157,7 +4157,7 @@
         "task/full"
       ],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619",
+      "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2",
       "source": "builtin"
     },
     {
@@ -4986,7 +4986,7 @@
       "name": "research_project_status",
       "outputContract": {
         "localDecoderBound": true,
-        "schemaHash": "e8c5ee1b7de69be29b07048482fbff430bfe675a9b72b88383e3a26d1d048c26",
+        "schemaHash": "96cf9dce9669e4d7e74a6dd89770b2401286e5d99d8a75ced5251d6f9d26db16",
         "source": "runtime.metadata.outputSchema",
         "status": "declared"
       },
@@ -7910,12 +7910,15 @@
         ],
         "type": "object"
       },
-      "modelVisible": false,
-      "modelVisibleIn": [],
+      "modelVisible": true,
+      "modelVisibleIn": [
+        "chat/research",
+        "chat/full"
+      ],
       "name": "research_read_artifact",
       "outputContract": {
         "localDecoderBound": true,
-        "schemaHash": "2bf46fe3adc27c0d467c4f781cbe12ca382eb2368141c704c04db642768a8289",
+        "schemaHash": "9155992002cc0060e7d1b4fd9a98d3c19dedffc87619139558c8f5c84c43a947",
         "source": "runtime.metadata.outputSchema",
         "status": "declared"
       },
@@ -9502,7 +9505,7 @@
             "type": "string"
           },
           "contextId": {
-            "description": "Exact contextId returned by research_prepare_writing_context for this artifact; may come from an earlier conversation.",
+            "description": "Exact section contextId from research_read_artifact.writingContexts or research_prepare_writing_context in this project. The original anchor may be an upstream artifact.",
             "maxLength": 2048,
             "minLength": 1,
             "type": "string"
@@ -9527,7 +9530,7 @@
       "registeredIn": [],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
       "replacement": "research_inspect_writing",
-      "schemaHash": "4955305b73aedb33cfa94d07b084ac0ddb20fd3308e8ba21f8ef893d14ef7c87",
+      "schemaHash": "2f3bb025b1c7205ae8e6f488ec6654080dd2fae063ef29e0ebbdd7a8277c10bc",
       "source": "builtin"
     },
     {
@@ -10280,10 +10283,8 @@
         ],
         "type": "object"
       },
-      "modelVisible": true,
-      "modelVisibleIn": [
-        "chat/research"
-      ],
+      "modelVisible": false,
+      "modelVisibleIn": [],
       "name": "research_submission_read",
       "outputContract": {
         "localDecoderBound": true,
@@ -10932,8 +10933,10 @@
         ],
         "type": "object"
       },
-      "modelVisible": false,
-      "modelVisibleIn": [],
+      "modelVisible": true,
+      "modelVisibleIn": [
+        "chat/full"
+      ],
       "name": "research_wiki_create",
       "outputContract": {
         "localDecoderBound": true,
@@ -13446,8 +13449,10 @@
         ],
         "type": "object"
       },
-      "modelVisible": false,
-      "modelVisibleIn": [],
+      "modelVisible": true,
+      "modelVisibleIn": [
+        "chat/full"
+      ],
       "name": "research_wiki_follow",
       "outputContract": {
         "localDecoderBound": true,
@@ -13733,8 +13738,10 @@
         ],
         "type": "object"
       },
-      "modelVisible": false,
-      "modelVisibleIn": [],
+      "modelVisible": true,
+      "modelVisibleIn": [
+        "chat/full"
+      ],
       "name": "research_wiki_read_relations",
       "outputContract": {
         "localDecoderBound": true,
@@ -14763,8 +14770,10 @@
         ],
         "type": "object"
       },
-      "modelVisible": false,
-      "modelVisibleIn": [],
+      "modelVisible": true,
+      "modelVisibleIn": [
+        "chat/full"
+      ],
       "name": "research_wiki_search_science",
       "outputContract": {
         "localDecoderBound": true,
@@ -16693,9 +16702,9 @@
     "modelInvoked": false,
     "modelVisibleMeaning": "Production exposure and usage middleware observed with the declared query fixture",
     "packageVersions": {
-      "@langchain/core": "1.5.4",
+      "@langchain/core": "1.5.5",
       "deepagents": "1.17.3",
-      "langchain": "1.6.11",
+      "langchain": "1.6.12",
       "zod": "4.6.7"
     },
     "registeredMeaning": "ToolNode registration; does not imply execution permission or backend availability",
@@ -17717,10 +17726,6 @@
                   "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
                 },
                 {
-                  "name": "read_context_artifact",
-                  "schemaHash": "506fe04f71adbed8e232ca21fbd614d38aa8a926095e6dd0f8e05fe0d78e5bfa"
-                },
-                {
                   "name": "read_file",
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
                 },
@@ -17742,7 +17747,7 @@
                 },
                 {
                   "name": "research_inspect_writing",
-                  "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+                  "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
                 },
                 {
                   "name": "research_list_artifacts",
@@ -17761,6 +17766,10 @@
                   "schemaHash": "475bed4bfb7a71b72e90b3188b03c455d7a5e7af3849d3b1a5db3488ea1f2f53"
                 },
                 {
+                  "name": "research_read_artifact",
+                  "schemaHash": "5bb6420e65226d97e99bb1e69e4395a1b1d861a6ca899eae6eecc6e6177ee4ac"
+                },
+                {
                   "name": "tool_search",
                   "schemaHash": "dc3d49964f3f6cba1c16d5c21cc26a131302103154352195d1d6fd7ece02c3ba"
                 },
@@ -17775,7 +17784,7 @@
               ]
             },
             {
-              "count": 21,
+              "count": 20,
               "queryId": "workflow",
               "visibleTools": [
                 {
@@ -17824,7 +17833,7 @@
                 },
                 {
                   "name": "research_inspect_writing",
-                  "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+                  "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
                 },
                 {
                   "name": "research_list_artifacts",
@@ -17835,20 +17844,16 @@
                   "schemaHash": "82a7e766e03531201771568b0342122e20afaf254e67d6a9ae972cc47e798768"
                 },
                 {
-                  "name": "research_prepare_writing_context",
-                  "schemaHash": "475bed4bfb7a71b72e90b3188b03c455d7a5e7af3849d3b1a5db3488ea1f2f53"
-                },
-                {
                   "name": "research_project_status",
                   "schemaHash": "e1c1371a7645da4cdc6b5b31a69ff8c87ce528ff92e917ddbcde2b781be9a101"
                 },
                 {
-                  "name": "research_run_stage",
-                  "schemaHash": "f97ad2266cecdce804ebabcadf1757a7e3c827935cded0eb499a6f3e159985a5"
+                  "name": "research_read_artifact",
+                  "schemaHash": "5bb6420e65226d97e99bb1e69e4395a1b1d861a6ca899eae6eecc6e6177ee4ac"
                 },
                 {
-                  "name": "research_submission_read",
-                  "schemaHash": "fd4179df088f7aaaf56310ee247ea57ae894a6aa160c1f8813f31b557b5c5fcc"
+                  "name": "research_run_stage",
+                  "schemaHash": "f97ad2266cecdce804ebabcadf1757a7e3c827935cded0eb499a6f3e159985a5"
                 },
                 {
                   "name": "tool_search",
@@ -17902,7 +17907,7 @@
                 },
                 {
                   "name": "research_inspect_writing",
-                  "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+                  "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
                 },
                 {
                   "name": "research_list_artifacts",
@@ -17913,12 +17918,12 @@
                   "schemaHash": "82a7e766e03531201771568b0342122e20afaf254e67d6a9ae972cc47e798768"
                 },
                 {
-                  "name": "research_prepare_writing_context",
-                  "schemaHash": "475bed4bfb7a71b72e90b3188b03c455d7a5e7af3849d3b1a5db3488ea1f2f53"
-                },
-                {
                   "name": "research_project_status",
                   "schemaHash": "e1c1371a7645da4cdc6b5b31a69ff8c87ce528ff92e917ddbcde2b781be9a101"
+                },
+                {
+                  "name": "research_read_artifact",
+                  "schemaHash": "5bb6420e65226d97e99bb1e69e4395a1b1d861a6ca899eae6eecc6e6177ee4ac"
                 },
                 {
                   "name": "research_review_cancel_query",
@@ -18143,7 +18148,7 @@
               "modelVisible": false,
               "name": "research_inspect_writing",
               "registered": true,
-              "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+              "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
             },
             {
               "authorized": true,
@@ -22872,7 +22877,7 @@
               "modelVisible": false,
               "name": "research_inspect_writing",
               "registered": true,
-              "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+              "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
             },
             {
               "authorized": true,
@@ -24837,7 +24842,7 @@
               ]
             },
             {
-              "count": 11,
+              "count": 17,
               "queryId": "wiki",
               "visibleTools": [
                 {
@@ -24869,12 +24874,36 @@
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
                 },
                 {
+                  "name": "research_project_status",
+                  "schemaHash": "e1c1371a7645da4cdc6b5b31a69ff8c87ce528ff92e917ddbcde2b781be9a101"
+                },
+                {
+                  "name": "research_wiki_create",
+                  "schemaHash": "4ebc2e725fbc2515b6dd928d70728971c4b53a3eb7ec596f7f94ee62725db7e5"
+                },
+                {
+                  "name": "research_wiki_follow",
+                  "schemaHash": "761d462aead481228904173fe78117e338bc7ab4aa5690cd9800adef33b4a2c8"
+                },
+                {
                   "name": "research_wiki_read_content",
                   "schemaHash": "975b07a59b8365d492f394e4b0010d9500d69ec7a3de9818a4bf68be96718176"
                 },
                 {
+                  "name": "research_wiki_read_relations",
+                  "schemaHash": "093522e902e598287ffc5570515e24f27ea29f91d51d0fde2b1a4a37fdb844a2"
+                },
+                {
                   "name": "research_wiki_search",
                   "schemaHash": "17987be3077b04cd5c64bd4e16de5ed6b438411b47c60d85ac5d6d777c757687"
+                },
+                {
+                  "name": "research_wiki_search_science",
+                  "schemaHash": "dd848695d4a57078c6fdda9191bca0131eface1c2bfb97e345d7285d22302191"
+                },
+                {
+                  "name": "task",
+                  "schemaHash": "a243af13309baca0863980d7828ac188b8f1dd93f42987c59d44a5a1fde87504"
                 },
                 {
                   "name": "tool_search",
@@ -24965,10 +24994,6 @@
                   "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
                 },
                 {
-                  "name": "read_context_artifact",
-                  "schemaHash": "506fe04f71adbed8e232ca21fbd614d38aa8a926095e6dd0f8e05fe0d78e5bfa"
-                },
-                {
                   "name": "read_file",
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
                 },
@@ -24990,7 +25015,7 @@
                 },
                 {
                   "name": "research_inspect_writing",
-                  "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+                  "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
                 },
                 {
                   "name": "research_list_artifacts",
@@ -25007,6 +25032,10 @@
                 {
                   "name": "research_prepare_writing_context",
                   "schemaHash": "475bed4bfb7a71b72e90b3188b03c455d7a5e7af3849d3b1a5db3488ea1f2f53"
+                },
+                {
+                  "name": "research_read_artifact",
+                  "schemaHash": "5bb6420e65226d97e99bb1e69e4395a1b1d861a6ca899eae6eecc6e6177ee4ac"
                 },
                 {
                   "name": "tool_search",
@@ -25072,7 +25101,7 @@
                 },
                 {
                   "name": "research_inspect_writing",
-                  "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+                  "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
                 },
                 {
                   "name": "research_list_artifacts",
@@ -25083,12 +25112,12 @@
                   "schemaHash": "82a7e766e03531201771568b0342122e20afaf254e67d6a9ae972cc47e798768"
                 },
                 {
-                  "name": "research_prepare_writing_context",
-                  "schemaHash": "475bed4bfb7a71b72e90b3188b03c455d7a5e7af3849d3b1a5db3488ea1f2f53"
-                },
-                {
                   "name": "research_project_status",
                   "schemaHash": "e1c1371a7645da4cdc6b5b31a69ff8c87ce528ff92e917ddbcde2b781be9a101"
+                },
+                {
+                  "name": "research_read_artifact",
+                  "schemaHash": "5bb6420e65226d97e99bb1e69e4395a1b1d861a6ca899eae6eecc6e6177ee4ac"
                 },
                 {
                   "name": "research_run_stage",
@@ -25133,6 +25162,10 @@
                   "schemaHash": "a0b2c0b13b585f801768d4ff0164dc8ad448a51fb58b98c732ee6a20b08cfe5f"
                 },
                 {
+                  "name": "fixture_lookup",
+                  "schemaHash": "10798ac8d2df2a3150d204e10be2e4fb12cc89650fb68e3a6d3b4b38e1914e26"
+                },
+                {
                   "name": "glob",
                   "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
                 },
@@ -25153,12 +25186,8 @@
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
                 },
                 {
-                  "name": "research_inspect_impact",
-                  "schemaHash": "242062ddd9a2bcb6765361a52e20d9a3ed3c4ebc473f409dd01147bd497ff63a"
-                },
-                {
                   "name": "research_inspect_writing",
-                  "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+                  "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
                 },
                 {
                   "name": "research_list_artifacts",
@@ -25169,12 +25198,12 @@
                   "schemaHash": "82a7e766e03531201771568b0342122e20afaf254e67d6a9ae972cc47e798768"
                 },
                 {
-                  "name": "research_prepare_writing_context",
-                  "schemaHash": "475bed4bfb7a71b72e90b3188b03c455d7a5e7af3849d3b1a5db3488ea1f2f53"
-                },
-                {
                   "name": "research_project_status",
                   "schemaHash": "e1c1371a7645da4cdc6b5b31a69ff8c87ce528ff92e917ddbcde2b781be9a101"
+                },
+                {
+                  "name": "research_read_artifact",
+                  "schemaHash": "5bb6420e65226d97e99bb1e69e4395a1b1d861a6ca899eae6eecc6e6177ee4ac"
                 },
                 {
                   "name": "research_review_cancel_query",
@@ -25408,7 +25437,7 @@
               "modelVisible": false,
               "name": "research_inspect_writing",
               "registered": true,
-              "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+              "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
             },
             {
               "authorized": true,
@@ -30390,7 +30419,7 @@
               "modelVisible": false,
               "name": "research_inspect_writing",
               "registered": true,
-              "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+              "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
             },
             {
               "authorized": true,
@@ -35234,7 +35263,7 @@
               "modelVisible": false,
               "name": "research_inspect_writing",
               "registered": true,
-              "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+              "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
             },
             {
               "authorized": true,
@@ -39963,7 +39992,7 @@
               "modelVisible": false,
               "name": "research_inspect_writing",
               "registered": true,
-              "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+              "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
             },
             {
               "authorized": true,
@@ -42117,7 +42146,7 @@
               "modelVisible": false,
               "name": "research_inspect_writing",
               "registered": true,
-              "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+              "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
             },
             {
               "authorized": true,
@@ -47099,7 +47128,7 @@
               "modelVisible": false,
               "name": "research_inspect_writing",
               "registered": true,
-              "schemaHash": "2483783f1e6b2c93c46680fcb0bd92e7af6d01767cf6157971c7594eadb3c619"
+              "schemaHash": "aec40a3ba5eb11fc98887f1b027c4895f49c2916134b5039e2cd39ff754d6ef2"
             },
             {
               "authorized": true,

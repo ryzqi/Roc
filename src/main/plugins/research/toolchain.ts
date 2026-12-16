@@ -381,7 +381,8 @@ export class ResearchToolchain {
     // 中间文件只落在 `outputDir`（即导出的 scratch），不会进交付包——取 `.bbl` 是调用方的事。
     return await runResearchProcess({ command: join(root, 'bin/tectonic'),
       args: ['--bundle', join(root, 'tex/bundle.zip'), '--only-cached', '--untrusted', '--keep-logs', '--keep-intermediates',
-        '--outdir', input.outputDir, input.entryPath],
+        // CTeX 2.5.8 用 Menlo 探测 macOS。隐藏该路径，让未指定 fontset 的文档选用离线包内的 Fandol。
+        '--hide', '/System/Library/Fonts/Menlo.ttc', '--outdir', input.outputDir, input.entryPath],
       cwd: input.rootPath, readablePaths: [root, input.rootPath], writablePaths: [input.jobDir],
       writeLimits: [{ path: input.jobDir, ...utilityOutputLimits }], environment,
       resourceLimits: { mode: 'monitored', cpuTimeMs: 720_000, maxResidentBytes: 2 * 1024 ** 3 },

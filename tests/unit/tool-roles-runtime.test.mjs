@@ -9,6 +9,7 @@ import {HumanMessage, ToolMessage} from '@langchain/core/messages';
 import {tool} from '@langchain/core/tools';
 import {Command, MemorySaver, InMemoryStore} from '@langchain/langgraph';
 import {z} from 'zod';
+import {streamAgent} from './fixtures/agent-stream.mjs';
 
 let api, directory;
 before(async () => {
@@ -17,7 +18,6 @@ before(async () => {
   const outfile = join(directory, 'api.mjs');
   await build({stdin: {contents: `
     export {buildDeepAgent} from './src/main/services/deep-agent/agent-builder';
-    export {adaptDeepAgentRun} from './src/main/services/deep-agent/deep-agent-stream-adapter';
     export {consumeDeepAgentEventStream,createStreamConsumerState,createUsageAccumulator} from './src/main/services/deep-agent/stream-consumers';
     export * from './src/main/services/deep-agent/tools/roles';
     export * from './src/main/services/deep-agent/tools/role-execution';
@@ -57,7 +57,8 @@ const frozen = value => {
   return value;
 };
 function contract(name, patch = {}) {
-  return {canonicalIdentity: `${name.startsWith('research_') ? 'research' : name.startsWith('web_') ? 'web' : 'builtin'}:${name}`,
+  const namespace = ['research', 'web'].find(prefix => name.startsWith(`${prefix}_`)) ?? 'builtin';
+  return {canonicalIdentity: `${namespace}:${name}`,
     modelVisibleName: name, toolVersion: 'role-runtime-fixture-v1', provenance: {kind: 'builtin', source: 'roc'},
     executionScopes: ['main', 'subagent'], effectClass: name.startsWith('web_') || name === 'research_search_literature' ? 'network_read' : 'none',
     riskLevel: 'low', approvalPolicy: {kind: 'none'}, resourceScope: 'app', idempotencyStrategy: 'none', reconcileStrategy: 'none', ...patch};
@@ -308,8 +309,7 @@ test('real child model failure remains failed in both settlement and stream life
     }, 'failing-child')]};
   }});
   try {
-    const raw = await f.agent.streamEvents({messages: [new HumanMessage('Delegate with task.')]}, {...f.config, version: 'v3'});
-    const adapted = api.adaptDeepAgentRun(raw, {projectToolOutput: ({output}) => output});
+    const adapted = await streamAgent(f.agent, {messages: [new HumanMessage('Delegate with task.')]}, f.config);
     const events = [];
     for await (const event of adapted.events) events.push(event);
     await adapted.output;
@@ -340,10 +340,9 @@ test('cancelling a real child leaves a failed settlement and no open projected l
     }, 'cancelled-child')]};
   }});
   try {
-    const raw = await f.agent.streamEvents({messages: [new HumanMessage('Delegate with task.')]}, {
-      ...f.config, version: 'v3', signal: controller.signal
+    const adapted = await streamAgent(f.agent, {messages: [new HumanMessage('Delegate with task.')]}, {
+      ...f.config, signal: controller.signal
     });
-    const adapted = api.adaptDeepAgentRun(raw, {projectToolOutput: ({output}) => output});
     const output = Promise.allSettled([adapted.output]);
     const events = [];
     const consumed = api.consumeDeepAgentEventStream({events: adapted.events,

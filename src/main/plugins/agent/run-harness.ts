@@ -115,7 +115,7 @@ export type RunHarness =
 
 /**
  * 把一轮运行需要的全部执行面装配起来：工具集、上下文 harness、容量画像、运行时 backend、
- * 子代理、hook 接线，最后交出一个可 `streamEvents` 的 agent。
+ * 子代理、hook 接线，最后交出一个可调用 `stream()` 的 agent。
  *
  * 调用方只需要知道两件事：装配可能被 SessionStart hook 拦掉，以及成功后拿到的 agent 已经接好一切。
  * 工具定序、容量取最保守画像、manifest 授权过滤这些不变量都留在这里面。

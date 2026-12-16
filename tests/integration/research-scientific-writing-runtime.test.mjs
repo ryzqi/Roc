@@ -8,6 +8,7 @@ import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
 import yauzl from 'yauzl';
 import {getDocument} from 'pdfjs-dist/legacy/build/pdf.mjs';
+import {pdfjsAssetDirectory} from '../../src/main/plugins/research/pdfjs-assets.ts';
 
 const hash=value=>createHash('sha256').update(value).digest('hex');
 const bibliography='@article{Smith2024, author={Smith, Jane}, title={Synthetic scientific finding}, journal={Test Journal}, year={2024}, volume={7}, pages={1--8}, doi={10.1234/test}}';
@@ -52,6 +53,20 @@ Legacy UTF-8 input: café.
   assert.match(await pdfText(await readFile(join(outputDir,'main.pdf'))),/Legacy UTF-8 input: café\./);
  });
 });
+test('real offline Tectonic uses bundled fonts for ctexart without a fontset',async()=>{
+ const jobDir=await directory('ctexart-default'),outputDir=join(jobDir,'compiled');
+ await mkdir(outputDir);
+ await writeFile(join(jobDir,'main.tex'),String.raw`\documentclass{ctexart}
+\begin{document}
+中文测试
+\end{document}
+`);
+ const result=await tools.compile({rootPath:jobDir,entryPath:'main.tex',outputDir,jobDir,admission:{projectId:'ctexart-default',priority:'user'}});
+ assert.equal(result.exitCode,0,JSON.stringify(result));
+ assert.doesNotMatch(`${result.stderr}\n${result.stdout}`,/Menlo\.ttc/);
+ assert.match(await readFile(join(outputDir,'main.log'),'utf8'),/ctex-fontset-fandol\.def/);
+ assert.match((await pdfText(await readFile(join(outputDir,'main.pdf')))).replace(/\s/g,''),/中文测试/);
+});
 test('real offline Tectonic compiles standard article 11pt and 12pt sizes',async(t)=>{
  for(const size of [11,12]) await t.test(`${size}pt`,async()=>{
   const jobDir=await directory(`article-${size}pt`),outputDir=join(jobDir,'compiled');
@@ -81,7 +96,8 @@ test('real offline Tectonic compiles manuscript layout, hyperlinks and text symb
  assert.match(text,/Manuscript package regression/);assert.match(text,/Reference link/);assert.match(text,/Contrasts/);
 });
 async function pdfText(bytes){
- const loadingTask=getDocument({data:new Uint8Array(bytes),useSystemFonts:true});
+ const loadingTask=getDocument({data:new Uint8Array(bytes),useSystemFonts:true,
+  useWorkerFetch:false,cMapUrl:pdfjsAssetDirectory('cmaps'),cMapPacked:true});
  try {const doc=await loadingTask.promise;let text='';for(let i=1;i<=doc.numPages;i++) text+=(await (await doc.getPage(i)).getTextContent()).items.map(item=>item.str).join(' ');return text;} finally{await loadingTask.destroy();}
 }
 function zipFiles(path){return new Promise((resolve,reject)=>yauzl.open(path,{lazyEntries:true},(error,zip)=>{

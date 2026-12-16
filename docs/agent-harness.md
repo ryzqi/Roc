@@ -116,6 +116,8 @@ QASPER adapter `qasper-roc-runtime-v3` 从公开 `paper.json` 生成答案/证�
 
 ## 关闭与事件交付
 
+[执行器](../src/main/plugins/agent/deep-agent-executor.ts)和[流式测试](../tests/unit/fixtures/agent-stream.mjs)都调用 `stream()`，订阅 `messages`、`updates`、`tasks` 并开启 `subgraphs`，以便区分主代理和子代理的输出。LangGraph 1.8 已弃用图的 `streamEvents({ version: 'v3' })`，本地调用将在 2.0 移除，详见[迁移指南](https://docs.langchain.com/oss/javascript/migrate/event-streaming)。
+
 [事件队列](../src/main/plugins/agent/chat-run-event-queue.ts)受事件数和字节预算约束。流关闭或出错时，已入队的事件先交付，再返回结束或传播错误。会话事件的持久化和界面投影见[任务观测](research-task-observability.md)。
 
 [Agent 关闭](../src/main/plugins/agent/active-run-lifecycle.ts)先停止接收启动和恢复请求，清理尚未开始的定时任务和内存中的审批等待，并取消、等待仍在准备和已开始执行的任务。启动在最后一次异步准备之后、写数据库之前检查关闭；模型准备尚未完成时退出，不会新建运行、会话或首条消息。恢复若在执行流准备期间被取消，状态退回待审批或已中断；审批未被消耗，checkpoint 续跑输入只与成功提交的恢复一同写入。已提交的运行仍以原身份和持久 checkpoint 为依据。
@@ -123,6 +125,10 @@ QASPER adapter `qasper-roc-runtime-v3` 从公开 `paper.json` 生成答案/证�
 MCP 客户端按运行归属。释放时先通知在途初始化取消，等待其完成清理，再关闭已登记客户端。释放中的 session 保留到清理结束，因此适配器关闭会等待已在进行的释放，迟到的连接也会关闭。实现与回归见[MCP 适配器](../src/main/plugins/mcp/mcp-client-adapter.ts)和[会话生命周期测试](../tests/unit/mcp-session-lifetime.test.mjs)。
 
 ## Checkpoint 保留与续跑
+
+升级依赖前，建议先完成需要续跑的任务。[运行版本校验](../src/main/services/deep-agent/agent-builder.ts)会冻结 `package.json` 中的 `dependencies` 和执行代码的哈希。版本变化后，即使 checkpoint 仍在，恢复同一次运行也会触发 `run_harness_revision_changed`。
+
+依赖版本也参与计算[自动记忆的适用范围](../src/main/services/deep-agent/harness-revision.ts)。升级后，仍有效的工作区事实和决策可继续使用。[记忆筛选](../src/main/services/memory/auto-memory-candidates.ts)会隐藏只适用于旧环境的经验，保留原始记录。
 
 HTTP 408/425/429/5xx、网络或流式连接故障可触发有界重试。当前运行拥有最新根检查点时，只从该点续跑，不重新提交初始用户输入。未建立本次检查点且无派发回执时，才可重试初始输入；如果有已派发操作但无法验证归属，则停止自动重试，先核对操作回执。已有等待人工决定的恢复保留原输入。会话已有新运行时，不允许让旧运行接上新的根检查点。
 

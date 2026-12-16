@@ -78,7 +78,10 @@ test('edit reaches line 501 and preserves the complete document', async t => {
   assert.equal(original.split('\n')[500], 'TAIL' + 'x'.repeat(1600));
   assert.equal((await f.backend.write(path, original)).error, undefined);
 
-  assert.deepEqual(await f.backend.edit(path, 'TAIL', 'END'), { path, filesUpdate: null, occurrences: 1 });
+  const result = await f.backend.edit(path, 'TAIL', 'END');
+  assert.equal(result.error, undefined);
+  assert.equal(result.path, path);
+  assert.equal(result.occurrences, 1);
   assert.equal(await f.content(), 'HEAD\n' + '\n'.repeat(499) + 'END' + 'x'.repeat(1600));
 });
 
@@ -113,7 +116,10 @@ test('replaceAll replaces every exact match across line 500 and treats replaceme
   assert.equal((await f.backend.write(path, original)).error, undefined);
 
   const replacement = "$& $$ $' $`";
-  assert.deepEqual(await f.backend.edit(path, 'a.b', replacement, true), { path, filesUpdate: null, occurrences: 2 });
+  const result = await f.backend.edit(path, 'a.b', replacement, true);
+  assert.equal(result.error, undefined);
+  assert.equal(result.path, path);
+  assert.equal(result.occurrences, 2);
   assert.equal(await f.content(), replacement + '\n' + '\n'.repeat(499) + replacement + '\naxb\n');
 });
 

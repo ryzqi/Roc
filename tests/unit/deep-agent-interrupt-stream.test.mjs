@@ -3,10 +3,8 @@ import {test} from 'node:test';
 import {Annotation, Command, END, MemorySaver, START, StateGraph, interrupt} from '@langchain/langgraph';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 
-const {adaptDeepAgentRun} = await importTypeScriptModule(
-  'src/main/services/deep-agent/deep-agent-stream-adapter.ts',
-  {platform:'node',tempDir:'.runtime/tmp'}
-);
+import {adaptStream, streamAgent} from './fixtures/agent-stream.mjs';
+
 const {projectDeepAgentInterrupts} = await importTypeScriptModule(
   'src/main/plugins/agent/interrupt-projection.ts',
   {platform:'node',tempDir:'.runtime/tmp'}
@@ -15,9 +13,8 @@ const payload = {kind:'approval',request:{
   actionRequests:[{name:'research_approve_gate',args:{stage:'discovery'}}],
   reviewConfigs:[{actionName:'research_approve_gate',allowedDecisions:['approve','reject']}]
 }};
-async function* empty() {}
 
-test('nested gate interrupt propagates once through the installed v3 stream and resumes once', async () => {
+test('nested gate interrupt propagates once through graph.stream and resumes once', async () => {
   const state = Annotation.Root({approved:Annotation()});
   let effects = 0;
   const gate = new StateGraph(state).addNode('review', () => {
@@ -27,20 +24,17 @@ test('nested gate interrupt propagates once through the installed v3 stream and 
   }).addEdge(START,'review').addEdge('review',END).compile();
   const parent = new StateGraph(state).addNode('tool', async value => await gate.invoke(value))
     .addEdge(START,'tool').addEdge('tool',END).compile({checkpointer:new MemorySaver()});
-  const config = {version:'v3',configurable:{thread_id:'nested-gate'}};
-  const raw = await parent.streamEvents({},config);
-  const adapted = adaptDeepAgentRun({...raw,
-    messages:raw.messages,toolCalls:empty(),subagents:empty(),output:raw.output,
-    get interrupted(){return raw.interrupted;},get interrupts(){return raw.interrupts;}
-  },{projectToolOutput:({output})=>output});
+  const config = {configurable:{thread_id:'nested-gate'}};
+  const adapted = await streamAgent(parent, {}, config);
   const events = [];
   for await (const event of adapted.events) events.push(event);
   assert.equal(effects,0);
-  const pending = projectDeepAgentInterrupts(events.find(event=>event.type==='run_interrupted').interrupts);
+  const interrupted = events.filter(event=>event.type==='run_interrupted');
+  assert.equal(interrupted.length,1);
+  const pending = projectDeepAgentInterrupts(interrupted[0].interrupts);
   assert.equal(pending.length,1);
   assert.deepEqual(pending[0].payload,payload);
-  const resumed = await parent.invoke(new Command({resume:{[pending[0].interruptId]:true}}),
-    {configurable:config.configurable});
+  const resumed = await parent.invoke(new Command({resume:{[pending[0].interruptId]:true}}), config);
   assert.equal(resumed.approved,true);
   assert.equal(effects,1);
 });
@@ -75,9 +69,11 @@ test('replaying an approval after a later network failure does not repeat the co
 });
 
 function interruptedRun(interrupts) {
-  return adaptDeepAgentRun({messages:empty(),toolCalls:empty(),subagents:empty(),
-    output:Promise.resolve({messages:[]}),interrupted:true,interrupts
-  },{projectToolOutput:({output})=>output});
+  return adaptStream((async function* () {
+    for (const {interruptId, payload} of interrupts) {
+      yield [[], 'updates', {__interrupt__: [{id:interruptId, value:payload}]}];
+    }
+  })());
 }
 
 test('independent approvals keep their IDs and order', async () => {
@@ -94,6 +90,6 @@ test('conflicting payloads for the same interrupt fail before an approval is exp
     {interruptId:'same',payload:{...payload,request:{...payload.request,actionRequests:[]}}}]);
   const events = [];
   await assert.rejects(async()=>{for await (const event of run.events) events.push(event);},
-    /deep_agents_v3_run_interrupt_conflict/);
+    /agent_stream_interrupt_conflict/);
   assert.equal(events.length,0);
 });

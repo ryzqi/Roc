@@ -19,7 +19,7 @@ function stageFixture(api, profile) {
     claims: [], sections: [], verdict: 'ready', searchPlan};
   const artifact = {id: 'stage-inventory-plan', projectId, kind: 'search_strategy',
     status: 'approved', updatedAt: '2026-01-01T00:00:00.000Z'};
-  const context = {project: {id: projectId}, inputs: [{artifact, output}]};
+  const context = {project: {id: projectId}, inputs: [{artifact, output}], reviewReports: []};
   const toolNames = [...new Set(profile.allowedCapabilities.map(capability => {
     const name = api.researchCapabilityToolNames[capability];
     if (!name) throw new Error(`stage_inventory_capability_unmapped:${capability}`);

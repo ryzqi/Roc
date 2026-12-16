@@ -47,7 +47,7 @@ export async function consumeDeepAgentEventStream(input: {
         try {
           return await source.next();
         } catch (error) {
-          // A cancelled v3 stream may reject before yielding child terminal events.
+          // A cancelled stream may reject before yielding child terminal events.
           // Close only observed, still-open UI lifecycles; this is not a successful
           // child result and does not replace the root's original failure.
           for (const scope of [...openSubagents.values()].reverse()) {

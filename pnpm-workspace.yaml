@@ -65,7 +65,6 @@ virtualStoreDir: node_modules/.pnpm
 minimumReleaseAgeExclude:
   - minimatch@11.0.10
   - '@langchain/anthropic@1.6.9'
-  - '@langchain/langgraph@1.7.9'
   - '@langchain/openai@1.8.8'
   - '@babel/parser@8.1.7'
   - '@playwright/test@1.66.0'

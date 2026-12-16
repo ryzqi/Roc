@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { chmod, open, realpath, rename, stat, unlink } from 'node:fs/promises';
+import { chmod, open, realpath, rename, stat, unlink, type FileHandle } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, posix, relative, resolve } from 'node:path';
 import { FilesystemBackend, type EditResult, type WriteResult } from 'deepagents';
 import { getCapabilityOperationContext, type WorkspaceWriteFileIdentity, type WorkspaceWriteRecoveryProof } from '../../kernel/capability-operation-context';
@@ -101,7 +101,7 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
         const content = replaceAll ? parts.join(newString) : raw.data.content.replace(oldString, () => newString);
         const result = await this.publish(path, target, content, expected, await this.resolveParent(target));
         if (result.error !== undefined) return result;
-        return { path, filesUpdate: null, occurrences: replaceAll ? occurrences : 1 };
+        return { path, occurrences: replaceAll ? occurrences : 1 };
       } catch (error) {
         if (error instanceof ToolEffectNotAppliedError) throw error;
         return { error: formatWriteError(error) };
@@ -136,7 +136,7 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
         }
         const published = await this.publish(path, target, content, expected, await this.resolveParent(target));
         if (published.error !== undefined) return published;
-        return {path, filesUpdate: null, occurrences: changes.reduce((sum, edit) => sum + edit.occurrences, 0),
+        return {path, occurrences: changes.reduce((sum, edit) => sum + edit.occurrences, 0),
           previousVersion: expected.version!, version: hashContent(content), changes};
       } catch (error) {return {error: formatWriteError(error)};}
     });
@@ -208,7 +208,7 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
         resultHash,
         ...(recovery === undefined ? {} : { recovery })
       });
-      result = { path, filesUpdate: null };
+      result = { path };
     } catch (error) {
       result = { error: `atomic_write_failed:${error instanceof Error ? error.message : String(error)}` };
     }
@@ -224,7 +224,7 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
   }
 
   protected async readTargetSnapshot(target: string): Promise<FileSnapshot> {
-    let descriptor;
+    let descriptor: FileHandle;
     try {
       descriptor = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW);
     } catch (error) {
@@ -270,7 +270,7 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
 
   private hostPath(path: string): string {
     if (!this.virtualMode || path.split('/').includes('..')) throw new Error('atomic_write_requires_virtual_path');
-    return resolve(this.cwd, `.${path.startsWith('/') ? path : '/' + path}`);
+    return resolve(this.cwd, path.startsWith('/') ? `.${path}` : `./${path}`);
   }
 }
 
