@@ -1,6 +1,7 @@
 import {tool, type StructuredToolInterface} from '@langchain/core/tools';
 import {z} from 'zod';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import type {ResearchToolDescriptor} from './research-tools';
 import {paperDeepKnowledgeRequestSchema} from '../../../shared/schemas/research-paper-deep-knowledge';
 import {paperCardKnowledgeReadRequestSchema, paperCardKnowledgeSchema} from '../../../shared/schemas/research-paper-card-knowledge';
@@ -16,12 +17,7 @@ export function createPaperDeepTools(input: {projectId: string; signal: AbortSig
   const readResult = defineToolResult(paperCardKnowledgeSchema.extend({scientificApproval: z.literal('unreviewed'), instruction: z.string()}), {
     discovery: {domain: 'scientific', taskTags: ['papers', 'deep', 'reading']}
   });
-  const invoke = async (name: string, request: object): Promise<unknown> => {
-    input.signal.throwIfAborted();
-    const result = await input.capabilities.invoke(name, {...request, projectId: input.projectId}, input.signal);
-    input.signal.throwIfAborted();
-    return result;
-  };
+  const {invoke} = createResearchCapabilityInvoker(input, {projectId: input.projectId});
   return [requestResult.bind(tool(async request => requestResult.parse(await invoke('research.knowledge.deepRequest', request)), {
     name: 'research_request_paper_deep_knowledge',
     description: '针对已解析论文按阅读/写作/比较目标生成深读知识。优先指定相关章节或科学对象；返回可重试作业，重复请求复用有效批次。生成内容仍未人工审核。',

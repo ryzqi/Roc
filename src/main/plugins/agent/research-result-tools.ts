@@ -2,6 +2,7 @@ import {tool} from 'langchain';
 import {z} from 'zod';
 import type {StructuredToolInterface} from '@langchain/core/tools';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import type {ResearchToolDescriptor} from './research-tools';
 import {researchResultDerivationRequestSchema, researchResultDerivationSchema} from '../../../shared/schemas/research-result-derivation';
 import {researchResultFigureSourceRequestSchema, researchResultFigureSourceSchema} from '../../../shared/schemas/research-result-figure-source';
@@ -19,12 +20,9 @@ export function createResearchResultTools(input: {projectId: string; signal: Abo
   const figureResult = defineToolResult(researchResultFigureSourceSchema, {
     discovery: {domain: 'workflow', taskTags: ['results', 'figures'], prerequisites: ['research:research_derive_results']}
   });
-  const invoke = async <S extends z.ZodType>(action: string, request: object, schema: S): Promise<z.output<S>> => {
-    input.signal.throwIfAborted();
-    const result = await input.capabilities.invoke(`research.resultDerivation.${action}`, {...request, projectId: input.projectId}, input.signal);
-    input.signal.throwIfAborted();
-    return schema.parse(result);
-  };
+  const capability = createResearchCapabilityInvoker(input, {projectId: input.projectId});
+  const invoke = <S extends z.ZodType>(action: string, request: Record<string, unknown>, schema: S): Promise<z.output<S>> =>
+    capability.parse(`research.resultDerivation.${action}`, request, schema);
   return [
     derivedResult.bind(tool(request => invoke('preview', request, researchResultDerivationSchema), {
       name: 'research_derive_results', schema: z.strictObject(researchResultDerivationRequestSchema.shape).omit({projectId: true}),

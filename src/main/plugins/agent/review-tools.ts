@@ -3,6 +3,7 @@ import {tool} from 'langchain';
 import {z} from 'zod';
 import type {ResearchToolDescriptor} from './research-tools';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import {getCapabilityOperationContext} from '../../kernel/capability-operation-context';
 import {
   researchReviewProtocolGetRequestSchema, researchReviewProtocolListRequestSchema,
@@ -115,12 +116,7 @@ export function createReviewTools(input: {
   const readResult = defineToolResult(reviewReadResultSchema);
   const titleResult = defineToolResult(researchReviewScreeningSuggestionInspectionSchema);
   const fulltextResult = defineToolResult(researchReviewFullTextSuggestionInspectionSchema);
-  const invoke = async <T>(name: string, request: object): Promise<T> => {
-    input.signal.throwIfAborted();
-    const result = await input.capabilities.invoke<unknown, T>(name, {...request, projectId: input.projectId}, input.signal);
-    input.signal.throwIfAborted();
-    return result;
-  };
+  const {invoke} = createResearchCapabilityInvoker(input, {projectId: input.projectId});
   return [
     readResult.bind(tool(async (target): Promise<[unknown, ResearchReviewLinksArtifact | null]> => {
       const schema = target.kind === 'report' ? reviewReportPageSchemas[target.section] : reviewReadResultSchemas[target.kind];
@@ -169,7 +165,7 @@ function proposalRequestId(toolName: string): string {
 
 async function read(
   target: z.infer<typeof readSchema>,
-  invoke: <T>(name: string, request: object) => Promise<T>
+  invoke: <T>(name: string, request: Record<string, unknown>) => Promise<T>
 ): Promise<unknown> {
   const {kind, ...request} = target;
   switch (target.kind) {

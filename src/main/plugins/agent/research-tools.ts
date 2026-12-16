@@ -42,6 +42,7 @@ import type {
   ResearchWorkflowSnapshot
 } from '../../../shared/types';
 import type { RocCapabilityRegistry } from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import {runWithoutCapabilityOperationContext} from '../../kernel/capability-operation-context';
 import {RocDomainError} from '../../services/errors';
 import {registerResearchBatchReadTargets} from './research-batch-runtime';
@@ -170,12 +171,7 @@ export function createResearchTools(input: {
   dispatchReviewQuery: DispatchReviewQuery;
 }): StructuredToolInterface[] {
   const projectId = input.projectId;
-  const invoke = async <TOutput>(name: string, request: unknown): Promise<TOutput> => {
-    input.signal.throwIfAborted();
-    const result = await input.capabilities.invoke<unknown, TOutput>(name, request, input.signal);
-    input.signal.throwIfAborted();
-    return result;
-  };
+  const {invoke} = createResearchCapabilityInvoker(input);
   const workflow = async (): Promise<ResearchWorkflowSnapshot> =>
     await invoke<ResearchWorkflowSnapshot>('research.workflow.get', { id: projectId });
   const overview = async () => ({
@@ -636,7 +632,7 @@ function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowS
 
 /** 阶段指令留空时用研究目标，与界面「没有手写指令就用研究目标」一致。 */
 async function defaultStageInstruction(
-  invoke: <TOutput>(name: string, request: unknown) => Promise<TOutput>,
+  invoke: <TOutput>(name: string, request: Record<string, unknown>) => Promise<TOutput>,
   projectId: string,
   stage: string
 ): Promise<string> {

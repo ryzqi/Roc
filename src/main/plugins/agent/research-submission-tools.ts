@@ -2,6 +2,7 @@ import {tool} from 'langchain';
 import {z} from 'zod';
 import type {StructuredToolInterface} from '@langchain/core/tools';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import type {ResearchToolDescriptor} from './research-tools';
 import {researchSubmissionProfileGetSchema,researchSubmissionProfileReceiptSchema,researchSubmissionProfileListSchema,
   researchSubmissionProfileListResultSchema,researchSubmissionProfileCompareSchema,researchSubmissionProfileDifferenceSchema} from '../../../shared/schemas/research-submission-profile';
@@ -30,11 +31,7 @@ export function createResearchSubmissionTools(input:{projectId:string;signal:Abo
     researchSubmissionProfileDifferenceSchema,researchSubmissionListResultSchema,researchSubmissionReceiptSchema]),{
     discovery:{domain:'workflow',taskTags:['submission','profiles','status']}
   });
-  const invoke=async<S extends z.ZodType>(name:string,request:object,output:S):Promise<z.output<S>>=>{
-    input.signal.throwIfAborted();
-    const value=await input.capabilities.invoke(name,{...request,projectId:input.projectId},input.signal);
-    input.signal.throwIfAborted();return output.parse(value);
-  };
+  const {parse:invoke}=createResearchCapabilityInvoker(input,{projectId:input.projectId});
   return [result.bind(tool(async target=>{
     const {action,...request}=target;
     switch(action){

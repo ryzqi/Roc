@@ -2,6 +2,7 @@ import {scientificQueryResultSchema} from '../../../shared/schemas/research-scie
 import {tool, ToolInputParsingException, type StructuredToolInterface} from '@langchain/core/tools';
 import {z} from 'zod';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import {scientificSearchToolRequestSchema, scientificSearchResultSchema, scientificCandidateSchema,
   type ScientificSearchResult} from '../../../shared/schemas/research-scientific-search';
 import {scientificContextBudgetSchema, scientificContextResultSchema, scientificContextEvidenceSchema,
@@ -82,13 +83,7 @@ export function createScientificTools(input: {
   });
   const searches = new Map<string, ScientificSearchResult>();
   const contexts = new Map<string, {searchId: string; context: ScientificContextResult; sources: Map<string, QuoteSource>}>();
-  const active = () => {input.signal.throwIfAborted(); input.assertActive?.();};
-  const invoke = async (name: string, request: unknown): Promise<unknown> => {
-    active();
-    const result = await input.capabilities.invoke(name, request, input.signal);
-    active();
-    return result;
-  };
+  const {active, invoke} = createResearchCapabilityInvoker(input);
   const search = (searchId: string) => {
     const saved = searches.get(searchId);
     if (!saved) throw new ToolInputParsingException(`research_scientific_search_handle_missing: run ${names.search} again.`);

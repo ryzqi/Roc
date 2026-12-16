@@ -1,6 +1,7 @@
 import {tool, type StructuredToolInterface} from '@langchain/core/tools';
 import {z} from 'zod';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import type {ResearchToolDescriptor} from './research-tools';
 import {createWritingOperations, prepareWritingInput, writingInput as writingRequest, writingCheck} from '../../services/deep-agent/tools/definitions/writing';
 import {prepareWritingContextRequestSchema, writingContextResultSchema,
@@ -41,12 +42,9 @@ export function createWritingTools(input: {projectId: string; signal: AbortSigna
     discovery: {...inspectionDiscovery, taskTags: ['grounding', 'impact'],
       aliases: ['写作检查', '来源变化']}
   });
-  const invoke = async (name: string, request: {artifactId: string}): Promise<unknown> => {
-    input.signal.throwIfAborted();
-    const result = await input.capabilities.invoke(`research.writing.${name}`, {...request, projectId: input.projectId}, input.signal);
-    input.signal.throwIfAborted();
-    return result;
-  };
+  const capability = createResearchCapabilityInvoker(input, {projectId: input.projectId});
+  const invoke = (name: string, request: {artifactId: string}): Promise<unknown> =>
+    capability.invoke(`research.writing.${name}`, request);
   const {prepare, grounding, impact} = createWritingOperations(input.projectId, invoke);
   return [prepareResult.bind(tool(prepare, {
     name: 'research_prepare_writing_context',

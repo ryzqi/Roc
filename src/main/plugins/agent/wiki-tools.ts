@@ -3,6 +3,7 @@ import {claimComparisonToolSchema, claimComparisonSchema} from '../../../shared/
 import {z} from 'zod';
 import type {StructuredToolInterface} from '@langchain/core/tools';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import type {ResearchToolDescriptor} from './research-tools';
 import {wikiCreateSchema, wikiSaveSchema, wikiSearchSchema, wikiUpdateSourcesSchema, wikiSectionReadSchema, wikiResynthesizeSchema,
   wikiPageSchema, wikiSectionSchema, wikiSectionDetailSchema, wikiSearchResultSchema, wikiRelationProjectionsSchema, type WikiPage, type WikiSearchResult} from '../../../shared/schemas/research-wiki-pages';
@@ -116,11 +117,9 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
     nextOffset: z.number().int().nonnegative().nullable(), scope: z.string()}));
   const createResult = defineToolResult(z.strictObject({page: wikiPageSchema.shape.page, instruction: z.string()}));
   const visited = new Set<string>();
-  const invoke = async <T>(name: string, request: Record<string, unknown>): Promise<T> => {
-    input.signal.throwIfAborted();
-    const result = await input.capabilities.invoke<unknown, T>(`research.wiki.${name}`, {...request, projectId: input.projectId}, input.signal);
-    input.signal.throwIfAborted();return result;
-  };
+  const capability = createResearchCapabilityInvoker(input, {projectId: input.projectId});
+  const invoke = <T>(name: string, request: Record<string, unknown>): Promise<T> =>
+    capability.invoke<T>(`research.wiki.${name}`, request);
   const readSection = async (request: z.output<typeof sectionSchema>) => {
     const result = sectionResult.parse(await invoke('section', request));
     if (result.page.projectId !== input.projectId || result.page.id !== request.pageId ||
@@ -166,12 +165,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       description: '按 kind 检索已发布科研实体、事实或关系。保留原始定位、实验条件和单位；用相同筛选、basisDigest 与 nextOffset 续读。exactMatch 仅表示名称匹配，命中仍需原文核验。',
       schema: scienceToolSchema
     })),
-    comparisonResult.bind(tool(async request => {
-      input.signal.throwIfAborted();
-      const result = await input.capabilities.invoke('research.claims.compare', {...request, projectId: input.projectId}, input.signal);
-      input.signal.throwIfAborted();
-      return comparisonResult.parse(result);
-    }, {name: 'research_compare_claims', description: '比较两个准确主张版本的实验条件。条件差异不能认定矛盾，unknown 返回不可判定；可比的相反结论只产生未审核冲突候选，不确认任何科学关系。引用原始 evidenceIds。',
+    comparisonResult.bind(tool(request => capability.parse('research.claims.compare', request, claimComparisonSchema), {name: 'research_compare_claims', description: '比较两个准确主张版本的实验条件。条件差异不能认定矛盾，unknown 返回不可判定；可比的相反结论只产生未审核冲突候选，不确认任何科学关系。引用原始 evidenceIds。',
       schema: claimComparisonToolSchema})),
     navigationResult.bind(tool(async request => {
       const result = await invoke<WikiSearchResult>('search', request);

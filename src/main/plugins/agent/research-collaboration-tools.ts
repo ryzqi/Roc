@@ -2,6 +2,7 @@ import {tool} from 'langchain';
 import {z} from 'zod';
 import type {StructuredToolInterface} from '@langchain/core/tools';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import type {ResearchToolDescriptor} from './research-tools';
 import {researchFeedbackGetSchema,researchFeedbackInspectionSchema,researchFeedbackListSchema,researchFeedbackListResultSchema} from '../../../shared/schemas/research-feedback';
 import {researchExternalExperimentGetSchema,researchExternalExperimentListSchema,researchExternalExperimentListResultSchema,
@@ -39,11 +40,7 @@ export function createResearchCollaborationTools(input:{projectId:string;signal:
   const figureResult=defineToolResult(researchResultFigureSourceSchema,{
     discovery:{domain:'workflow',taskTags:['figures','collaboration'],prerequisites:['research:research_collaboration_read']}
   });
-  const invoke=async<S extends z.ZodType>(name:string,request:object,output:S):Promise<z.output<S>>=>{
-    input.signal.throwIfAborted();
-    const value=await input.capabilities.invoke(name,{...request,projectId:input.projectId},input.signal);
-    input.signal.throwIfAborted();return output.parse(value);
-  };
+  const {parse:invoke}=createResearchCapabilityInvoker(input,{projectId:input.projectId});
   return [
     readResult.bind(tool(async target=>{
       const {action,...request}=target;

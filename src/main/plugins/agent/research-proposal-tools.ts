@@ -2,6 +2,7 @@ import {tool} from 'langchain';
 import {z} from 'zod';
 import type {StructuredToolInterface} from '@langchain/core/tools';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import {getCapabilityOperationContext} from '../../kernel/capability-operation-context';
 import type {ResearchToolDescriptor} from './research-tools';
 import {
@@ -43,12 +44,9 @@ export function createResearchProposalTools(input: {
   const readResult = defineToolResult(z.union([researchProposalInspectionSchema, listResultSchema]), {
     discovery: {domain: 'workflow', taskTags: ['proposals', 'read', 'pagination']}
   });
-  const invoke = async (name: string, request: object): Promise<unknown> => {
-    input.signal.throwIfAborted();
-    const result = await input.capabilities.invoke(`research.proposals.${name}`, {...request, projectId: input.projectId}, input.signal);
-    input.signal.throwIfAborted();
-    return result;
-  };
+  const capability = createResearchCapabilityInvoker(input, {projectId: input.projectId});
+  const invoke = (name: string, request: Record<string, unknown>): Promise<unknown> =>
+    capability.invoke(`research.proposals.${name}`, request);
   const inspect = (value: unknown): ResearchProposalInspection => {
     const result = researchProposalInspectionSchema.parse(value);
     if (result.snapshot.request.projectId !== input.projectId) throw new Error('research_proposal_project_mismatch');

@@ -3,6 +3,7 @@ import {tool} from 'langchain';
 import {defineToolResult} from '../../services/deep-agent/tools/definitions/result-contract';
 import {z} from 'zod';
 import type {RocCapabilityRegistry} from '../../kernel/types';
+import {createResearchCapabilityInvoker} from './research-capability-invoker';
 import type {ResearchToolDescriptor} from './research-tools';
 import {researchWorkflowSnapshotSchema} from '../../../shared/schemas/research';
 import {researchReviewCycleSchema} from '../../../shared/schemas/research-runs';
@@ -77,7 +78,7 @@ const toolSchema = z.strictObject({
 }).pipe(readSchema);
 
 type ReadRequest = z.infer<typeof readSchema>;
-type Invoke = <S extends z.ZodType>(name: string, request: object, schema: S) => Promise<z.output<S>>;
+type Invoke = <S extends z.ZodType>(name: string, request: Record<string, unknown>, schema: S) => Promise<z.output<S>>;
 type NextAction = {
   code: string;
   actor: 'agent' | 'human';
@@ -152,12 +153,10 @@ export function createResearchWorkflowTools(input: {
   projectId: string;
   signal: AbortSignal;
 }): StructuredToolInterface[] {
-  const invoke: Invoke = async (name, request, schema) => {
-    input.signal.throwIfAborted();
+  const capability = createResearchCapabilityInvoker(input);
+  const invoke: Invoke = (name, request, schema) => {
     const scopedRequest = name === 'research.workflow.get' ? {id: input.projectId} : {...request, projectId: input.projectId};
-    const result = await input.capabilities.invoke(name, scopedRequest, input.signal);
-    input.signal.throwIfAborted();
-    return schema.parse(result);
+    return capability.parse(name, scopedRequest, schema);
   };
   return [inspectionResult.bind(tool(async request => inspectionResult.parse(await inspect(request, invoke, input.projectId)), {
     name: 'research_inspect_workflow',

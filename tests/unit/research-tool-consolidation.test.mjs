@@ -16,6 +16,7 @@ before(async () => {
   await build({stdin: {contents: `
     export {createResearchTools, RESEARCH_TOOL_DESCRIPTORS} from './src/main/plugins/agent/research-tools';
     export {createWikiTools} from './src/main/plugins/agent/wiki-tools';
+    export {createScientificTools} from './src/main/plugins/agent/scientific-tools';
     export {literatureContext} from './src/main/services/literature-context';
     export {scientificKnowledgeSearchSchema} from './src/shared/schemas/research-scientific-knowledge-search';
     export {z} from 'zod';
@@ -45,6 +46,76 @@ function connect(respond = () => assert.fail('unexpected capability'), {controll
   }};
 }
 const requests = calls => calls.map(({name, request}) => ({name, request}));
+
+// Failure modes for scoped-call reuse: identity overrides, signal replacement,
+// dispatch after cancellation, swallowed capability errors and late-cancel parsing.
+const scopedCalls = [
+  ['research_prepare_writing_context', 'research.writing.prepareContext',
+    {artifactId: 'draft', sectionTitle: 'Discussion', sectionGoal: 'Compare assumptions'}],
+  ['research_review_read', 'research.reviewProtocol.list', {kind: 'protocols', limit: 1}],
+  ['research_request_paper_deep_knowledge', 'research.knowledge.deepRequest',
+    {documentId: 'paper', purpose: 'writing', question: 'Explain assumptions', dimensions: ['method'], sectionIds: [], objectIds: []}],
+  ['research_read_proposals', 'research.proposals.list', {action: 'list', offset: 0, limit: 1}],
+  ['research_submission_read', 'research.submissionProfiles.list', {action: 'profiles', offset: 0, limit: 1}],
+  ['research_collaboration_read', 'research.externalExperiments.list', {action: 'experiments', offset: 0, limit: 1}],
+  ['research_derive_results', 'research.resultDerivation.preview', {resultId: 'result', expectedHash: H}],
+  ['research_inspect_impact', 'research.impact.inspect', {source: {kind: 'artifact', artifactId: 'draft', expectedVersion: H}}],
+  ['research_search_scientific_knowledge', 'research.knowledge.scientificQuery', {query: 'Find method assumptions'}],
+  ['research_wiki_search', 'research.wiki.search', {query: '', offset: 0}],
+  ['research_project_status', 'research.projects.get', {view: 'summary'}],
+  ['research_inspect_workflow', 'research.workflow.get', {kind: 'workflow'}]
+];
+for (const [toolName, capabilityName, request] of scopedCalls) {
+  test(`${toolName} preserves trusted scope, signal and capability/cancellation errors`, async () => {
+    const failure = new Error('scoped_capability_failed'), late = new Error('scoped_call_cancelled');
+    const c = connect(() => {throw failure;}), call = () => c.get(toolName).invoke(request);
+    await assert.rejects(call(), error => error === failure);
+    assert.equal(c.calls.length, 1);
+    assert.equal(c.calls[0].name, capabilityName);
+    assert.equal(c.calls[0].signal, c.controller.signal);
+    if (capabilityName.endsWith('.get') && ['research.projects.get', 'research.workflow.get'].includes(capabilityName)) {
+      assert.deepEqual(c.calls[0].request, {id: 'project'});
+    } else assert.equal(c.calls[0].request.projectId, 'project');
+    await assert.rejects(c.get(toolName).invoke({...request, projectId: 'foreign'}));
+    assert.equal(c.calls.length, 1, 'forged scope is rejected before dispatch');
+    c.controller.abort(late);
+    await assert.rejects(call(), error => error === late);
+    assert.equal(c.calls.length, 1, 'pre-cancelled calls do not dispatch');
+
+    const during = connect((_name, scoped) => {
+      during.controller.abort(late);
+      return toolName === 'research_inspect_impact' ? {...scoped, reportHash: H,
+        coverage: 'recorded_relationships', affected: [], preservedArtifactIds: [], stale: false} : {};
+    });
+    await assert.rejects(during.get(toolName).invoke(request), error => error === late);
+    assert.equal(during.calls.length, 1);
+    const invalid = connect(() => ({}));
+    await assert.rejects(invalid.get(toolName).invoke(request));
+  });
+}
+
+test('impact preserves output-validation precedence over cancellation during an invalid response', async () => {
+  const c = connect(() => {c.controller.abort(new Error('impact_late_cancel')); return {};});
+  await assert.rejects(c.get('research_inspect_impact').invoke(scopedCalls.find(([name]) => name === 'research_inspect_impact')[2]),
+    error => error.name === 'ZodError');
+});
+
+test('scientific tools check run activity before and after calls without changing request scope', async () => {
+  let active = true, checks = 0, calls = 0;
+  const controller = new AbortController(), revoked = new Error('research_run_revoked');
+  const tools = api.createScientificTools({projectId: 'project', signal: controller.signal,
+    assertActive: () => {checks++; if (!active) throw revoked;},
+    capabilities: {invoke: async (name, request, signal) => {
+      calls++; assert.equal(name, 'research.knowledge.scientificQuery');
+      assert.equal(request.projectId, 'project'); assert.equal(signal, controller.signal);
+      active = false; return {};
+    }}});
+  const search = () => tools.find(tool => tool.name === 'research_search_scientific_knowledge').invoke({query: 'Method assumptions'});
+  await assert.rejects(search(), error => error === revoked);
+  assert.equal(checks, 2); assert.equal(calls, 1);
+  await assert.rejects(search(), error => error === revoked);
+  assert.equal(checks, 3); assert.equal(calls, 1);
+});
 const searchResult = kind => ({projectId: 'project', kind, basisDigest: H, hits: [], nextOffset: 7,
   unavailable: [{documentId: 'stale-document', state: 'stale', configurationError: 'model_changed'}], scientificApproval: 'unreviewed'});
 function snapshot() {
