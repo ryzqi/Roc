@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import type {
+  fileDeleteRequestSchema,
   fileDeleteResultSchema,
   fileNameSearchRequestSchema,
   fileNameSearchResultSchema,
@@ -36,4 +37,5 @@ export type FilesWorkbenchPdfPreviewResult = z.infer<typeof filePdfPreviewResult
 export type FileWriteTextRequest = z.infer<typeof fileWriteTextRequestSchema>;
 export type FileWriteResult = z.infer<typeof fileWriteResultSchema>;
 export type RecoveryPoint = FileWriteResult['recoveryPoint'];
+export type FileDeleteRequest = z.infer<typeof fileDeleteRequestSchema>;
 export type FileDeleteResult = z.infer<typeof fileDeleteResultSchema>;

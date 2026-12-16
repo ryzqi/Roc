@@ -205,7 +205,7 @@ export function AppShellContent({client, windowState}: {client: RocClient; windo
               projects={projects} onOpenProject={openProject} binding={boundWorkspace} writable={projectWritable}
               openFile={route.openFile} onOpenFile={openFileInCanvas} previewRequest={panels.filePreview}
               onFileDeleted={(relativePath) => {
-                if (route.openFile === relativePath) navigate({ ...route, openFile: null });
+                if (route.openFile === relativePath || route.openFile?.startsWith(`${relativePath}/`)) navigate({ ...route, openFile: null });
               }}
               onPreviewRequestConsumed={() => panels.setFilePreview(null)} activeThreadId={assistantThreadId}
               onSelectThread={selectThread} onStartNewThread={() => selectThread(null)}

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import {FilePlus} from 'reicon-react/icons/FilePlus';
 import {Search} from 'reicon-react/icons/Search';
 import {X} from 'reicon-react/icons/X';
+import type { FileEntry, FileDeleteRequest } from '../../../shared/types';
 import type { RocClient } from '../../shared/roc-client';
 import { useAsyncAction } from '../../app/use-async-resource';
 import { ConfirmDialog } from '../../shell/ConfirmDialog';
@@ -116,11 +117,11 @@ export function FileSidebarPanel({
     { label: '创建文件' }
   );
   const creatingRef = useRef(false);
-  const [deleteTarget, setDeleteTarget] = useState<{ relativePath: string; workspace: string } | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{ entry: FileEntry; workspace: string } | null>(null);
   const deletingRef = useRef(false);
   const deleteAction = useAsyncAction(
-    (relativePath: string) => deleteWorkspaceFile(client, relativePath),
-    { label: '删除文件' }
+    (request: FileDeleteRequest) => deleteWorkspaceFile(client, request),
+    { label: '删除' }
   );
   const mountedRef = useRef(true);
   const workspaceRef = useRef(workspacePathKey);
@@ -300,22 +301,25 @@ export function FileSidebarPanel({
 
   const targetDirectory = openFile === null ? '' : parentRelative(openFile);
 
-  const requestDelete = (relativePath: string): void => {
+  const requestDelete = (entry: FileEntry): void => {
     if (!writable || workspacePathKey === null || deletingRef.current) return;
     deleteAction.reset();
-    setDeleteTarget({ relativePath, workspace: workspacePathKey });
+    setDeleteTarget({ entry, workspace: workspacePathKey });
   };
 
   const confirmDelete = async (): Promise<void> => {
     if (!writable || deleteTarget === null || deletingRef.current || deleteTarget.workspace !== workspacePathKey) return;
     deletingRef.current = true;
-    const { relativePath, workspace } = deleteTarget;
-    const result = await deleteAction.run(relativePath);
+    const { entry: { relativePath, type }, workspace } = deleteTarget;
+    const result = await deleteAction.run(type === 'directory'
+      ? { relativePath, trashDirectoryInWorkspace: workspace }
+      : { relativePath });
     deletingRef.current = false;
     if (!mountedRef.current || workspaceRef.current !== workspace || !result.ok) return;
     setDeleteTarget(null);
-    if (previewPath === relativePath) closePreview();
-    if (revealPath === relativePath) setRevealPath(null);
+    const removed = (path: string | null) => path === relativePath || path?.startsWith(`${relativePath}/`);
+    if (removed(previewPath)) closePreview();
+    if (removed(revealPath)) setRevealPath(null);
     workspaceDirectoryIndex(client, workspace)?.invalidate(relativePath);
     onFileDeleted?.(relativePath);
   };
@@ -507,9 +511,11 @@ export function FileSidebarPanel({
 
       <ConfirmDialog
         open={writable && deleteTarget !== null && deleteTarget.workspace === workspacePathKey}
-        title="删除文件"
-        message={`确定删除「${deleteTarget?.relativePath ?? ''}」？`}
-        detail="文件将从工作目录中删除，删除前会保存恢复副本。"
+        title={deleteTarget?.entry.type === 'directory' ? '删除目录' : '删除文件'}
+        message={`确定删除「${deleteTarget?.entry.relativePath ?? ''}」？`}
+        detail={deleteTarget?.entry.type === 'directory'
+          ? '该目录及其中的所有文件和子目录都将移到系统废纸篓。'
+          : '文件将从工作目录中删除，删除前会保存恢复副本。'}
         confirmLabel={deleteAction.pending ? '删除中…' : '删除'}
         tone="destructive"
         pending={deleteAction.pending}

@@ -66,7 +66,7 @@ export type FileTreeViewProps = {
   selectedPath: string | null;
   onOpenFile: (relativePath: string) => void;
   /** Omitted for read-only projects. A native menu selection or delete shortcut opens the caller's confirmation. */
-  onRequestDelete?: (relativePath: string) => void;
+  onRequestDelete?: (entry: FileEntry) => void;
   /**
    * A path the sidebar wants revealed (expanded + focused) — used after opening a
    * search result, so the tree continues where the search left off.
@@ -87,7 +87,8 @@ function RowIcon({ row, busy }: { row: FileTreeRow; busy: boolean }): React.JSX.
       <StatusBadge tone="processing" label="正在读取目录" compact/>
     </span>;
   }
-  const icon = row.entry.type === 'file' ? FileText : row.expanded ? FolderOpen : Folder;
+  const folderIcon = row.expanded ? FolderOpen : Folder;
+  const icon = row.entry.type === 'file' ? FileText : folderIcon;
   return <DesktopIcon glyph={icon} className="shrink-0 text-ink-muted" />;
 }
 
@@ -255,15 +256,15 @@ export function FileTreeView({
     return () => { menuGeneration.current += 1; };
   }, [client, projectId, workspacePathKey, canDelete]);
 
-  const showFileMenu = useCallback(async (path: string, point?: { x: number; y: number }): Promise<void> => {
+  const showFileMenu = useCallback(async (entry: FileEntry, point?: { x: number; y: number }): Promise<void> => {
     if (!onRequestDelete) return;
     const generation = ++menuGeneration.current;
     setMenuError(null);
     try {
-      const result = await client.api.window.showContextMenu({ items: [{ id: 'delete', label: '删除文件…' }], ...point });
+      const result = await client.api.window.showContextMenu({ items: [{ id: 'delete', label: entry.type === 'directory' ? '删除目录…' : '删除文件…' }], ...point });
       if (generation !== menuGeneration.current) return;
       if (!result.ok) setMenuError(result.error.message);
-      else if (result.data === 'delete') onRequestDelete(path);
+      else if (result.data === 'delete') onRequestDelete(entry);
     } catch (error) {
       if (generation === menuGeneration.current) setMenuError(error instanceof Error ? error.message : '无法打开文件菜单。');
     }
@@ -280,18 +281,18 @@ export function FileTreeView({
         return;
       }
 
-      if (onRequestDelete && row.entry.type === 'file') {
+      if (onRequestDelete) {
         if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
           event.preventDefault();
           const anchor = rowRefs.current.get(row.entry.relativePath) ?? treeRef.current;
           // ROC-005: Keyboard context menus need the row's current viewport position; resize entries do not include scroll offsets.
           const bounds = anchor?.getBoundingClientRect();
-          void showFileMenu(row.entry.relativePath, bounds ? { x: Math.round(bounds.left), y: Math.round(bounds.bottom) } : undefined);
+          void showFileMenu(row.entry, bounds ? { x: Math.round(bounds.left), y: Math.round(bounds.bottom) } : undefined);
           return;
         }
         if (event.key === 'Delete' || (event.metaKey && event.key === 'Backspace')) {
           event.preventDefault();
-          onRequestDelete(row.entry.relativePath);
+          onRequestDelete(row.entry);
           return;
         }
       }
@@ -383,10 +384,10 @@ export function FileTreeView({
       registerRef={registerRowRef}
       onActivate={() => activateRow(row)}
       onFocused={() => onRowFocused(row.entry.relativePath)}
-      onContextMenu={onRequestDelete && row.entry.type === 'file' ? (event) => {
+      onContextMenu={onRequestDelete ? (event) => {
         event.preventDefault();
         onRowFocused(row.entry.relativePath);
-        void showFileMenu(row.entry.relativePath, { x: event.clientX, y: event.clientY });
+        void showFileMenu(row.entry, { x: event.clientX, y: event.clientY });
       } : undefined}
     />
   ), [activePath, activateRow, onRequestDelete, onRowFocused, registerRowRef, selectedPath, selectionId, showFileMenu, tree.errors, tree.loading, tree.rows.length, treeFocused]);
@@ -485,6 +486,7 @@ export function FileTreeView({
           <div
             id={activeDescendantId}
             role="treeitem"
+            tabIndex={-1}
             aria-level={activeRow.depth + 1}
             aria-expanded={activeRow.entry.type === 'directory' ? activeRow.expanded : undefined}
             aria-selected={activeRow.entry.relativePath === selectedPath}
@@ -496,12 +498,12 @@ export function FileTreeView({
           </div>
         )}
         <ListMotion regionRef={treeRef} scope={workspacePathKey} ids={tree.rows.map(row => row.entry.relativePath)}>
-        {virtualise ? (
-          scrollParent === null ? (
+        {virtualise && scrollParent === null && (
             <p className="flex items-center gap-2 px-3 py-2 text-ink-muted" role="status" data-testid="file-tree-virtualizer-loading">
               <StatusBadge tone="processing" label="正在准备大型文件树…"/>
             </p>
-          ) : (
+        )}
+        {virtualise && scrollParent !== null && (
             <LazyBoundary fallback={
               <p className="flex items-center gap-2 px-3 py-2 text-ink-muted" role="status" data-testid="file-tree-virtualizer-loading">
                 <StatusBadge tone="processing" label="正在准备大型文件树…"/>
@@ -517,9 +519,9 @@ export function FileTreeView({
                 renderRow={renderRow}
               />
             </LazyBoundary>
-          )
-        ) : (
-          <div role="group">{tree.rows.map((row, index) => renderRow(index, row))}</div>
+        )}
+        {!virtualise && (
+          <div>{tree.rows.map((row, index) => renderRow(index, row))}</div>
         )}
         </ListMotion>
       </div>

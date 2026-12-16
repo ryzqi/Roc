@@ -1,4 +1,5 @@
 import type {
+  FileDeleteRequest,
   FileDeleteResult,
   FileNameSearchResult,
   FilePreviewResult,
@@ -98,11 +99,11 @@ export function writeTextFile(
   return client.api.files.writeText(input);
 }
 
-/** Deletes only after the caller confirms; the backend saves a recovery point first. */
-export function deleteWorkspaceFile(client: RocClient, relativePath: string): Promise<IpcLikeResult<FileDeleteResult>> {
-  const rejected = reject<FileDeleteResult>(relativePath);
+/** Confirmed file deletions use recovery points. Directories go to the system trash. */
+export function deleteWorkspaceFile(client: RocClient, request: FileDeleteRequest): Promise<IpcLikeResult<FileDeleteResult>> {
+  const rejected = reject<FileDeleteResult>(request.relativePath);
   if (rejected !== null) return Promise.resolve(rejected);
-  return client.api.files.delete({ relativePath });
+  return client.api.files.delete(request);
 }
 
 /** Content search (`files.search`): matches carry line/column/preview. */

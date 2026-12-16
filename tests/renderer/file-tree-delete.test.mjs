@@ -1,6 +1,6 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
@@ -82,6 +82,7 @@ before(async () => {
     global.snapshots = [];
     const service = new FileService({tasksDir: ${JSON.stringify(join(directory, 'tasks'))}},
       {db: {prepare: () => ({run: (...args) => global.snapshots.push(args)})}}, workspace);
+    global.fileService = service;
     const handlers = {
       'files.listTree': request => service.listTree(request),
       'files.preview': request => service.readPreview(request),
@@ -89,6 +90,12 @@ before(async () => {
         global.deleteCalls.push(request);
         if (global.failDelete) throw new Error('Simulated delete failure');
         if (global.deferDelete) await new Promise(resolve => {global.finishDelete = resolve;});
+        if (request.trashDirectoryInWorkspace) {
+          return service.trashDirectory(request.relativePath, request.trashDirectoryInWorkspace, path => {
+            if (global.failTrash) throw new Error('Trash unavailable');
+            return require('node:fs/promises').rename(path, workspacePath + '-trash');
+          });
+        }
         return service.deleteFile(request.relativePath);
       }
     };
@@ -118,11 +125,11 @@ after(async () => {
   assert.deepEqual(errors, []);
 });
 
-async function chooseFileMenu(id) {
+async function chooseFileMenu(id, label = '删除文件…') {
   await expect.poll(() => app.evaluate(() => typeof global.finishMenu)).toBe('function');
   await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
   const menu = await app.evaluate(() => global.menuCalls.at(-1));
-  assert.deepEqual(menu.items, [{id: 'delete', label: '删除文件…'}]);
+  assert.deepEqual(menu.items, [{id: 'delete', label}]);
   assert.ok(Number.isInteger(menu.x) && Number.isInteger(menu.y), 'the menu has a window-relative anchor');
   await app.evaluate((_electron, value) => global.finishMenu(value), id);
 }
@@ -145,10 +152,10 @@ test('context action opens confirmation without preview or deletion and cancel r
     await expect(page.getByTestId('file-delete-confirm-cancel')).toBeFocused();
     assert.equal(await page.getByTestId('file-preview-modal-panel').count(), 0);
     assert.deepEqual(await app.evaluate(() => global.deleteCalls), []);
-    const audit = await page.evaluate(source => new Function('return (' + source + ')')()({viewport: true}), clipSource);
+    const audit = await page.evaluate(source => new Function(`return (${source})`)()({viewport: true}), clipSource);
     receipts.push({theme, audit});
     assert.equal(audit.cut, 0);
-    await page.screenshot({ path: join(artifactDirectory, 'file-delete-' + theme + '.png') });
+    await page.screenshot({ path: join(artifactDirectory, `file-delete-${theme}.png`) });
     await page.keyboard.press('Tab');
     await expect(page.getByTestId('file-delete-confirm-confirm')).toBeFocused();
     await page.keyboard.press('Escape');
@@ -193,17 +200,55 @@ test('nested file deletes refresh expanded directories; read-only files and dire
   await page.keyboard.press('End');
   await page.keyboard.press('Meta+Backspace');
   await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
+  await page.getByTestId('file-tree-row-nested').click({button: 'right'});
+  assert.equal(await app.evaluate(() => global.menuCalls.length), before);
   await page.evaluate(() => window.mount());
   await page.getByTestId('file-tree-row-nested').click({button: 'right'});
+  await chooseFileMenu('delete', '删除目录…');
+  await expect(page.getByTestId('file-delete-confirm-panel')).toContainText('所有文件和子目录');
+  await page.keyboard.press('Escape');
+  await access(join(workspace, 'nested', 'result.txt'));
   await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
   await page.getByTestId('file-tree-row-nested/result.txt').click({button: 'right'});
   await chooseFileMenu('delete');
-  assert.equal(await app.evaluate(() => global.menuCalls.length), before + 1);
+  assert.equal(await app.evaluate(() => global.menuCalls.length), before + 2);
   await expect(page.getByTestId('file-delete-confirm-message')).toContainText('nested/result.txt');
   await page.getByTestId('file-delete-confirm-confirm').click();
   await expect(page.getByTestId('file-tree-row-nested/result.txt')).toHaveCount(0);
   await expect(page.getByTestId('file-tree-row-nested')).toBeVisible();
   await assert.rejects(access(join(workspace, 'nested', 'result.txt')), {code: 'ENOENT'});
+});
+
+test('manual deletion rejects the root, changed workspaces and directory aliases', async () => {
+  await symlink(workspace, join(workspace, 'alias'), 'dir');
+  const result = await app.evaluate(async (_electron, root) => {
+    const moved = [];
+    const move = async path => { moved.push(path); };
+    const requests = [['.', root], ['nested/..', root], ['nested', 'stale'], ['alias', root], ['alias/nested', root]];
+    const outcomes = await Promise.allSettled(requests.map(([path, workspacePath]) =>
+      global.fileService.trashDirectory(path, workspacePath, move)));
+    return { moved, statuses: outcomes.map(outcome => outcome.status) };
+  }, workspace);
+  assert.deepEqual(result, { moved: [], statuses: Array(5).fill('rejected') });
+  await rm(join(workspace, 'alias'));
+});
+
+test('directory shortcut moves the entire subtree to trash only after confirmation and allows retry', async () => {
+  await mkdir(join(workspace, 'nested', 'child'));
+  await writeFile(join(workspace, 'nested', 'child', 'draft.md'), 'draft');
+  await page.getByTestId('file-tree-row-nested').click();
+  await page.keyboard.press('Delete');
+  await expect(page.getByTestId('file-delete-confirm-message')).toContainText('「nested」');
+  await app.evaluate(() => { global.failTrash = true; });
+  await page.getByTestId('file-delete-confirm-confirm').click();
+  await expect(page.getByRole('alert')).toContainText('无法将目录移到系统废纸篓');
+  await access(join(workspace, 'nested', 'child', 'draft.md'));
+  await app.evaluate(() => { global.failTrash = false; });
+  await page.getByTestId('file-delete-confirm-confirm').click();
+  await expect(page.getByTestId('file-tree-row-nested')).toHaveCount(0);
+  await assert.rejects(access(join(workspace, 'nested')), {code: 'ENOENT'});
+  assert.equal(await readFile(join(`${workspace}-trash`, 'child', 'draft.md'), 'utf8'), 'draft');
+  assert.equal(await page.evaluate(() => window.deleted.at(-1)), 'nested');
 });
 
 test('Git button stays borderless, keyboard accessible and functional in both themes', async () => {
@@ -214,7 +259,7 @@ test('Git button stays borderless, keyboard accessible and functional in both th
     assert.equal(await button.evaluate(element => getComputedStyle(element).borderTopWidth), '0px');
     await page.keyboard.press('Enter');
     await button.hover();
-    await page.screenshot({path: join(artifactDirectory, 'git-borderless-' + theme + '.png')});
+    await page.screenshot({path: join(artifactDirectory, `git-borderless-${theme}.png`)});
   }
   assert.equal(await page.evaluate(() => window.gitOpened), 2);
 });

@@ -136,10 +136,13 @@ export const fileWriteResultSchema = z
   })
   .strict();
 
-export const fileDeleteRequestSchema = z.object({ relativePath: z.string().min(1) }).strict();
+export const fileDeleteRequestSchema = z.object({
+  relativePath: z.string().min(1),
+  trashDirectoryInWorkspace: z.string().min(1).optional()
+}).strict();
 
 export const fileDeleteResultSchema = z
-  .object({ relativePath: z.string(), recoveryPoint: recoveryPointSchema })
+  .object({ relativePath: z.string(), recoveryPoint: recoveryPointSchema.nullable() })
   .strict();
 
 const gitStatusChangeSchema = z

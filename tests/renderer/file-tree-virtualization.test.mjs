@@ -59,7 +59,7 @@ before(async () => {
             projectId: 'virtualized-tree-test',
             selectedPath: null,
             onOpenFile: relativePath => window.openedFiles.push(relativePath),
-            onRequestDelete: relativePath => window.deleteRequests.push(relativePath)
+            onRequestDelete: entry => window.deleteRequests.push(entry.relativePath)
           }))
         ));
       `,

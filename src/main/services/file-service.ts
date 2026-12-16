@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, open, readFile, readdir, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { lstat, mkdir, open, readFile, readdir, rmdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { performance } from 'node:perf_hooks';
 import { pipeline } from 'node:stream/promises';
@@ -640,6 +640,45 @@ export class FileService {
       recoveryPoint,
       bytesWritten: Buffer.byteLength(request.content, 'utf8')
     };
+  }
+
+  async trashDirectory(
+    relativePath: string,
+    workspacePath: string,
+    moveToTrash: (path: string) => Promise<void>
+  ): Promise<FileDeleteResult> {
+    const absolutePath = this.workspaceService.resolveInsideWorkspace(relativePath);
+    const invalidTarget = () => new RocDomainError({
+      code: 'delete_directory_invalid_target',
+      message: '工作目录或目标目录已变化，无法删除。',
+      category: 'validation',
+      retryable: false,
+      userAction: '请刷新项目文件后重试。'
+    });
+    if (this.workspaceService.requireWorkspace().path !== workspacePath ||
+        !relativePath || relative(workspacePath, absolutePath) !== relativePath) throw invalidTarget();
+
+    // Reject links in every component, including aliases back to the workspace root.
+    let current = workspacePath;
+    for (const segment of relativePath.split(sep)) {
+      current = join(current, segment);
+      if (!(await lstat(current)).isDirectory()) throw invalidTarget();
+    }
+    await this.workspaceService.assertRealPathInsideWorkspace(absolutePath);
+    if (this.workspaceService.requireWorkspace().path !== workspacePath) throw invalidTarget();
+    try {
+      await moveToTrash(absolutePath);
+    } catch {
+      throw new RocDomainError({
+        code: 'delete_directory_trash_failed',
+        message: '无法将目录移到系统废纸篓。',
+        category: 'permission',
+        retryable: true,
+        userAction: '请检查目录权限和系统废纸篓是否可用。'
+      });
+    }
+    this.invalidateFileNameSnapshot(workspacePath, 'files.delete');
+    return { relativePath, recoveryPoint: null };
   }
 
   async deleteFile(relativePathInput: string): Promise<FileDeleteResult> {

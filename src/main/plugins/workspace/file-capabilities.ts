@@ -1,4 +1,5 @@
 import type {
+  FileDeleteRequest,
   FilePreviewRequest,
   FileSearchRequest,
   FileTreeRequest,
@@ -30,7 +31,10 @@ export function registerFileCapabilities(
   context.capabilities.register(pluginId, descriptors[4], async (input) =>
     await fileService.writeTextFile(input as FileWriteTextRequest)
   );
-  context.capabilities.register(pluginId, descriptors[5], async (input) =>
-    await fileService.deleteFile((input as { relativePath: string }).relativePath)
-  );
+  context.capabilities.register(pluginId, descriptors[5], async (input) => {
+    const { relativePath, trashDirectoryInWorkspace } = input as FileDeleteRequest;
+    if (trashDirectoryInWorkspace === undefined) return fileService.deleteFile(relativePath);
+    const { shell } = await import('electron');
+    return fileService.trashDirectory(relativePath, trashDirectoryInWorkspace, path => shell.trashItem(path));
+  });
 }
