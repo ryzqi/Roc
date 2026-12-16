@@ -4,7 +4,7 @@ import { StateBackend, createFilesystemMiddleware, createMemoryMiddleware, type 
 import { createMiddleware, todoListMiddleware } from 'langchain';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1 } from '../../../shared/types';
 import type { RocCompositeBackend } from './backend';
-import {createFileEditTool, FILE_EDIT_TOOL_VERSION} from './file-edit-tool';
+import {createFileEditTool} from './file-edit-tool';
 import { toWorkspaceRelativePath, createRocFilesystemPermissions, ROC_FILE_TOOL_PATH_FIELDS } from './filesystem-tool-contract';
 
 const FILESYSTEM_NAMES = Object.keys(ROC_FILE_TOOL_PATH_FIELDS)
@@ -55,12 +55,10 @@ export function createCapabilityFilesystemMiddleware(
   // Deep Agents requires read_file in its filesystem tool set. The final
   // capability boundary still removes it from requests when it is unauthorized.
   if (!tools.includes('read_file')) tools.unshift('read_file');
-  // Historical manifests keep the original framework schema and callable.
-  const enhancedEdit = allowed.has('edit_file') && manifest.tools.some(tool => tool.modelVisibleName === 'edit_file' &&
-    tool.toolVersion === FILE_EDIT_TOOL_VERSION && tool.executionScopes.includes(scope));
+  const editEnabled = allowed.has('edit_file');
   // Forward counts through native ToolMessage metadata, without parsing its display text.
-  const filesystem: RocCompositeBackend = enhancedEdit ? Object.create(backend) : backend;
-  if (enhancedEdit) {
+  const filesystem: RocCompositeBackend = editEnabled ? Object.create(backend) : backend;
+  if (editEnabled) {
     filesystem.edit = async (...args) => {
       const result = await backend.edit(...args);
       return {...result, metadata: {...result.metadata, occurrences: result.occurrences}};
@@ -89,7 +87,6 @@ export function createCapabilityFilesystemMiddleware(
         'Truncated matches or clipped lines are partial evidence. Narrow the query or read the relevant file range before claiming completeness.'
       ].join(' '),
       write_file: 'Create or replace the entire file at file_path under /workspace/ or /memory/. Before replacing an existing file, inspect its current contents and preserve unrelated work; use targeted edits for partial changes. Submit at most one mutation per file in each tool round; wait for its result before another mutation of that file. Read back or run a focused check after writing.',
-      edit_file: 'Replace exact old_string with new_string in file_path under /workspace/ or /memory/. Read the relevant current range first and preserve whitespace. Include enough context for one match; set replace_all only when all occurrences should change. Submit at most one mutation per file in each tool round; parallel mutations of the same file are rejected. Retry a rejected remaining edit in a later round after checking the earlier result. On a missing or ambiguous match, re-read and correct the edit before retrying. Read back or run a focused check afterward.'
     }
   });
   // Roc currently supplies its full route policy or a read-only policy. Only
@@ -100,7 +97,7 @@ export function createCapabilityFilesystemMiddleware(
   // all tools named execute in that case, including the separate sandbox card.
   const wrap = middleware.wrapModelCall;
   const registered = [...middleware.tools ?? []].map(native => {
-    if (!enhancedEdit || native.name !== 'edit_file') return native;
+    if (native.name !== 'edit_file') return native;
     if (!isLangChainTool(native)) throw new Error('framework_edit_missing');
     return createFileEditTool(backend, {canWrite, replace: async args => {
       const result = await native.invoke(args);

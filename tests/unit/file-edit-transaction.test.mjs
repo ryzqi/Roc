@@ -149,19 +149,27 @@ test('edit schema rejects mixed forms and unsafe routes before touching the back
   assert.equal(await f.read(), 'original');
 });
 
-test('legacy manifests retain the original edit schema while new manifests use the versioned contract', async () => {
+test('single and transactional replacements publish identical literal text and counts', async () => {
+  const single = await fixture('single-literal', 'a.b a.b axb');
+  const batch = await fixture('batch-literal', 'a.b a.b axb');
+  const edit = {old_string: 'a.b', new_string: '$&$1', replace_all: true};
+  const file_path = '/workspace/draft.md';
+  const one = await single.tool.invoke({file_path, ...edit});
+  const many = await batch.tool.invoke({file_path, edits: [edit]});
+  assert.equal(one.occurrences, many.occurrences);
+  assert.equal(await single.read(), '$&$1 $&$1 axb');
+  assert.equal(await batch.read(), await single.read());
+});
+
+test('edit contract includes transactions and stays out of unauthorized child scopes', async () => {
   const f = await fixture('manifests', 'original');
-  const manifest = version => ({tools: [{modelVisibleName: 'read_file', executionScopes: ['main']},
-    {modelVisibleName: 'edit_file', executionScopes: ['main'], toolVersion: version}]});
-  const legacy = api.createCapabilityFilesystemMiddleware(f.routed, api.createRocFilesystemPermissions(), manifest('roc-runtime-tool-v1'), 'main');
-  const current = api.createCapabilityFilesystemMiddleware(f.routed, api.createRocFilesystemPermissions(), manifest(api.FILE_EDIT_TOOL_VERSION), 'main');
-  const oldEdit = legacy.tools.find(tool => tool.name === 'edit_file');
-  const newEdit = current.tools.find(tool => tool.name === 'edit_file');
-  const schema = tool => tool.schema._zod ? z.toJSONSchema(tool.schema) : tool.schema;
-  assert.equal(schema(oldEdit).properties.edits, undefined);
-  assert.ok(schema(newEdit).properties.edits);
-  assert.ok(schema(newEdit).properties.expected_version);
-  const child = api.createCapabilityFilesystemMiddleware(f.routed, api.createRocReadOnlyFilesystemPermissions(), manifest(api.FILE_EDIT_TOOL_VERSION), 'subagent');
+  const manifest = {tools: [{modelVisibleName: 'edit_file', executionScopes: ['main']}]};
+  const current = api.createCapabilityFilesystemMiddleware(f.routed, api.createRocFilesystemPermissions(), manifest, 'main');
+  const edit = current.tools.find(tool => tool.name === 'edit_file');
+  const schema = z.toJSONSchema(edit.schema);
+  assert.ok(schema.properties.edits);
+  assert.ok(schema.properties.expected_version);
+  const child = api.createCapabilityFilesystemMiddleware(f.routed, api.createRocReadOnlyFilesystemPermissions(), manifest, 'subagent');
   assert.equal(child.tools.some(tool => tool.name === 'edit_file'), false);
 });
 

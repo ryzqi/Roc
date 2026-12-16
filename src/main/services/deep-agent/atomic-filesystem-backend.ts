@@ -76,37 +76,10 @@ export class AtomicFilesystemBackend extends FilesystemBackend {
   }
 
   override async edit(path: string, oldString: string, newString: string, replaceAll = false): Promise<EditResult> {
-    if (oldString.length === 0) return { error: 'edit_old_string_empty' };
-    let target: string;
-    try {
-      target = this.hostPath(path);
-    } catch (error) {
-      return { error: formatWriteError(error) };
-    }
-    return withAtomicFilesystemPathLock(target, async () => {
-      try {
-        const expected = await this.readTargetSnapshot(target);
-        const raw = await super.readRaw(path);
-        if (raw.error !== undefined || raw.data === undefined || typeof raw.data.content !== 'string') {
-          return { error: raw.error ?? 'edit_requires_text' };
-        }
-        const observed = await this.readTargetSnapshot(target);
-        if (observed.version !== expected.version || hashContent(raw.data.content) !== expected.version) {
-          return { error: 'atomic_write_version_conflict' };
-        }
-        const parts = raw.data.content.split(oldString);
-        const occurrences = parts.length - 1;
-        if (occurrences === 0) return rejectEditBeforePublication('edit_old_string_not_found');
-        if (occurrences > 1 && !replaceAll) return rejectEditBeforePublication('edit_old_string_ambiguous');
-        const content = replaceAll ? parts.join(newString) : raw.data.content.replace(oldString, () => newString);
-        const result = await this.publish(path, target, content, expected, await this.resolveParent(target));
-        if (result.error !== undefined) return result;
-        return { path, occurrences: replaceAll ? occurrences : 1 };
-      } catch (error) {
-        if (error instanceof ToolEffectNotAppliedError) throw error;
-        return { error: formatWriteError(error) };
-      }
-    });
+    const result = await this.editTransaction(path, [{oldString, newString, replaceAll}]);
+    if (result.state === 'rejected') return rejectEditBeforePublication(result.error);
+    if (result.error !== undefined) return {error: result.error};
+    return {path, occurrences: result.occurrences};
   }
 
   /** Validate every replacement against one snapshot and publish once. No partial edit can escape. */
