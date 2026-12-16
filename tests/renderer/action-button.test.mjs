@@ -138,6 +138,24 @@ test('gallery exposes all six native button states in both themes and densities'
   }
 });
 
+test('changing a text action to busy and back keeps the same bounds and a single accessible label',async()=>{
+  for (const width of [320, 720, 1440]) {
+    await page.setViewportSize({width,height:800});
+    const submit=page.getByTestId('action-submit');
+    const loadingLabel='正在核对当前来源…';
+    const show=loading=>page.evaluate(state=>window.renderFixture('form',state),{loading,loadingLabel});
+    await show(false);
+    const before=await submit.boundingBox();
+    await expect(submit).toHaveAccessibleName('保存设置');
+    await show(true);
+    await expect(submit).toHaveAccessibleName(loadingLabel);
+    assert.deepEqual(await submit.boundingBox(),before);
+    assert.ok(await submit.evaluate(button=>button.scrollWidth<=button.clientWidth));
+    await show(false);
+    assert.deepEqual(await submit.boundingBox(),before);
+  }
+});
+
 test('reduced motion preserves press feedback and a static loading indicator',async()=>{
   await page.evaluate(()=>window.renderFixture());
   await page.emulateMedia({reducedMotion:'reduce'});

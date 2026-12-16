@@ -28,7 +28,7 @@ export function PaperMetaCard({
       : item.sources.find(source => source.metadata.source === 'arxiv')?.metadata.externalId)?.trim()
     : undefined;
 
-  return <div className="paper-meta-card" data-dense={dense}>
+  return <div className="paper-meta-card" data-dense={dense} data-motion-group={dense ? '' : undefined}>
     <span className="paper-meta-card__title" data-paper-title={item.id} title={title}><SharedTitle>{title}</SharedTitle></span>
     <div className="paper-meta-card__metadata">
       <span className="paper-meta-card__authors" title={allAuthors}>{authors}</span>

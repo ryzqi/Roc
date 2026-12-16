@@ -28,6 +28,27 @@ export const motionEasing = {
   exit: [0.4, 0, 1, 1]
 } as const;
 
+const coordinate = (t: number, first: number, second: number): number =>
+  3 * (1 - t) ** 2 * t * first + 3 * (1 - t) * t ** 2 * second + t ** 3;
+
+/** Use the same curve as CSS even when edges or corner radii need independent samples. */
+export function motionProgress(time: number): number {
+  if (time <= 0 || time >= 1) return time;
+  const [x1, y1, x2, y2] = motionEasing['apple-out'];
+  let low = 0, high = 1;
+  for (let step = 0; step < 14; step += 1) {
+    const middle = (low + high) / 2;
+    if (coordinate(middle, x1, x2) < time) low = middle;
+    else high = middle;
+  }
+  return coordinate((low + high) / 2, y1, y2);
+}
+
+/** Short groups stagger individually. Long groups finish within the parent's clock. */
+export function staggerDelay(index: number, budgetMs: number): number {
+  return Math.min(index * 25, budgetMs);
+}
+
 export type MotionEvent =
   | 'feedback'
   | 'selection'

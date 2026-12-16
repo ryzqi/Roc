@@ -274,9 +274,11 @@ test('counters animate carry digits and replace every glyph immediately with red
     document.body.dataset.reduceMotion='true';await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
     window.setCount(21);
     return {carry,before,after:count.getBoundingClientRect().width,label:count.querySelector('.sr-only').textContent,
-      text:visual.textContent,glyphs:[...visual.children].map(slot=>slot.children.length),animations:visual.getAnimations({subtree:true}).length};
+      text:count.textContent,paint:[...visual.querySelectorAll('[data-count-glyph]')].map(node=>getComputedStyle(node,'::before').content),
+      glyphs:[...visual.children].map(slot=>slot.children.length),animations:visual.getAnimations({subtree:true}).length};
   });
   assert.deepEqual(result.carry,[2,2]);assert.equal(result.after,result.before);
+  assert.deepEqual(result.paint,['"2"','"1"']);
   assert.equal(result.label,'21');assert.equal(result.text,'21');assert.deepEqual(result.glyphs,[1,1]);assert.equal(result.animations,0);
 });
 

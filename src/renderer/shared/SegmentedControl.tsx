@@ -1,5 +1,6 @@
 import {useId, useRef, type AriaAttributes} from 'react';
 import {SelectionIndicator} from './SelectionIndicator';
+import {AnimatedCount} from './AnimatedCount';
 import './choice-controls.css';
 
 export type SegmentedOption<T extends string> = {
@@ -60,7 +61,7 @@ export function SegmentedControl<T extends string>({
       {option.value === value ? <SelectionIndicator layoutId={`${id}-selection`}
         className="ui-choice-indicator" testId={`${testId ?? id}-indicator`} /> : null}
       <span>{option.label}</span>
-      {option.count !== undefined ? <span className="ui-choice-count">{option.count.toLocaleString()}</span> : null}
+      {option.count !== undefined ? <span className="ui-choice-count"><AnimatedCount value={option.count}/></span> : null}
     </button>)}
   </div>;
 }

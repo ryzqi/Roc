@@ -5,6 +5,7 @@ import type {ComposerController} from './use-composer-controller';
 import {ArrowUp} from 'reicon-react/icons/ArrowUp';
 import {Stop} from 'reicon-react/icons/Stop';
 import {StatusBadge} from '../shared/StatusBadge';
+import {SelectionIndicator} from '../shared/SelectionIndicator';
 
 import {ActionButton} from '../shared/form-ui';
 
@@ -59,18 +60,16 @@ export function ComposerActions({
                       else onModeChange(item.id);
                     }}
                     data-testid={`assistant-composer-mode-${item.id}`}
-                    className={
-                      ['ui-press', selected
-                        ? 'flex h-[var(--control-height-compact)] items-center rounded-chip bg-[var(--overlay-active)] px-2 text-ink-primary active:bg-[var(--accent-soft-strong)]'
-                        : 'flex h-[var(--control-height-compact)] items-center rounded-chip px-2 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)]'].join(' ')
-                    }
+                    className="relative isolate flex h-[var(--control-height-compact)] items-center rounded-chip px-2 text-ink-muted enabled:hover:text-ink-primary aria-checked:text-ink-primary disabled:opacity-50"
                   >
+                    {selected ? <SelectionIndicator layoutId={running ? 'run-input' : 'composer-mode'}
+                      testId="assistant-mode-indicator" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                     <span className="text-[length:var(--font-micro-size)]">{item.label}</span>
                   </button>
                 );
               })}
             </div>
-            <div className="ms-auto flex shrink-0 items-center gap-1">
+            <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1">
               {suspended && !stopping ? (
                   <span
                     className="flex h-[var(--control-height)] items-center px-2 text-ink-muted text-[length:var(--font-meta-size)]"
@@ -97,13 +96,13 @@ export function ComposerActions({
               {!inputLocked ? (
                 <ActionButton
                   variant="primary"
+                  leadingIcon={ArrowUp}
                   onClick={() => void submit()}
                   disabled={readingAttachments || text.trim().length === 0}
                   loading={sendPending}
                   loadingLabel={pendingSendLabel}
                   data-testid="assistant-composer-send"
                 >
-                  <DesktopIcon glyph={ArrowUp} />
                   {replyMode ? '回复' : running ? '提交' : '发送'}
                 </ActionButton>
               ) : null}

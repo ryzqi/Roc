@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, type RefObject} from 'react';
-import {motionDurationSeconds} from './motion';
+import {motionDurationSeconds, motionEasing} from './motion';
 import {motionMilliseconds} from './motion-input';
 import './menu-highlight.css';
 
@@ -74,8 +74,8 @@ export function useMenuHighlight({surfaceRef, present, open, reduced}: {
       const active = highlight.animate(reducedNow ? [{opacity: 0}, {opacity: 1}] : [
         {transform: `translate(${(before.left - after.left) / scaleX}px, ${(before.top - after.top) / scaleY}px) scale(${before.width / after.width}, ${before.height / after.height})`},
         {transform: 'none'}
-      ], {duration: reducedNow ? motionDurationSeconds.reduced * 1000 : motionMilliseconds(motionDurationSeconds.anchored),
-        easing: 'ease-in-out', fill: 'both'});
+      ], {duration: reducedNow ? motionDurationSeconds.reduced * 1000 : motionMilliseconds(motionDurationSeconds.fast),
+        easing: `cubic-bezier(${motionEasing.standard.join(',')})`, fill: 'both'});
       animation = active;
       void active.finished.then(() => { if (animation === active) settle(); }, () => {});
     };

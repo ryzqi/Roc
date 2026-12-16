@@ -86,7 +86,7 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
     const wordStyles = document.createElement('style');
     const properties = new Set<string>();
     const reducedMotion = live.current.reduced;
-    const duration = reducedMotion ? 150 : motionMilliseconds(motionDurationSeconds.modal);
+    const duration = reducedMotion ? motionDurationSeconds.reduced * 1000 : motionMilliseconds(motionDurationSeconds.modal);
     const set = (name: string, value: string): void => {properties.add(name); root.style.setProperty(name, value);};
     const name = (element: HTMLElement | null | undefined, part: string): void => {
       if (!visible(element)) return;
@@ -220,7 +220,7 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
           const exiting = suffix === 'out';
           rules.push(`:root[data-shared-navigation]::view-transition-group(${id}){z-index:${suffix === 'retained' ? 0 : 2};}`,
             `:root[data-shared-navigation]::view-transition-${exiting ? 'old' : 'new'}(${id}){animation:${
-              reducedMotion ? `roc-navigation-fade-${exiting ? 'out' : 'in'} 150ms` :
+              reducedMotion ? `roc-navigation-fade-${exiting ? 'out' : 'in'} var(--duration-reduced)` :
                 `roc-navigation-${exiting ? 'out' : 'in'} var(--navigation-duration)`} linear both;}`);
         }
       }
@@ -246,8 +246,8 @@ export function useSharedNavigation({scopeKey, active}: {scopeKey: string; activ
           `--flight-from:translate(${start.left}px,${start.top}px) scale(${scale});--flight-to:translate(${end.left}px,${end.top}px);` +
           (reducedMotion ? 'transform:var(--flight-to);animation:none;' : `animation:${flight} var(--navigation-duration) var(--ease-apple-out) both;`) + '}',
         `${old},${fresh}{width:100%;height:100%;mix-blend-mode:normal;animation:none;}`,
-        `${old}{display:${destination ? 'none' : 'block'};animation:${reducedMotion ? 'roc-navigation-fade-out 150ms' : 'roc-navigation-out var(--navigation-duration)'} linear both;}`,
-        `${fresh}{display:${destination ? 'block' : 'none'};${reducedMotion ? 'animation:roc-navigation-fade-in 150ms linear both;' : !source ? 'animation:roc-navigation-in var(--navigation-duration) linear both;' : ''}}`);
+        `${old}{display:${destination ? 'none' : 'block'};animation:${reducedMotion ? 'roc-navigation-fade-out var(--duration-reduced)' : 'roc-navigation-out var(--navigation-duration)'} linear both;}`,
+        `${fresh}{display:${destination ? 'block' : 'none'};${reducedMotion ? 'animation:roc-navigation-fade-in var(--duration-reduced) linear both;' : !source ? 'animation:roc-navigation-in var(--navigation-duration) linear both;' : ''}}`);
       }
       wordStyles.textContent = rules.join('\n');
       options.focus?.();

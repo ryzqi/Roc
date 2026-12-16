@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef} from 'react';
-import {motionDurationSeconds, motionEasing} from './motion';
+import {motionDurationSeconds, motionProgress} from './motion';
 import {motionMilliseconds} from './motion-input';
 import {useEffectiveReducedMotion} from './motion-preference';
 
@@ -45,32 +45,17 @@ function scopeFor(owner: HTMLSpanElement): Element {
 }
 
 const interpolate = (from: number, to: number, progress: number): number => from + (to - from) * progress;
-const coordinate = (t: number, first: number, second: number): number =>
-  3 * (1 - t) ** 2 * t * first + 3 * (1 - t) * t ** 2 * second + t ** 3;
-
-/** Sample the product curve so each edge can follow its own clock in one transform. */
-function progressAt(time: number): number {
-  if (time <= 0 || time >= 1) return time;
-  const [x1, y1, x2, y2] = motionEasing['apple-out'];
-  let low = 0, high = 1;
-  for (let step = 0; step < 14; step += 1) {
-    const middle = (low + high) / 2;
-    if (coordinate(middle, x1, x2) < time) low = middle;
-    else high = middle;
-  }
-  return coordinate((low + high) / 2, y1, y2);
-}
+const samples = Array.from({length: 25}, (_, index) => {
+  const time = index / 24;
+  return {time, leading: motionProgress(time), trailing: motionProgress(Math.max(0, (time - .12) / .88))};
+});
+const maximumStretch = Math.max(...samples.map(({leading, trailing}) => leading - trailing));
 
 function geometryFrames(before: Rect, after: Rect, element: HTMLElement): Keyframe[] {
   const dx = after.left + after.width / 2 - before.left - before.width / 2;
   const dy = after.top + after.height / 2 - before.top - before.height / 2;
   const horizontal = Math.abs(dx) >= Math.abs(dy);
   const forward = (horizontal ? dx : dy) >= 0;
-  const samples = Array.from({length: 25}, (_, index) => {
-    const time = index / 24;
-    return {time, leading: progressAt(time), trailing: progressAt(Math.max(0, (time - .12) / .88))};
-  });
-  const maximumStretch = Math.max(...samples.map(({leading, trailing}) => leading - trailing));
   // Parent press feedback can apply a scale. Rectangles are in viewport pixels,
   // while the child's translation remains in its parent's local coordinates.
   const scaleX = after.width / element.offsetWidth;

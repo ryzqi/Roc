@@ -459,6 +459,8 @@ try {
       await page.getByTestId('portal-no-match').waitFor();
       await capture(page, `portal-filtered-${viewport.id}`);
       await projectSearch.fill('');
+      await page.getByTestId(`portal-card-${project.id}`).waitFor();
+      await expect(page.getByTestId('portal-content')).not.toHaveAttribute('data-list-motion', 'active');
       await capture(page, `portal-list-${viewport.id}`);
       await page.getByTestId('portal-view-cards').click();
     }

@@ -90,7 +90,7 @@ export function WindowChrome({
             className="no-drag chrome-control min-w-7" data-testid="titlebar-projects">
             <DesktopIcon glyph={FolderOpen} className="shrink-0" />
             <span className="min-w-0 truncate font-medium text-ink-primary" data-testid="titlebar-project-name"><SharedTitle>{projectName ?? '研究项目'}</SharedTitle></span>
-            <DesktopIcon glyph={ChevronDown} className="project-disclosure shrink-0" />
+            <DesktopIcon glyph={ChevronDown} className="ui-menu-arrow project-disclosure shrink-0" />
           </button>}>
             <button type="button" data-menu-highlight-item className="chrome-control w-full justify-start" onClick={() => {
               changeMenu('projects', false);
@@ -120,7 +120,7 @@ export function WindowChrome({
                     if (project.id !== projectId) onOpenProject(project.id);
                   }}>
                   <span className="min-w-0 truncate">{project.title}</span>
-                  {project.id === projectId ? <DesktopIcon glyph={Check} className="shrink-0" /> : null}
+                  <DesktopIcon glyph={Check} className="ui-choice-check shrink-0" />
                 </button>
               ))}
             </div>
@@ -150,7 +150,7 @@ export function WindowChrome({
             className="no-drag chrome-control shrink-0" data-testid="titlebar-layout">
             <DesktopIcon glyph={RowVertical} />
             <span className="titlebar-action-label">布局</span>
-            <DesktopIcon glyph={ChevronDown} />
+            <DesktopIcon glyph={ChevronDown} className="ui-menu-arrow" />
           </button>}>
             {presets.map(({ id, label, icon: Icon }, index) => (
               <button key={id} type="button" onClick={() => {

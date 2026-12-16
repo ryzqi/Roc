@@ -576,12 +576,14 @@ test('composer keeps the submitted action pending across mode changes and preser
   const send = page.getByTestId('assistant-composer-send');
   const status = page.getByTestId('assistant-composer-send-status');
   await input.fill('纠正当前任务的草稿');
+  const bounds = await send.boundingBox();
   await page.evaluate(() => {
     window.deferSend = true;
     const button = document.querySelector('[data-testid="assistant-composer-send"]');
     button.click(); button.click();
   });
   await expect(send).toHaveText('正在提交纠正…');
+  assert.deepEqual(await send.boundingBox(), bounds);
   await expect(send).toHaveAttribute('aria-busy', 'true');
   await expect(send).toBeDisabled();
   await page.evaluate(() => {setRunning(false); setReplyMode(true); setSending(true);});

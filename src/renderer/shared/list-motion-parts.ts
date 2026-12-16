@@ -7,7 +7,7 @@ const paint = ['background', 'border-top-color', 'border-right-color', 'border-b
 
 /** Capture paint, never a control's ancestor. The real label/button retains native
  * hit testing while its words, icon and background layer share stable identities. */
-export function listParts(root: HTMLElement, selector: string, attribute: string | ((row: HTMLElement) => string), prefix: string) {
+export function listParts(root: HTMLElement, selector: string, attribute: string | ((row: HTMLElement) => string), prefix: string, sameLayout: boolean) {
   const names = new Map<string, string>();
   const restore = new Map<StyledElement, () => void>();
   const frames = new Map<StyledElement, HTMLElement>();
@@ -57,6 +57,7 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
       box.left < (clipX ? Math.min(innerWidth, bounds.right) : innerWidth);
     const relative = (r: DOMRect): MotionRect => ({left: r.left - bounds.left, top: r.top - bounds.top, width: r.width, height: r.height});
     const visibleRows = new Set<string>();
+    const clips = new Map<HTMLElement, {x: boolean; y: boolean; rect: DOMRect} | null>();
     for (const row of root.querySelectorAll<HTMLElement>(selector)) {
       // ROC-005: Resolve visible rows and their viewport endpoints before capture writes; observer sizes do not describe current clipping or position.
       const rect = row.getBoundingClientRect(), id = typeof attribute === 'string' ? row.getAttribute(attribute) : attribute(row);
@@ -72,7 +73,8 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
         const style = getComputedStyle(node);
         const isControl = node.matches(control);
         const children = [...node.children].filter((child): child is StyledElement => !child.hasAttribute('data-list-paint') && (child instanceof HTMLElement || child instanceof SVGElement));
-        const leaf = node instanceof SVGElement || node.matches('[data-navigation-word]') || children.length === 0 ||
+        const leaf = node instanceof SVGElement || node.matches('[data-navigation-word]') ||
+          (sameLayout && node.hasAttribute('data-motion-group')) || children.length === 0 ||
           [...node.childNodes].some(child => child.nodeType === Node.TEXT_NODE && !!child.textContent?.trim());
         const key = `${id}/${path}`;
         const add = (frame: boolean): string => {
@@ -100,12 +102,16 @@ export function listParts(root: HTMLElement, selector: string, attribute: string
           // word runs; its line clamp remains owned by the real parent.
           if (node.getClientRects().length !== 1) return;
           for (let parent = node.parentElement; parent && parent !== root; parent = parent.parentElement) {
-            const parentStyle = getComputedStyle(parent);
-            if (parentStyle.overflowX === 'visible' && parentStyle.overflowY === 'visible') continue;
-            // ROC-005: Reject glyphs clipped by this ancestor's current viewport edges; observer sizes provide neither its position nor transformed bounds.
-            const clip = parent.getBoundingClientRect();
-            if ((parentStyle.overflowX !== 'visible' && (box.left < clip.left - .5 || box.right > clip.right + .5)) ||
-              (parentStyle.overflowY !== 'visible' && (box.top < clip.top - .5 || box.bottom > clip.bottom + .5))) return;
+            let clip = clips.get(parent);
+            if (clip === undefined) {
+              const style = getComputedStyle(parent);
+              const x = style.overflowX !== 'visible', y = style.overflowY !== 'visible';
+              // ROC-005: Read transformed ancestor edges just once per capture, before writing any paint.
+              clip = x || y ? {x, y, rect: parent.getBoundingClientRect()} : null;
+              clips.set(parent, clip);
+            }
+            if (clip && ((clip.x && (box.left < clip.rect.left - .5 || box.right > clip.rect.right + .5)) ||
+              (clip.y && (box.top < clip.rect.top - .5 || box.bottom > clip.rect.bottom + .5)))) return;
           }
           const partName = add(false);
           apply.push(() => change(node, () => {node.style.viewTransitionName = partName;})); return;

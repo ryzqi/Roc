@@ -3,7 +3,7 @@
 .tools-git-header { padding: 4px 8px; }
 .tools-git-commit { padding: 8px; }
 @media (hover: hover) {
-  .tools-git-row-actions { opacity: 0; transition: opacity var(--duration-fast); }
+  .tools-git-row-actions { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
   .group:is(:hover, :focus-within) > .tools-git-row-actions { opacity: 1; }
 }
 .tools-git-workspace { display: grid; grid-template-rows: minmax(100px, 2fr) minmax(160px, 3fr); min-height: 260px; flex: 1; }

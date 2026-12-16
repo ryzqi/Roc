@@ -170,18 +170,20 @@ test('absence of the native API keeps selection and lazy readiness functional', 
   assert.deepEqual(errors, []);
 });
 
-test('pointer and keyboard handoffs stage exclusive pixels and enter from the chosen tab side', async () => {
+test('pointer and keyboard handoffs keep content visible and enter from the chosen tab side', async () => {
   await fresh();
   const bounds = await page.locator('.reading-inspector-panel').first().boundingBox();
   await tab('Evidence').click();
   await ready();
-  const frames = await page.evaluate(() => [.1,.3,.49,.51,.9,1].map(fraction => ({fraction,...window.seekHandoff(fraction)})));
-  assert.ok(frames[0].oldOpacity > 0 && frames[0].oldOpacity < 1);
-  assert.equal(frames[0].newOpacity, 0);
-  assert.equal(frames[1].oldOpacity, 0);
-  assert.equal(frames[2].newOpacity, 0);
-  assert.ok(frames[3].newOpacity > 0);
-  assert.match(frames[0].newTransform, /12, 0\)$/u);
+  const frames = await page.evaluate(() => Array.from({length: 101}, (_, i) => window.seekHandoff(i / 100)));
+  assert.ok(frames[10].oldOpacity > 0 && frames[10].oldOpacity < 1);
+  assert.equal(frames[10].newOpacity, 0);
+  assert.ok(frames[30].oldOpacity > 0 && frames[30].newOpacity > 0);
+  assert.equal(frames[45].oldOpacity, 0);
+  for (const frame of frames) {
+    assert.ok(frame.newOpacity + (1 - frame.newOpacity) * frame.oldOpacity > .5, JSON.stringify(frame));
+  }
+  assert.match(frames[10].newTransform, /12, 0\)$/u);
   assert.equal(frames.at(-1).newOpacity, 1);
   assert.deepEqual(await page.locator('.reading-inspector-panel').first().boundingBox(), bounds);
   await page.evaluate(() => window.finishAnimations());

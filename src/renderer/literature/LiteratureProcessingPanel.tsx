@@ -1,7 +1,6 @@
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useEffect, useRef, useState} from 'react';
-import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import {ChevronRight} from 'reicon-react/icons/ChevronRight';
 import {Refresh} from 'reicon-react/icons/Refresh';
 import {PipelineProgress} from './PipelineProgress';
@@ -103,7 +102,7 @@ function ProcessingSession({client, projectId, writable, pickFile, addPdfToItem,
     <div className="flex flex-wrap items-center gap-2 px-3 py-1">
       {presentation === 'inspector' ? null : <button type="button" className={`${buttonClass} flex items-center gap-1`} aria-expanded={expanded} aria-controls="literature-processing-details"
         onClick={() => setExpanded(value => !value)}>
-        {expanded ? <DesktopIcon glyph={ChevronDown}/> : <DesktopIcon glyph={ChevronRight}/>}文献处理
+        <DesktopIcon glyph={ChevronRight} className="ui-disclosure-arrow"/>文献处理
       </button>}
       <span role="status" aria-atomic="true" className="min-w-0 flex-1 text-ink-muted tabular-nums">
         {page.data === null ? page.status === 'loading' ? '正在读取后台进度…' : '进度暂不可用' :

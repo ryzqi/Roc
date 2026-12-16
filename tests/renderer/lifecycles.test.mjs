@@ -1569,6 +1569,21 @@ test('a trimmed history window keeps the latest button available even at its own
   await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'detached'});
   await page.evaluate(() => mountTranscript({...trimmedProps, tailTrimmed: true}));
   await page.getByRole('button', {name: '滚动到最新'}).waitFor({state: 'visible', timeout: 1500});
+  const jump = page.getByTestId('assistant-scroll-bottom');
+  await page.evaluate(() => mountTranscript({...trimmedProps, tailTrimmed: true, loadingLatest: true}));
+  await expect(jump).toHaveAccessibleName('正在读取最新记录');
+  await expect(jump).toHaveAttribute('aria-busy', 'true');
+  await jump.evaluate(button => button.click());
+  assert.equal(await page.evaluate(() => latestJumps), 0);
+  const leaving = await page.evaluate(() => {
+    mountTranscript(trimmedProps);
+    const button = document.querySelector('[data-testid="assistant-scroll-bottom"]');
+    const inert = !button || button.inert && button.getAttribute('aria-hidden') === 'true';
+    mountTranscript({...trimmedProps, tailTrimmed: true});
+    return inert;
+  });
+  assert.equal(leaving, true);
+  await expect(jump).toHaveAccessibleName('滚动到最新');
   await page.getByTestId('assistant-scroll-bottom').click();
   assert.equal(await page.evaluate(() => latestJumps), 1);
   await page.getByTestId('assistant-scroll-bottom').waitFor({state: 'detached'});

@@ -132,7 +132,9 @@ export function AnchoredPopover({
     middleware: [
       offset(metrics.gap),
       flip(({elements}) => ({padding: gutterFor(), boundary: collisionBoundary(elements.reference)})),
-      shift(({elements}) => ({padding: gutterFor(), boundary: collisionBoundary(elements.reference), crossAxis: true})),
+      // Keep the trigger reachable for reversal. A point anchor has no hit area
+      // to protect, so context menus can still shift away from either edge.
+      shift(({elements}) => ({padding: gutterFor(), boundary: collisionBoundary(elements.reference), crossAxis: anchor !== undefined})),
       size(({elements}) => ({
         padding: gutterFor(),
         boundary: collisionBoundary(elements.reference),

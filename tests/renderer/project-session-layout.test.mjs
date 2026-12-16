@@ -203,6 +203,14 @@ test('project menu searches one hundred titles, clears empty results and retains
     const search=page.getByTestId('titlebar-project-search');
     await expect(search).toBeFocused();
     const menu = page.getByTestId('titlebar-project-picker');
+    await expect.poll(() => trigger.evaluate(button => {
+      const box = button.getBoundingClientRect();
+      return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+    })).toBe(true);
+    await trigger.click();
+    await expect(menu).toHaveJSProperty('inert', true);
+    await trigger.click();
+    await expect(search).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(menu).toHaveAttribute('aria-hidden', 'true');
     await expect(menu).toHaveJSProperty('inert', true);
@@ -249,7 +257,7 @@ test('titlebar preserves separate reachable controls with long names at desktop 
     mount('chrome');
   });
   try {
-    for(const theme of ['light','dark'])for(const width of [1440,1184,1100,1099,920,800,720,719,380,360]) {
+    for(const theme of ['light','dark'])for(const width of [1440,1184,1100,1099,920,800,720,719,390,380,360,320]) {
       await page.setViewportSize({width,height:820});
       await page.evaluate(theme=>document.documentElement.dataset.theme=theme,theme);
       const problems=await page.getByTestId('titlebar').evaluate(header=>{

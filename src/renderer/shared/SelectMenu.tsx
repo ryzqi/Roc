@@ -141,7 +141,7 @@ export function SelectMenu<T extends string>({
               }} className="ui-select-option ui-press" onClick={() => choose(option)}
               onFocus={event => event.currentTarget.scrollIntoView({block: 'nearest'})}>
               <span><span>{option.label}</span>{option.description ? <small>{option.description}</small> : null}</span>
-              {option.value === value ? <DesktopIcon glyph={Check} /> : null}
+              <DesktopIcon glyph={Check} className="ui-choice-check" />
             </button>
           </Fragment>)}
           {filtered.length === 0 ? <p className="ui-select-empty" role="status">无匹配选项</p> : null}

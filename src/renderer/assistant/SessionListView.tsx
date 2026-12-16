@@ -1,4 +1,5 @@
 import {ListMotion} from '../shared/ListMotion';
+import {AnimatedCount} from '../shared/AnimatedCount';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useScrollPause} from '../shared/hooks/use-scroll-pause';
 import { useEffect, useRef, useState } from 'react';
@@ -74,7 +75,7 @@ export function SessionListView({
           <span className="text-[length:var(--font-meta-size)]">新建会话</span>
         </button>
         {threads.hasSnapshot ? <span role="status" className="min-w-0 flex-1 truncate tabular-nums text-ink-muted text-[length:var(--font-meta-size)]">
-          {needle ? '匹配 ' : ''}{shown.length.toLocaleString('zh-CN')} 个会话
+          {needle ? '匹配 ' : ''}<AnimatedCount value={shown.length}/> 个会话
         </span> : null}
       </div>
       {threads.status === 'loading' && !threads.hasSnapshot ? (

@@ -188,7 +188,7 @@ export function ModelPicker({
                         {choice.enabled ? null : (
                           <span className="shrink-0 text-ink-muted text-[length:var(--font-micro-size)]">已停用</span>
                         )}
-                        {selected ? <DesktopIcon glyph={Check} className="shrink-0 text-ink-muted" /> : null}
+                        <DesktopIcon glyph={Check} className="ui-choice-check shrink-0 text-ink-muted" />
                       </button>
                     );
                   })}

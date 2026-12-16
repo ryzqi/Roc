@@ -16,17 +16,20 @@
   object-fit: none;
   object-position: top left;
 }
-[data-content-handoff]::view-transition-old(*) { animation-name: roc-content-out; }
+[data-content-handoff]::view-transition-old(*) {
+  animation-name: roc-content-out;
+  animation-timing-function: var(--ease-exit);
+}
 [data-content-handoff]::view-transition-new(*) { animation-name: roc-content-in; }
 [data-content-handoff="reduced"]::view-transition-old(*) { animation-name: roc-content-fade-out; }
 [data-content-handoff="reduced"]::view-transition-new(*) { animation-name: roc-content-fade-in; }
 @keyframes roc-content-in {
-  0%, 50% { opacity: 0; transform: translate(var(--content-handoff-x), var(--content-handoff-y)); }
+  0%, 20% { opacity: 0; transform: translate(var(--content-handoff-x), var(--content-handoff-y)); }
   100% { opacity: 1; transform: none; }
 }
 @keyframes roc-content-out {
   0% { opacity: var(--content-handoff-out-opacity); transform: var(--content-handoff-out-transform); }
-  30%, 100% { opacity: 0; transform: var(--content-handoff-out-transform); }
+  44%, 100% { opacity: 0; transform: var(--content-handoff-out-transform); }
 }
 @keyframes roc-content-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes roc-content-fade-out { from { opacity: var(--content-handoff-out-opacity); } to { opacity: 0; } }

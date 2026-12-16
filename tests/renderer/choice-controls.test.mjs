@@ -285,6 +285,7 @@ test('one menu highlight follows pointer and keyboard without moving options and
   await expect(page.getByRole('option', {name: 'Gamma', exact: true})).toBeFocused();
   await expect(page.getByRole('option', {name: 'Gamma', exact: true})).toHaveAttribute('data-menu-highlight-target', 'true');
   await expect.poll(() => menu.locator('.menu-highlight').evaluate(node => Math.abs(node.getBoundingClientRect().top - node.parentElement.getBoundingClientRect().top))).toBeLessThan(1);
+  await expect.poll(() => menu.locator('.menu-highlight').evaluate(node => node.getAnimations().length)).toBe(0);
   const appearance = await menu.locator('.menu-highlight').evaluate(node => ({
     color: getComputedStyle(node).backgroundColor, rect: node.getBoundingClientRect().toJSON()
   }));

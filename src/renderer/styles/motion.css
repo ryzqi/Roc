@@ -1,5 +1,41 @@
 /* Motion primitives and the global reduced-motion contract. */
 
+@layer base {
+  /* Follow the active target without moving a row, summary or focus ring. */
+  :where(button, summary, [role='tab'], [role='option'], [role='treeitem']) {
+    transition-property: color, background-color, border-color;
+    transition-duration: var(--duration-micro);
+    transition-timing-function: var(--ease-standard);
+  }
+}
+
+@layer components {
+  /* The accessible text owns the value. Old digits are paint only, even for copy/find. */
+  .ui-count-visual [data-count-glyph]::before { content: attr(data-count-glyph); }
+  .ui-press:has(> .ui-action-label) { max-inline-size: 100%; }
+  .ui-action-label { display: inline-grid; min-inline-size: 0; max-inline-size: 100%; gap: inherit; }
+  .ui-action-label > span {
+    grid-area: 1 / 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: inherit;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .ui-action-label > [data-reserve] { visibility: hidden; pointer-events: none; }
+  .ui-action-label > [data-reserve]::after { content: attr(data-reserve); }
+  .ui-action-label > [data-icon-slot='true']::before { content: ''; flex: 0 0 24px; block-size: 24px; }
+  /* Keep the check in flow so changing selection cannot rewrap a long option. */
+  .ui-choice-check { opacity: 0; transition: opacity var(--duration-icon) var(--ease-standard); }
+  :is([aria-selected='true'], [aria-current='page']) > .ui-choice-check { opacity: 1; }
+  .ui-menu-arrow, .ui-disclosure-arrow, summary > svg.reicon {
+    transition: rotate calc(var(--duration-fast) * var(--motion-input-factor, 1)) var(--ease-apple-out);
+  }
+  [aria-expanded='true'] > .ui-menu-arrow { rotate: 180deg; }
+  [aria-expanded='true'] > .ui-disclosure-arrow { rotate: 90deg; }
+}
+
 @layer utilities {
 
   .workspace-pane { display: flex; }
@@ -104,9 +140,17 @@
 
 /* Press feedback uses the individual scale property; anchoring transforms stay intact. */
 :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) {
-  transition: scale var(--duration-micro) var(--ease-standard), background-color var(--duration-micro) var(--ease-standard), color var(--duration-micro) var(--ease-standard), border-color var(--duration-micro) var(--ease-standard);
+  transition-property: scale, background-color, color, border-color;
+  transition-duration: var(--duration-micro);
+  transition-timing-function: var(--ease-standard);
 }
-:is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button):enabled:not([aria-disabled='true']):active { scale: .97; }
+.ui-press:has(> .ui-action-label) { transition-property: scale, background-color, color, border-color, opacity; }
+/* Keep hover transitions out of both capture reads, including the moment
+   the frame attribute is removed and the real background is restored. */
+[data-list-motion] :is([data-list-frame], button, summary, [role='option'], [role='treeitem']) {
+  transition-property: color !important;
+}
+:is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button):enabled:not([aria-disabled='true'], [role='treeitem'], [role='option'], [role='radio'], [data-menu-highlight-item]):active { scale: .97; }
 :where([data-motion-reduced='true'], [data-reduce-motion='true'], [data-reduced-motion='true'])
   :is(.ui-press, .chrome-control, .reading-toolbar button, .reading-pdf-navigation button, .library-icon-button, .library-import-button) { scale: 1 !important; }
 @media (prefers-reduced-motion: reduce) {

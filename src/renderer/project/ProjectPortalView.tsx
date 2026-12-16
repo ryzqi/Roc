@@ -21,6 +21,8 @@ import { isProjectArchived, matchesQuery, visibleProjects, type ProjectStatusFil
 import { useProjects } from './use-projects';
 import type { RocClient } from '../shared/roc-client';
 import {ListMotion} from '../shared/ListMotion';
+import {SelectionIndicator} from '../shared/SelectionIndicator';
+import {AnimatedCount} from '../shared/AnimatedCount';
 
 /**
  * Project portal (P2/T2.2–T2.6).
@@ -283,6 +285,8 @@ export function ProjectPortalView({
                       }}
                       data-testid={`portal-filter-${entry.id}`}
                     >
+                      {selected ? <SelectionIndicator layoutId="project-filter" testId="portal-filter-indicator"
+                        className="inset-0 -z-10 rounded-[inherit] bg-surface-raised"/> : null}
                       <span className="text-[length:var(--font-meta-size)]">{entry.label}</span>
                     </button>
                   );
@@ -292,7 +296,9 @@ export function ProjectPortalView({
                 {([['cards', '卡片视图', Grid2], ['list', '紧凑列表', List]] as const).map(([id, label, Icon]) => (
                   <button key={id} type="button" aria-label={label} title={label} aria-pressed={projectView === id}
                     data-testid={`portal-view-${id}`} onClick={() => { setProjectView(id); writeProjectView(id); }}
-                    className="flex h-7 w-7 items-center justify-center rounded-control text-ink-muted hover:bg-[var(--overlay-hover)] aria-pressed:bg-[var(--overlay-active)] aria-pressed:text-ink-primary">
+                    className="relative isolate flex h-7 w-7 items-center justify-center rounded-control text-ink-muted hover:text-ink-primary aria-pressed:text-ink-primary">
+                    {projectView === id ? <SelectionIndicator layoutId="project-view" testId="portal-view-indicator"
+                      className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
                     <DesktopIcon glyph={Icon} />
                   </button>
                 ))}
@@ -325,7 +331,7 @@ export function ProjectPortalView({
           <section aria-labelledby={all.length > 0 ? 'portal-all-heading' : undefined}
             data-testid={singleProject && showRecent ? 'portal-recent' : undefined} className="flex flex-col gap-3">
           {all.length > 0 ?
-          <h2 id="portal-all-heading" className="flex items-baseline gap-2 text-[length:var(--font-h2-size)] font-semibold">{sectionTitle} <span className="font-normal text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">{shown.length.toLocaleString('zh-CN')} 个</span></h2> : null}
+          <h2 id="portal-all-heading" className="flex items-baseline gap-2 text-[length:var(--font-h2-size)] font-semibold">{sectionTitle} <span className="font-normal text-ink-muted tabular-nums text-[length:var(--font-meta-size)]"><AnimatedCount value={shown.length}/> 个</span></h2> : null}
 
           {projects.list.status === 'error' ? (
             <ErrorBar

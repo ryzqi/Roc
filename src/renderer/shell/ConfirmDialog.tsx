@@ -1,6 +1,4 @@
-import {DesktopIcon} from '../shared/DesktopIcon';
 import { useId, useRef } from 'react';
-import {Loader} from 'reicon-react/icons/Loader';
 import { ModalShell } from './ModalShell';
 import {ActionButton} from '../shared/form-ui';
 
@@ -85,11 +83,11 @@ export function ConfirmDialog({
             onClick={onCancel}
             disabled={pending || saving}
             data-testid={`${testId}-cancel`}
-            className="min-h-[var(--control-height)] max-w-full rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
+            className="ui-press min-h-[var(--control-height)] max-w-full rounded-control border-[0.5px] border-line-default px-3 text-ink-primary enabled:hover:bg-[var(--overlay-hover)] enabled:active:bg-[var(--overlay-active)] disabled:opacity-50"
           >
             {cancelLabel}
           </button>
-          <button
+          <ActionButton variant="unstyled" loading={pending} loadingLabel={confirmLabel}
             type="button"
             onClick={() => void confirm()}
             disabled={confirmDisabled || pending || saving}
@@ -101,9 +99,8 @@ export function ConfirmDialog({
                 : 'border-transparent bg-[var(--fill-strong)] text-[var(--fill-strong-text)] enabled:hover:bg-[var(--fill-strong-hover)] enabled:active:opacity-90'
             }`}
           >
-            {pending ? <DesktopIcon glyph={Loader} className="shrink-0 animate-spin motion-reduce:animate-none" /> : null}
             {confirmLabel}
-          </button>
+          </ActionButton>
           {onSave && <ActionButton type="button" variant="primary" loading={saving} disabled={saving || pending}
             onClick={onSave} data-testid={`${testId}-save`}>保存并继续</ActionButton>}
         </>

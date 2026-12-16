@@ -1,9 +1,11 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import type {OpenResearchArtifact, ReadResearchGateContext} from '../artifacts/artifact-interactions';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence } from 'motion/react';
+import { AnimatePresence, useIsPresent } from 'motion/react';
 import * as motion from 'motion/react-m';
 import {ChevronDown} from 'reicon-react/icons/ChevronDown';
+import {Loader} from 'reicon-react/icons/Loader';
+import {IconTransition} from '../shared/IconTransition';
 import { Virtuoso, type SizeFunction, type VirtuosoHandle } from 'react-virtuoso';
 import type { ChatResumeDecision } from '../../shared/types';
 import { getMotionVariants } from '../shared/motion';
@@ -64,6 +66,7 @@ export type TranscriptVirtuosoWindow = {
 // Virtuoso 4.18 rounds each row to whole pixels. Keep subpixels so replacing
 // preceding rows with padding preserves their height and the reading position.
 const measureTranscriptItem: SizeFunction = (element, field) => {
+  // ROC-005: Virtuoso needs the fractional size synchronously, before the next observer delivery.
   const size = element.getBoundingClientRect()[field === 'offsetHeight' ? 'height' : 'width'];
   const zoom = element.parentElement?.currentCSSZoom ?? 1;
   return zoom === 1 ? size : Math.round(size / zoom * 64) / 64;
@@ -75,8 +78,10 @@ function readTranscriptAnchor(scroller: HTMLElement, messages: readonly ChatTran
     const head = messages[0];
     return head === undefined ? null : {key: head.key, offset: scroller.scrollTop};
   }
+  // ROC-005: Capture the scrolled viewport edge immediately before prepending history.
   const viewport = scroller.getBoundingClientRect();
   for (const row of scroller.querySelectorAll<HTMLElement>('[data-item-index]')) {
+    // ROC-005: Observer sizes omit the visible row's offset from that edge.
     const rect = row.getBoundingClientRect();
     if (rect.bottom <= viewport.top || rect.top >= viewport.bottom) continue;
     const message = messages[Number(row.dataset.index)];
@@ -117,7 +122,6 @@ export function ChatTranscriptPanel({
   onOpenArtifact,
   onReadGateContext
 }: ChatTranscriptPanelProps): React.JSX.Element {
-  const reducedMotion = useEffectiveReducedMotion();
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
   const scrollerRef = useRef<HTMLElement | null>(null);
   const manualScrollPending = useRef(false);
@@ -388,24 +392,35 @@ export function ChatTranscriptPanel({
       />
       <AnimatePresence>
         {isAtBottom && !tailTrimmed ? null : (
-          <motion.button
-            type="button"
-            aria-label={loadingLatest ? '正在读取最新记录' : '滚动到最新'}
-            aria-disabled={loadingLatest || undefined}
-            aria-busy={loadingLatest || undefined}
-            data-testid="assistant-scroll-bottom"
-            onClick={handleScrollBottomClick}
-            variants={getMotionVariants('popover', reducedMotion)}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className="absolute bottom-2 left-1/2 flex h-7 w-7 -translate-x-1/2 items-center justify-center rounded-full border-[0.5px] border-line-default bg-surface-raised text-ink-muted shadow-[var(--shadow-popover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
-          >
-            <DesktopIcon glyph={ChevronDown} />
-          </motion.button>
+          <ScrollToLatest loading={loadingLatest} onClick={handleScrollBottomClick} />
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+function ScrollToLatest({loading, onClick}: {loading: boolean; onClick(): void}): React.JSX.Element {
+  const present = useIsPresent();
+  const reduced = useEffectiveReducedMotion();
+  return (
+    <motion.button
+      type="button"
+      aria-label={loading ? '正在读取最新记录' : '滚动到最新'}
+      aria-disabled={loading || undefined}
+      aria-busy={loading || undefined}
+      inert={!present}
+      aria-hidden={!present || undefined}
+      data-testid="assistant-scroll-bottom"
+      onClick={present && !loading ? onClick : undefined}
+      variants={getMotionVariants('popover', reduced)}
+      transformTemplate={reduced ? () => 'none' : undefined}
+      initial="initial" animate="animate" exit="exit"
+      className="ui-press absolute bottom-2 left-1/2 flex h-7 w-7 -translate-x-1/2 items-center justify-center rounded-full border-[0.5px] border-line-default bg-surface-raised text-ink-muted shadow-[var(--shadow-popover)] hover:text-ink-primary active:bg-[var(--overlay-active)]"
+    >
+      <IconTransition identity={loading ? 'loading' : 'latest'}>
+        {loading ? <DesktopIcon glyph={Loader} className="motion-safe:animate-spin"/> : <DesktopIcon glyph={ChevronDown}/>}
+      </IconTransition>
+    </motion.button>
   );
 }
 

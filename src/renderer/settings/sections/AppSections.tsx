@@ -296,7 +296,7 @@ export function TasksSection({ store }: { store: SettingsStore }): React.JSX.Ele
           />
           <KeyValueRow label="常驻" value={trayStatus === null ? '读取中…' : trayStatus.residentEnabled ? '已启用' : '未启用'} testId="settings-resident" />
         </dl>
-        <div className="mt-1 flex items-center gap-2">
+        <div className="mt-1 flex flex-wrap items-center gap-2">
           <ActionButton
             variant="compact"
             loading={pause.pending}

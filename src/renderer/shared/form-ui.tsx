@@ -1,4 +1,5 @@
 import {DesktopIcon} from './DesktopIcon';
+import {IconTransition} from './IconTransition';
 import { useEffect, useId, useState, type ComponentPropsWithRef, type InputHTMLAttributes, type ReactNode } from 'react';
 import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
 import {InfoCircle} from 'reicon-react/icons/InfoCircle';
@@ -55,6 +56,7 @@ export type ActionButtonProps = ComponentPropsWithRef<'button'> & {
   variant?: 'primary' | 'secondary' | 'compact' | 'unstyled';
   loading?: boolean;
   loadingLabel?: ReactNode;
+  leadingIcon?: ComponentPropsWithRef<typeof DesktopIcon>['glyph'];
 };
 
 const actionButtonClasses = {
@@ -69,6 +71,7 @@ export function ActionButton({
   variant = 'secondary',
   loading = false,
   loadingLabel,
+  leadingIcon,
   disabled = false,
   type = 'button',
   className,
@@ -76,6 +79,15 @@ export function ActionButton({
   'aria-busy': ariaBusy,
   ...buttonProps
 }: ActionButtonProps): React.JSX.Element {
+  // Size text actions from both labels without duplicating live children,
+  // accessible names or focusable content. Custom layouts own their geometry.
+  const stable = typeof children === 'string' && typeof loadingLabel === 'string' && loadingLabel !== '';
+  const content = <>
+    {leadingIcon ? <IconTransition identity={loading ? 'busy' : 'idle'}>
+      <DesktopIcon glyph={loading ? Loader : leadingIcon} className={loading ? 'motion-safe:animate-spin' : undefined} />
+    </IconTransition> : loading ? <DesktopIcon glyph={Loader} className="shrink-0 motion-safe:animate-spin" /> : null}
+    {loading ? loadingLabel ?? children : children}
+  </>;
   return (
     <button
       {...buttonProps}
@@ -84,8 +96,10 @@ export function ActionButton({
       aria-busy={loading || ariaBusy}
       className={`${actionButtonClasses[variant]}${className ? ` ${className}` : ''}`}
     >
-      {loading ? <DesktopIcon glyph={Loader} className="shrink-0 motion-safe:animate-spin" /> : null}
-      {loading ? loadingLabel ?? children : children}
+      {stable ? <span className="ui-action-label">
+        <span aria-hidden="true" data-reserve={loading ? children : loadingLabel} data-icon-slot={!loading || !!leadingIcon} />
+        <span>{content}</span>
+      </span> : content}
     </button>
   );
 }

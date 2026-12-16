@@ -77,7 +77,7 @@ export function changeWorkspaceLayout(change: () => void): void {
   }
   owners.set(region, owner);
   region.dataset.workspaceReflow = reduced ? 'reduced' : 'normal';
-  region.style.setProperty('--workspace-reflow-duration', `${reduced ? 150 : motionMilliseconds(motionDurationSeconds.drawer)}ms`);
+  region.style.setProperty('--workspace-reflow-duration', `${reduced ? motionDurationSeconds.reduced * 1000 : motionMilliseconds(motionDurationSeconds.drawer)}ms`);
   window.addEventListener('resize', cancel, {passive: true});
   document.addEventListener('scroll', cancel, {capture: true, passive: true});
   preference.addEventListener('change', cancel);

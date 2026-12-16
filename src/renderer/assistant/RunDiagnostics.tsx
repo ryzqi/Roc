@@ -1,7 +1,6 @@
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {DesktopIcon} from '../shared/DesktopIcon';
 import { useId, useState } from 'react';
-import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import {ChevronRight} from 'reicon-react/icons/ChevronRight';
 import {Refresh} from 'reicon-react/icons/Refresh';
 import type {
@@ -212,7 +211,7 @@ export function RunDiagnostics({
           data-testid="assistant-diagnostics-toggle"
           className="flex min-w-0 items-center gap-1 rounded-control px-1 py-1 text-ink-muted hover:bg-[var(--overlay-hover)] hover:text-ink-primary active:bg-[var(--overlay-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-focus-ring"
         >
-          {open ? <DesktopIcon glyph={ChevronDown} /> : <DesktopIcon glyph={ChevronRight} />}
+          <DesktopIcon glyph={ChevronRight} className="ui-disclosure-arrow" />
           运行诊断
         </button>
         {open ? (

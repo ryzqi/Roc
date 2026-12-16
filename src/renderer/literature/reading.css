@@ -59,7 +59,7 @@
 .reading-block-text { min-width: 0; overflow-wrap: anywhere; }
 .reading-block-actions { padding: 4px 0 0; font-size: var(--font-meta-size); }
 @media (hover: hover) {
-  .reading-block-actions { opacity: 0; transition: opacity var(--duration-base) var(--ease-standard); }
+  .reading-block-actions { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
   .reading-section-block:is(:hover, :focus-within, [data-focused=true]) .reading-block-actions { opacity: 1; }
 }
 .reading-paper-notes { position: absolute; inset-block: 0; inset-inline-end: 0; z-index: 3; display: flex; flex-direction: column; min-width: 0; min-height: 0; width: min(360px, 100%); }

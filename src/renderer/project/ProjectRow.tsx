@@ -82,7 +82,7 @@ export function ProjectRow({
               <SharedTitle>{project.title}</SharedTitle>
             </span>
           </span>
-          <span id={metadataId} className="project-row-meta flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--font-meta-size)]">
+          <span id={metadataId} data-motion-group="" className="project-row-meta flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-[length:var(--font-meta-size)]">
             {pinned ? <span className="sr-only">本机置顶，</span> : null}
             <span className="text-ink-muted" data-testid="portal-card-stage">
               阶段：{projectStageLabel(project.currentStage)}
@@ -102,7 +102,7 @@ export function ProjectRow({
               </span>
             </span>
           </span>
-          {project.description.trim() ? <span className="project-row-goal text-ink-muted"><SharedTitle>{project.description}</SharedTitle></span> : null}
+          {project.description.trim() ? <span data-motion-group="" className="project-row-goal text-ink-muted"><SharedTitle>{project.description}</SharedTitle></span> : null}
           <time id={updatedId} dateTime={project.updatedAt} title={`更新于 ${formatBeijingDateTime(project.updatedAt)}`}
             className="project-row-updated text-ink-muted tabular-nums text-[length:var(--font-meta-size)]">更新于 {formatRelativeBeijing(project.updatedAt)}</time>
         </span>

@@ -1,6 +1,6 @@
 import {useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject} from 'react';
 import {flushSync} from 'react-dom';
-import {motionDurationSeconds, motionEasing} from './motion';
+import {motionDurationSeconds, motionEasing, staggerDelay} from './motion';
 import {motionMilliseconds} from './motion-input';
 import {useEffectiveReducedMotion} from './motion-preference';
 import {listParts, type ListPart, type MotionRect} from './list-motion-parts';
@@ -67,21 +67,25 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
       }
       const releaseScope = claimViewTransitionScope(root, () => {owner.stop(); owner.commit();});
       if (sequence.current !== serial || !root.isConnected) {releaseScope(); return;}
-      const capture = listParts(root, selector, attribute, prefix);
+      const capture = listParts(root, selector, attribute, prefix, layout === presented.layout);
       const animations: Animation[] = [];
       let transition: NativeTransition | undefined;
       let finished = false;
+      const previousMode = root.getAttribute('data-list-motion');
+      root.dataset.listMotion = 'active';
       // ROC-005: Freeze the transformed border-box size before capture as the synchronous resize baseline; observer delivery comes later.
       let bounds = root.getBoundingClientRect();
       const before = capture.read();
       let after = new Map<string, ListPart>();
-      const previousMode = root.getAttribute('data-list-motion');
       const cleanup = (): void => {
         if (finished) return;
         finished = true; observer.disconnect();
         releaseScope();
         for (const animation of animations) animation.cancel();
         capture.reset();
+        // Commit restored colors while hover transitions are still suspended.
+        // Read a paint property once per list, without measuring layout again.
+        if (root.isConnected) void getComputedStyle(root).backgroundColor;
         if (previousMode === null) root.removeAttribute('data-list-motion');
         else root.setAttribute('data-list-motion', previousMode);
         if (flight.current === owner) flight.current = null;
@@ -113,7 +117,6 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
       observer.observe(root);
       flight.current = owner;
       flights.add(owner);
-      root.dataset.listMotion = 'active';
       const ms = reduced ? motionDurationSeconds.reduced * 1000 : motionMilliseconds(motionDurationSeconds.selection);
       const animate = (name: string, part: 'group' | 'old' | 'new', frames: Keyframe[], duration = ms, delay = 0): void => {
         animations.push(root.animate(frames, {pseudoElement: `::view-transition-${part}(${name})`, duration, delay, easing, fill: 'both'}));
@@ -152,7 +155,9 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
               const to = next.rect;
               // Native controls use their old paint while the unnamed original
               // owns trusted input at its committed rectangle.
-              if (!next.live || reduced) animate(name, 'old', [{opacity: 0}, {opacity: 0}]);
+              if (next.live && reduced) animate(name, 'old', [{opacity: 0}, {opacity: 0}]);
+              if (!next.live && from.left === to.left && from.top === to.top &&
+                from.width === to.width && from.height === to.height && old.fontSize === next.fontSize) continue;
               if (reduced) {
                 if (next.live) animations.push(next.live.animate([{opacity: .6 * next.liveOpacity!}, {opacity: next.liveOpacity!}], {duration: ms, fill: 'both'}));
                 else animate(name, 'new', [{opacity: .6}, {opacity: 1}]);
@@ -225,14 +230,23 @@ export function ListMotion({children, ids, regionRef, scope, layout = 'list', se
             } else if (old) {
               animate(name, 'old', [{opacity: 1}, {opacity: 0}], reduced ? ms : ms * .3);
             } else {
+              const opacity = next!.liveOpacity ?? 1;
+              // No outgoing rows to clear. Show readable results on the first
+              // frame, including when a search is cleared before its exit ends.
+              if (before.size === 0) {
+                const frames = [{opacity: .6 * opacity}, {opacity}];
+                const duration = reduced ? ms : motionMilliseconds(motionDurationSeconds.fast);
+                if (next!.live) animations.push(next!.live.animate(frames, {duration, easing, fill: 'both'}));
+                else animate(name, 'new', frames, duration);
+                continue;
+              }
               const row = next!.rowId;
               if (!enteringRows.has(row)) enteringRows.set(row, enteringRows.size);
-              const delay = reduced ? 0 : Math.min(enteringRows.get(row)!, 5) * 25;
-              const opacity = next!.liveOpacity ?? 1;
+              const delay = reduced ? 0 : staggerDelay(enteringRows.get(row)!, ms * .25);
               const frames = reduced ? [{opacity: 0}, {opacity}]
-                : [{opacity: 0, offset: 0}, {opacity: 0, offset: .5}, {opacity, offset: 1}];
-              if (next!.live) animations.push(next!.live.animate(frames, {duration: ms, delay, easing, fill: 'both'}));
-              else animate(name, 'new', frames, ms, delay);
+                : [{opacity: 0, offset: 0}, {opacity: 0, offset: .3}, {opacity, offset: 1}];
+              if (next!.live) animations.push(next!.live.animate(frames, {duration: ms - delay, delay, easing, fill: 'both'}));
+              else animate(name, 'new', frames, ms - delay, delay);
             }
           }
         }, () => {});

@@ -187,6 +187,29 @@ test('fast loading avoids a flash and delayed skeletons match eight real row tra
   await expect(page.locator('.library-loading-rows')).toHaveCount(0);
 });
 
+test('decrementing a count rolls down and leaves one current value in text and accessibility', async () => {
+  await mount('count');
+  const during = await page.evaluate(async () => {
+    const count = document.querySelector('[data-testid="count"]');
+    window.setCount(127);
+    const slot = count.querySelector('[data-count-place="0"]');
+    for (let i=0;i<12;i++) {
+      await new Promise(requestAnimationFrame);
+      const position = digit => {
+        const glyph = slot.querySelector('[data-count-glyph="'+digit+'"]');
+        return glyph ? new DOMMatrixReadOnly(getComputedStyle(glyph).transform).f : 0;
+      };
+      if (position('8') > 0 && position('7') < 0) return count.textContent;
+    }
+    return null;
+  });
+  assert.equal(during,'127');
+  await page.evaluate(() => {window.setCount(128);window.setCount(125);});
+  await expect(page.getByTestId('count')).toHaveText('125');
+  await expect(page.locator('[data-count-place="0"] > span')).toHaveCount(1);
+  await expect.poll(() => page.getByTestId('count').ariaSnapshot()).toBe('- text: "125"');
+});
+
 test('counts retain unchanged digit slots and stop immediately in reduced motion', async () => {
   await mount('count');
   const result = await page.evaluate(async () => {

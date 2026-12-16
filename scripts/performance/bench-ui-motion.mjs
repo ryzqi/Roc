@@ -123,8 +123,12 @@ async function startProbe(page) {
     const original = Storage.prototype.setItem;
     let previous = null, handle = 0, armed = null, pending = null, dragging = false;
     const snapshot = selector => {
-      const node = document.querySelector(selector);
-      if (node === null) return null;
+      const host = document.querySelector(selector);
+      if (host === null) return null;
+      // The stationary host owns hit testing. Observe the moving paint during
+      // retained exits and reversals, including opacity-only reduced motion.
+      const node = host.querySelector(':scope > .workspace-pane-frame') ??
+        host.parentElement?.querySelector(':scope > .anchored-popover-frame') ?? host;
       const style = getComputedStyle(node), rect = node.getBoundingClientRect();
       return JSON.stringify({display: style.display, opacity: style.opacity, transform: style.transform,
         x: rect.x, y: rect.y, width: rect.width, height: rect.height,
@@ -135,7 +139,7 @@ async function startProbe(page) {
       if (previous !== null) intervals.push(now - previous);
       previous = now;
       if (pending !== null && snapshot(pending.target) !== pending.before) {
-        feedback.push({type: pending.type, ms: now - pending.at});
+        feedback.push({type: pending.type, ms: performance.now() - pending.at});
         pending = null;
       }
       handle = requestAnimationFrame(tick);
@@ -148,6 +152,9 @@ async function startProbe(page) {
       if (event.type === 'pointerup' || event.type === 'pointercancel' || (event.type === 'keydown' && event.key === 'Escape')) dragging = false;
       if (armed !== null && event.type === armed.eventType && event.target.closest(armed.trigger) &&
           (armed.key === null || (event.type === 'keydown' && event.key.toLowerCase() === armed.key))) {
+        // Arming may precede the actual pointerdown by multiple frames while
+        // Playwright checks actionability. Only the next input ends this window.
+        if (pending !== null) feedback.push({type: pending.type, ms: null});
         pending = {...armed, type: event.type, at: performance.now(), before: snapshot(armed.target)};
         armed = null;
       }
@@ -161,14 +168,14 @@ async function startProbe(page) {
     handle = requestAnimationFrame(tick);
     window.__rocMotionProbe = {
       arm(input) {
-        if (pending !== null) feedback.push({type: pending.type, ms: null});
-        pending = null;
+        if (armed !== null) feedback.push({type: armed.eventType, ms: null});
         armed = input;
       },
       stop() {
         cancelAnimationFrame(handle);
         types.forEach(type => document.removeEventListener(type, onInput, true));
         Storage.prototype.setItem = original;
+        if (armed !== null) feedback.push({type: armed.eventType, ms: null});
         if (pending !== null) feedback.push({type: pending.type, ms: null});
         delete window.__rocMotionProbe;
         return {intervals, feedback, writes, pointerInputs};
@@ -353,7 +360,7 @@ try {
     await page.getByTestId('portal-card-pin-project-performance-39').waitFor();
     await record('project-reorder', async () => {
       for (let index = 0; index < 10; index++) {
-        await arm(page, testId('portal-card-pin-project-performance-39'), testId('portal-card-project-performance-39'));
+        await arm(page, testId('portal-card-pin-project-performance-39'), testId('portal-card-pin-project-performance-39'));
         await page.getByTestId('portal-card-pin-project-performance-39').click();
         await paint(page);
       }

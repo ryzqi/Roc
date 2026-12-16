@@ -205,7 +205,7 @@ export function LibraryList({compact = false, writable: writableOverride, entryT
       {entryType !== null ? <span>当前分类 {statusCounts.all.toLocaleString('zh-CN')} 条</span> : null}
       {statusGroup !== 'all' ? <button type="button" className="library-clear-status" data-testid="literature-clear-status"
         title="清除状态筛选" aria-label={`清除「${STATUS_LABELS[statusGroup]}」筛选`} onClick={clearStatus}>
-        {STATUS_LABELS[statusGroup]} {items.length.toLocaleString('zh-CN')} 篇 <DesktopIcon glyph={X}/>
+        {STATUS_LABELS[statusGroup]} <AnimatedCount value={items.length}/> 篇 <DesktopIcon glyph={X}/>
       </button> : null}
       {literature.includeArchived ? <span>含已归档</span> : null}
       {literature.hasMore ? <button type="button" className={formSecondaryButtonClass} data-testid="literature-load-more"

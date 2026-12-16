@@ -1,5 +1,5 @@
 import {useLayoutEffect, useRef, type RefObject} from 'react';
-import {getMotionTransition, motionEasing} from '../shared/motion';
+import {getMotionTransition, motionProgress, staggerDelay} from '../shared/motion';
 
 type Rect = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
 type Phase = 'initial' | 'open' | 'close';
@@ -15,20 +15,7 @@ type RunningSurface = {
 
 const itemSelector = '[role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [data-menu-highlight-item]';
 const interpolate = (from: number, to: number, progress: number): number => from + (to - from) * progress;
-const coordinate = (t: number, first: number, second: number): number =>
-  3 * (1 - t) ** 2 * t * first + 3 * (1 - t) * t ** 2 * second + t ** 3;
-
-function progressAt(time: number): number {
-  if (time <= 0 || time >= 1) return time;
-  const [x1, y1, x2, y2] = motionEasing['apple-out'];
-  let low = 0, high = 1;
-  for (let index = 0; index < 14; index += 1) {
-    const middle = (low + high) / 2;
-    if (coordinate(middle, x1, x2) < time) low = middle;
-    else high = middle;
-  }
-  return coordinate((low + high) / 2, y1, y2);
-}
+const progressSamples = Array.from({length: 33}, (_, index) => motionProgress(index / 32));
 
 function transform(rect: Rect, destination: Rect): string {
   return `translate(${rect.left - destination.left}px, ${rect.top - destination.top}px) scale(${rect.width / destination.width}, ${rect.height / destination.height})`;
@@ -210,8 +197,8 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
       });
       return;
     }
-    const samples = Array.from({length: 33}, (_, index) => {
-      const offset = index / 32, progress = progressAt(offset);
+    const samples = progressSamples.map((progress, index) => {
+      const offset = index / 32;
       const rect: Rect = {
         left: interpolate(before.left, end.left, progress), top: interpolate(before.top, end.top, progress),
         width: interpolate(before.width, end.width, progress), height: interpolate(before.height, end.height, progress)
@@ -230,7 +217,7 @@ export function useAnchoredSurfaceMotion({frameRef, surfaceRef, referenceRef, an
     ] : [{opacity: contentOpacity}, {opacity: 0, offset: .3}, {opacity: 0}]);
     if (opening) items.forEach((item, index) => {
       animate(item, [{opacity: firstOpen ? 0 : itemOpacity[index]!}, {opacity: itemTargetOpacity[index]!}],
-        {delay: duration * .5 + index * 25, duration: duration * .25});
+        {delay: duration * .5 + staggerDelay(index, duration * .25), duration: duration * .25});
     });
     else items.forEach((item, index) => {
       if (itemOpacity[index] !== itemTargetOpacity[index]) {

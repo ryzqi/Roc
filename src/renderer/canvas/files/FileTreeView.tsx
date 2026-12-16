@@ -6,7 +6,6 @@ import {StatusBadge} from '../../shared/StatusBadge';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { LazyBoundary, retryableLazy } from '../../shell/LazyBoundary';
 import { useContentPreferences } from '../../app/use-content-preferences';
-import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import {ChevronRight} from 'reicon-react/icons/ChevronRight';
 import {FileText} from 'reicon-react/icons/FileText';
 import {Folder} from 'reicon-react/icons/Folder';
@@ -595,11 +594,7 @@ function TreeRow({
       >
         {selected ? <SelectionIndicator layoutId={selectionId} testId="file-tree-selection" className="inset-0 -z-10 rounded-[inherit] bg-[var(--overlay-active)]"/> : null}
         {directory ? (
-          row.expanded ? (
-            <DesktopIcon glyph={ChevronDown} className="shrink-0 text-ink-muted" />
-          ) : (
-            <DesktopIcon glyph={ChevronRight} className="shrink-0 text-ink-muted" />
-          )
+          <DesktopIcon glyph={ChevronRight} className="ui-disclosure-arrow shrink-0 text-ink-muted" />
         ) : (
           <span className="w-6 shrink-0" aria-hidden="true" />
         )}

@@ -1,7 +1,6 @@
 import {DesktopIcon} from '../shared/DesktopIcon';
 import {useId, useState} from 'react';
 import {AlertTriangle} from 'reicon-react/icons/AlertTriangle';
-import {ChevronDown} from 'reicon-react/icons/ChevronDown';
 import {ChevronRight} from 'reicon-react/icons/ChevronRight';
 import {AlertCircle} from 'reicon-react/icons/AlertCircle';
 import {InfoCircle} from 'reicon-react/icons/InfoCircle';
@@ -16,7 +15,7 @@ export function WorkspaceProblems({result, onDiagnostic}: {
   return <section className="authoring-problems" data-expanded={expanded} data-testid="writing-problems" aria-label="构建问题">
     <button type="button" className="authoring-problems-toggle" aria-expanded={expanded} aria-controls={contentId}
       data-testid="writing-problems-toggle" onClick={() => setExpanded(value => !value)}>
-      {expanded ? <DesktopIcon glyph={ChevronDown}/> : <DesktopIcon glyph={ChevronRight}/>}
+      <DesktopIcon glyph={ChevronRight} className="ui-disclosure-arrow"/>
       构建问题 <span className="tabular-nums">{result.diagnostics.length} 项</span>
     </button>
     <div id={contentId} className="authoring-problems-content" hidden={!expanded}>

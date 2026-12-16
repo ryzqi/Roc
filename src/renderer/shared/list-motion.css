@@ -4,6 +4,9 @@
   [data-list-motion]::view-transition-group(*) { animation: none; transform-origin: 0 0; }
   [data-list-motion]::view-transition-old(*),
   [data-list-motion]::view-transition-new(*) { animation: none; mix-blend-mode: normal; }
+  /* A retained part uses just its new paint. Old-only removals and native
+     inputs still need their snapshot, so leave those alone. */
+  [data-list-motion]::view-transition-old(*):not(:only-child) { opacity: 0; }
   [data-list-paint] {
     position: absolute; inset: var(--list-frame-inset); pointer-events: none;
     background: var(--list-frame-background); border: var(--list-frame-border);

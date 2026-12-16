@@ -58,7 +58,7 @@
 .rag-hit-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-block-start: 8px; margin-inline-start: 20px; }
 .rag-open-source { color: var(--accent-ink); }
 @media (hover: hover) {
-  .rag-hit-actions button:not(.rag-open-source) { opacity: 0; transition: opacity var(--duration-base) var(--ease-standard); }
+  .rag-hit-actions button:not(.rag-open-source) { opacity: 0; transition: opacity var(--duration-fast) var(--ease-standard); }
   .rag-hit:is(:hover, :focus-within) .rag-hit-actions button:not(.rag-open-source) { opacity: 1; }
   .rag-hit:is(:hover, :focus-within) .rag-hit-actions button:disabled { opacity: .45; }
 }
@@ -76,7 +76,8 @@
   .rag-evidence-heading { display: none; }
   .rag-evidence-toggle { display: flex; width: 100%; justify-content: space-between; }
   .rag-evidence-sidebar[data-open='false'] .rag-evidence-list { display: none; }
-  .rag-evidence-sidebar[data-open='true'] .rag-evidence-toggle svg { transform: rotate(180deg); }
+  .rag-evidence-toggle svg { transition: rotate var(--duration-fast) var(--ease-apple-out); }
+  .rag-evidence-sidebar[data-open='true'] .rag-evidence-toggle svg { rotate: 180deg; }
 }
 @container rag-studio (max-width: 480px) {
   .rag-heading { padding: 16px 16px 4px; gap: 8px; }

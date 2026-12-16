@@ -67,7 +67,16 @@ test('filtering keeps the first frame, moves retained identities and preserves c
   await page.mouse.dblclick(first.hit.x+24,first.hit.y+30);assert.equal(await page.evaluate(()=>window.double),true);
   await page.mouse.click(first.hit.x+24,first.hit.y+30,{button:'right'});assert.equal(await page.evaluate(()=>window.context),true);
   await finish();assert.deepEqual(await page.getByTestId('c').boundingBox(),first.hit);
+  const replay=await page.getByTestId('c').evaluate(node=>node.getAnimations().filter(a=>
+    a instanceof CSSTransition&&['background-color','opacity'].includes(a.transitionProperty)).map(a=>a.transitionProperty));
+  assert.deepEqual(replay,[],'returning paint to the live row cannot start a second fade');
   await change([]);await expect(page.getByTestId('empty')).toBeVisible();await finish();
+  await change(['a','b','c','d','e','f']);
+  const restored=await page.evaluate(()=>window.animations.filter(a=>a.effect.pseudoElement?.startsWith('::view-transition-new'))
+    .map(a=>({opacity:Number(a.effect.getKeyframes()[0].opacity),end:a.effect.getComputedTiming().endTime})));
+  assert.ok(restored.length>=6);
+  assert.ok(restored.every(frame=>frame.opacity>=.6&&frame.end<=150),JSON.stringify(restored));
+  await finish();
 });
 test('a rapid reversal starts at the visible frame and stale changes cannot win',async()=>{
   await fresh();await change(['c','a','b','d','e','f']);

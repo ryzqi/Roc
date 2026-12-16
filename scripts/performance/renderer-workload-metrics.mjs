@@ -96,13 +96,25 @@ export async function measureRendererWorkload(page, action, {rawTracePath = null
     tracing = true;
     await page.evaluate(() => {
       const sample = {intervals: [], inputs: [], previous: null, handle: 0};
+      const slowFrames = [];
+      let lastInput = null, wheelStart = null;
+      const wheel = () => {
+        lastInput = 'wheel';
+        wheelStart ??= sample.intervals.length;
+      };
+      document.addEventListener('wheel', wheel, {capture: true, passive: true});
       const tick = now => {
-        if (sample.previous !== null) sample.intervals.push(now - sample.previous);
+        if (sample.previous !== null) {
+          const ms = now - sample.previous;
+          sample.intervals.push(ms);
+          if (ms > 50) slowFrames.push({ms, lastInput, visibility: document.visibilityState, focused: document.hasFocus()});
+        }
         sample.previous = now;
         sample.handle = requestAnimationFrame(tick);
       };
       sample.handle = requestAnimationFrame(tick);
       const onInput = event => {
+        lastInput = event.type;
         const started = performance.now();
         requestAnimationFrame(() => requestAnimationFrame(() => sample.inputs.push({type: event.type, ms: performance.now() - started})));
       };
@@ -110,9 +122,10 @@ export async function measureRendererWorkload(page, action, {rawTracePath = null
       for (const type of types) document.addEventListener(type, onInput, {capture: true, passive: true});
       window.__rocEndWorkload = () => {
         cancelAnimationFrame(sample.handle);
+        document.removeEventListener('wheel', wheel, true);
         for (const type of types) document.removeEventListener(type, onInput, true);
         delete window.__rocEndWorkload;
-        return {intervals: sample.intervals, inputs: sample.inputs};
+        return {intervals: sample.intervals, inputs: sample.inputs, slowFrames, wheelStart};
       };
     });
     profilingStarted = await beginRendererProfile(page, 'renderer-workload', {required:process.env.ROC_PERF_REQUIRE_PROFILE === '1'});
@@ -150,6 +163,9 @@ export async function measureRendererWorkload(page, action, {rawTracePath = null
   const inputs = frames?.inputs ?? [];
   return {result, elapsedMs, before, after: await rendererSnapshot(page), trace, rawTracePath,
     frameIntervalMs: intervals.length === 0 ? null : summarize(intervals),
+    slowFrames: frames?.slowFrames ?? [],
+    afterFirstWheelMs: frames?.wheelStart != null && frames.wheelStart < intervals.length
+      ? summarize(intervals.slice(frames.wheelStart)) : null,
     observedRafHz: intervals.length === 0 ? null : intervals.length * 1000 / intervals.reduce((sum, ms) => sum + ms, 0),
     inputToSecondRafMs: inputs.length === 0 ? null : summarize(inputs.map(input => input.ms)),
     inputSamples: inputs,
