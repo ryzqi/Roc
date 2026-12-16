@@ -48,6 +48,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -163,6 +166,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -249,6 +255,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -334,6 +343,13 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createFilesystemMiddleware",
+        "kind": "framework-adapter",
+        "nativeName": "delete",
+        "reason": "workspace recovery receipts",
+        "schemaChanged": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -428,6 +444,13 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createFilesystemMiddleware",
+        "kind": "framework-adapter",
+        "nativeName": "edit_file",
+        "reason": "atomic multi-edit and version checks",
+        "schemaChanged": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -549,6 +572,13 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createFilesystemMiddleware",
+        "kind": "framework-adapter",
+        "nativeName": "execute",
+        "reason": "isolated command sessions and durable receipts",
+        "schemaChanged": true
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -649,6 +679,9 @@
         }
       ],
       "definitionSource": "evaluation/lib/tool-exposure/fixtures.mjs",
+      "implementation": {
+        "kind": "external-mcp"
+      },
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -731,6 +764,12 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createFilesystemMiddleware",
+        "kind": "framework-native",
+        "nativeName": "glob",
+        "schemaChanged": false
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -855,6 +894,12 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createFilesystemMiddleware",
+        "kind": "framework-native",
+        "nativeName": "grep",
+        "schemaChanged": false
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1016,6 +1061,12 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createFilesystemMiddleware",
+        "kind": "framework-native",
+        "nativeName": "ls",
+        "schemaChanged": false
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1136,6 +1187,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1225,6 +1279,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1374,6 +1431,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1457,6 +1517,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1548,6 +1611,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1669,6 +1735,12 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createFilesystemMiddleware",
+        "kind": "framework-native",
+        "nativeName": "read_file",
+        "schemaChanged": false
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1800,6 +1872,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -1940,6 +2015,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -2121,6 +2199,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -2185,6 +2266,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-batch-runtime.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -2528,6 +2612,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -2597,6 +2684,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -2677,6 +2767,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -2746,6 +2839,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -2817,6 +2913,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -2892,6 +2991,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -3004,6 +3106,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -3088,6 +3193,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -3216,6 +3324,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -3358,6 +3469,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4021,6 +4135,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4108,6 +4225,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4187,6 +4307,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4272,6 +4395,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4361,6 +4487,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4432,6 +4561,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4565,6 +4697,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4645,6 +4780,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4735,6 +4873,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4833,6 +4974,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -4919,6 +5063,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -7757,6 +7904,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -7852,6 +8002,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -7935,6 +8088,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8019,6 +8175,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8100,6 +8259,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8213,6 +8375,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8348,6 +8513,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8419,6 +8587,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8543,6 +8714,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8623,6 +8797,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8704,6 +8881,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8815,6 +8995,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -8885,6 +9068,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9065,6 +9251,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9240,6 +9429,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9399,6 +9591,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9483,6 +9678,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9558,6 +9756,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9706,6 +9907,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9873,6 +10077,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -9996,6 +10203,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10131,6 +10341,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10647,6 +10860,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -10780,6 +10996,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -13215,6 +13434,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -13295,6 +13517,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -13370,6 +13595,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -13469,6 +13697,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -13536,6 +13767,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -13625,6 +13859,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -13693,6 +13930,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -13817,6 +14057,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14086,6 +14329,9 @@
         }
       ],
       "definitionSource": "src/main/plugins/agent/research-tools.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14199,6 +14445,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14262,6 +14511,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14357,6 +14609,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14438,6 +14693,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14518,6 +14776,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14599,6 +14860,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14717,6 +14981,10 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createSubAgentMiddleware",
+        "kind": "framework-native"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14869,6 +15137,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -14984,6 +15255,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -15225,6 +15499,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -15390,6 +15667,9 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "kind": "roc-domain"
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -15549,6 +15829,12 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "deepagents.createFilesystemMiddleware",
+        "kind": "framework-native",
+        "nativeName": "write_file",
+        "schemaChanged": false
+      },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "additionalProperties": false,
@@ -15651,6 +15937,12 @@
         }
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "implementation": {
+        "factory": "langchain.todoListMiddleware",
+        "kind": "framework-native",
+        "nativeName": "write_todos",
+        "schemaChanged": false
+      },
       "inputSchema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "additionalProperties": false,
@@ -15845,13 +16137,16 @@
     "storage": "existing RunUsageLedger"
   },
   "provenance": {
+    "authorization": "src/main/services/deep-agent/prepared-tool-effect.ts",
     "fixtureSource": "evaluation/lib/tool-exposure/fixtures.mjs",
+    "implementationMeaning": "Callable origin; contracts record execution scopes, effects, approvals and tool versions",
     "kind": "offline-production-factories",
     "liveConnections": false,
     "modelInvoked": false,
     "modelVisibleMeaning": "Production exposure and usage middleware observed with the declared query fixture",
     "packageVersions": {
       "@langchain/core": "1.5.5",
+      "@langchain/langgraph": "1.8.1",
       "deepagents": "1.17.3",
       "langchain": "1.6.12",
       "zod": "4.6.7"
@@ -61054,7 +61349,7 @@
       "workflowHint": null
     }
   ],
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "stageWorkers": {
     "catalog": [
       {

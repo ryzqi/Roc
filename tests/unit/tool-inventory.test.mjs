@@ -47,6 +47,20 @@ test('real factory inventory covers schema modes, every configured child and com
   }
 });
 
+test('callable origin distinguishes native tools, adapters, domain tools and MCP', () => {
+  const origins = new Map(report.catalog.map(t => [t.name, t.implementation]));
+  assert.equal(origins.get('fixture_lookup').kind, 'external-mcp');
+  assert.equal(origins.get('research_search_knowledge').kind, 'roc-domain');
+  for (const name of ['ls', 'read_file', 'write_file', 'glob', 'grep', 'task', 'write_todos']) {
+    assert.equal(origins.get(name).kind, 'framework-native', name);
+  }
+  assert.equal(origins.get('delete_file').nativeName, 'delete');
+  for (const name of ['edit_file', 'execute']) {
+    assert.equal(origins.get(name).kind, 'framework-adapter');
+    assert.equal(origins.get(name).schemaChanged, true);
+  }
+});
+
 test('integrity rejects missing, extra and duplicate definitions or implementations', () => {
   const definitions = runtime.api.RESEARCH_TOOL_DESCRIPTORS;
   const implementations = report.catalog.filter(t => definitions.some(d => d.name === t.name));

@@ -165,6 +165,24 @@ async function installedVersion(packageName) {
   }
 }
 
+// Classify the callable, independently of where Roc registers or authorizes it.
+function implementationInfo(api, tool, source, framework) {
+  if (source === 'mcp') return {kind: 'external-mcp'};
+  if (tool.name === 'task') return {kind: 'framework-native', factory: 'deepagents.createSubAgentMiddleware'};
+  const native = framework.find(candidate => candidate.name === (tool.name === 'delete_file' ? 'delete' : tool.name));
+  if (!native) return {kind: 'roc-domain'};
+  const reason = {
+    edit_file: 'atomic multi-edit and version checks',
+    execute: 'isolated command sessions and durable receipts',
+    delete_file: 'workspace recovery receipts'
+  }[tool.name];
+  const schemaChanged = schemaRecord(api, native).schemaHash !== schemaRecord(api, tool).schemaHash;
+  if (!reason && schemaChanged) throw new Error(`inventory_unclassified_adapter:${tool.name}`);
+  return {kind: reason ? 'framework-adapter' : 'framework-native',
+    factory: native.name === 'write_todos' ? 'langchain.todoListMiddleware' : 'deepagents.createFilesystemMiddleware',
+    nativeName: native.name, schemaChanged, ...(reason ? {reason} : {})};
+}
+
 export async function generateToolInventory(api) {
   if (api === undefined) {
     const runtime = await loadInventoryRuntime();
@@ -261,7 +279,7 @@ export async function generateToolInventory(api) {
     let definitionSource = source === 'mcp' ? fixtureSource : sourcePaths.base;
     if (api.RESEARCH_TOOL_DESCRIPTORS.some(t => t.name === name)) definitionSource = sourcePaths.research;
     else if (api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS.some(t => t.name === name)) definitionSource = sourcePaths.researchRuntime;
-    return { name, source,
+    return { name, source, implementation: implementationInfo(api, implementation, source, framework),
       registrationSource: source === 'mcp' ? sourcePaths.mcp : origins.get(name),
       definitionSource,
       // No invented domain taxonomy: resourceScope comes directly from the manifest.
@@ -271,9 +289,10 @@ export async function generateToolInventory(api) {
       registered: registeredIn.length > 0, authorized: authorizedIn.length > 0, modelVisible: modelVisibleIn.length > 0,
       conditional: registeredIn.length !== scenarios.length, registeredIn, authorizedIn, modelVisibleIn };
   });
-  const versions = await Promise.all(['deepagents', 'langchain', '@langchain/core', 'zod'].map(async name => [name, await installedVersion(name)]));
+  const versions = await Promise.all(['deepagents', 'langchain', '@langchain/core', '@langchain/langgraph', 'zod'].map(async name => [name, await installedVersion(name)]));
   return {
-    schemaVersion: 1, provenance: { kind: 'offline-production-factories', fixtureSource,
+    schemaVersion: 2, provenance: { authorization: 'src/main/services/deep-agent/prepared-tool-effect.ts',
+      implementationMeaning: 'Callable origin; contracts record execution scopes, effects, approvals and tool versions', kind: 'offline-production-factories', fixtureSource,
       runtimeLoader: 'evaluation/lib/tool-exposure/runtime.mjs', sources: sourcePaths,
       packageVersions: Object.fromEntries(versions), liveConnections: false, modelInvoked: false,
       registeredMeaning: 'ToolNode registration; does not imply execution permission or backend availability',
