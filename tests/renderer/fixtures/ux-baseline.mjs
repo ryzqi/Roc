@@ -1,6 +1,3 @@
-import assert from 'node:assert/strict';
-import {isDeepStrictEqual} from 'node:util';
-
 // Enter and Space produce trusted clicks. Escape dismisses overlays without a click.
 export async function recordActivations(page) {
   const trace = await page.evaluateHandle(() => {
@@ -28,13 +25,4 @@ export async function recordActivations(page) {
     await trace.dispose();
     t.diagnostic(JSON.stringify(result));
   };
-}
-
-// Only the measured discrepancy is pending. A different failure still breaks the suite.
-export function checkUxContract(t, observed, expected, baseline) {
-  t.diagnostic(JSON.stringify(observed));
-  if (isDeepStrictEqual(observed, baseline) && process.env.ROC_UX_STRICT !== '1') {
-    t.todo('Reproduced on af701d2');
-  }
-  assert.deepEqual(observed, expected);
 }

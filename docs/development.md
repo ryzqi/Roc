@@ -15,7 +15,7 @@ Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查�
 | 变更 | 命令与范围 |
 | --- | --- |
 | 文档 | 核对源码、命令参数、本地链接和锚点，运行 `git diff --check` 与 `pnpm verify:paths` |
-| 类型与构建 | `pnpm typecheck`；`pnpm build` 检查阶段 Skill、类型，构建主进程、preload 和 renderer，最后自动执行 renderer chunk 检查 |
+| 类型与构建 | `pnpm typecheck`；`pnpm build` 依次执行 `check:skills`、`check:renderer-boundaries`、`typecheck`、`electron-vite build` 和 `check:renderer-chunks` |
 | 阶段 Skill | `pnpm check:skills`；正文、manifest 与 catalog 必须一致，见[内置技能](builtin-skills.md) |
 | IPC | `pnpm check:ipc`；合同改变后执行 `pnpm generate:ipc` 并检查调用方 |
 | 领域逻辑 | `pnpm test:unit`，或选择相关 `tests/unit/*.test.mjs` |
@@ -24,7 +24,7 @@ Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查�
 | UI 审计 | `pnpm audit:design`、`pnpm audit:motion`、`pnpm audit:layout`。布局审计会准备隔离夹具。 |
 | Agent 与 MCP 生命周期 | `node --test tests/unit/chat-run-event-queue.test.mjs tests/unit/agent-active-run-lifecycle.test.mjs tests/unit/mcp-session-lifetime.test.mjs` |
 | 工具目录、发现与角色 | [Agent harness 回归入口](agent-harness.md#回归与评测)；`node scripts/generate-tool-inventory.mjs --check` 核对实际工具清单 |
-| 文献获取 | `pnpm test:literature-acquisition`；完整入库接缝见[文献自动入库](research-literature-acquisition.md) |
+| 文献获取 | `pnpm test:literature-acquisition`；端到端验证见[受控工程检查](literature-evaluation.md#受控工程检查) |
 | 科研生产链 | `pnpm test:research-p0`，包含构建，要求真实[科研工具链](../resources/research-runtime/README.md) |
 | 系统性综述 | `pnpm test:review-workflow`，配合相关 renderer 测试 |
 | 计算资源与原生边界 | `pnpm test:research-resources`、`pnpm test:research-environment-boundaries`、`pnpm test:research-native-code` |
@@ -36,7 +36,7 @@ Python 开发脚本使用 `pnpm python <脚本.py> [参数]`，解释器检查�
 
 `pnpm build` 自动执行 `check:renderer-chunks`：检查首屏静态依赖、所有 JS chunk 的 500,000 字节上限，以及已裁剪图表依赖是否重新进入产物；预算由[脚本](../scripts/check-renderer-chunks.mjs)维护。编辑器按入口拆分，Vite 的体积警告阈值保留。
 
-私有图表 worker 按[现有格式策略](../src/shared/research-diagram-policy.ts)保留 Mermaid 的流程图（含 `graph`）、时序图、状态图、类图和 ER 图。[构建插件](../scripts/mermaid-diagram-build.ts)在 tree shaking 前裁剪其他图表及 Cose 布局注册项，移除未使用的 Langium 解析器；保留原有默认 ELK 布局，将上游预压缩引擎作为本地 Worker 资源独立输出，renderer chunk 仅包含轻量 API。Worker 资源单独校验字节数和内容哈希，不计入 JS chunk 预算。Mermaid 的渲染专用函数在发送给 ELK 前从 JSON 图数据中剥离。插件校验 Mermaid 版本和注册结构；升级 Mermaid 或扩展格式策略时，须同步审查插件、核对产物，并执行 `node --test tests/integration/research-diagram-runtime.test.mjs`。该测试验证全部支持格式的 SVG、PNG 和 PDF，并与同一环境的未裁剪 Mermaid 比较 PNG，覆盖子图、循环边和嵌套状态。
+私有图表 worker 按[现有格式策略](../src/shared/research-diagram-policy.ts)保留 Mermaid 的流程图（含 `graph`）、时序图、状态图、类图和 ER 图。[构建插件](../scripts/mermaid-diagram-build.ts)在 tree shaking 前裁剪其他图表及 `cose-bilkent` 布局注册项，移除未使用的 Langium 解析器；保留原有默认 ELK 布局，将上游预压缩引擎作为本地 Worker 资源独立输出，renderer chunk 仅包含轻量 API。Worker 资源单独校验字节数和内容哈希，不计入 JS chunk 预算。Mermaid 的渲染专用函数在发送给 ELK 前从 JSON 图数据中剥离。插件校验 Mermaid 版本和注册结构；升级 Mermaid 或扩展格式策略时，须同步审查插件、核对产物，并执行 `node --test tests/integration/research-diagram-runtime.test.mjs`。该测试验证全部支持格式的 SVG、PNG 和 PDF，并与同一环境的未裁剪 Mermaid 比较 PNG，覆盖子图、循环边和嵌套状态。
 
 ## 原生界面验收入口
 
@@ -78,7 +78,7 @@ Electron smoke 用隔离 `ROC_DATA_ROOT` 启动，夹具入口是 [tests/smoke/l
 
 日常回归保留行为和资源计数断言，性能重复采样按需开启：`config-snapshot` 与 `embedding-batch` 默认各跑两轮，`paper-reader` 的同页选区默认执行十次。分别设置 `ROC_PERF_CONFIG_REPORT`、`ROC_PERF_EMBEDDING_REPORT`、`ROC_PERF_PDF_REPORT` 为新的 JSON 输出路径，再运行对应测试文件，即恢复二十轮采样（PDF 共一百次选区）并生成报告。Embedding 的纯归一化计时也仅在报告模式执行。
 
-性能方法集中在[性能测量](research-performance.md)。文献抓取和离线相关性评估见[检索融合](research-literature-fusion.md)；Scientific RAG 的数据资格和对照方法见[专题索引](scientific-rag/README.md)。工程 fixture、执行成功和来源校验分别提供不同证据，不能代替独立科学评价。
+性能方法集中在[性能测量](research-performance.md)。文献抓取和离线相关性评估见[文献评测方法](literature-evaluation.md)；Scientific RAG 的数据资格和对照方法见[专题索引](scientific-rag/README.md)。工程 fixture、执行成功和来源校验分别提供不同证据，不能代替独立科学评价。
 
 | 范围 | 额外准备与证据 |
 | --- | --- |
