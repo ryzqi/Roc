@@ -309,7 +309,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
   },
   {
     name: 'ProviderToolSearch', scopes: ['main'], modes: ALL_MODES,
-    create: context => context.toolPolicy.providerSearch ? createProviderDiscoveryMiddleware() : null
+    create: context => context.toolPolicy.discovery === 'provider' ? createProviderDiscoveryMiddleware() : null
   },
   {
     name: 'toolErrorMiddleware',

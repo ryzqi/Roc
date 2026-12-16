@@ -3,6 +3,7 @@ import { createMiddleware, providerToolSearchMiddleware } from 'langchain';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { tool } from '@langchain/core/tools';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode } from '../../../shared/types';
+import { supportsNativeDiscovery } from './model-capabilities';
 import { refreshToolPrompt } from './context/prompt-blocks';
 import { createResearchToolRouter } from './research-tool-routing';
 import { BASE_PLAN_MODE_BLOCKED_TOOL_NAMES } from './base-tool-declarations';
@@ -63,20 +64,15 @@ export function createRocPlanRuntimeToolGuardMiddleware() {
 }
 
 export type EffectiveToolPolicy = ReturnType<typeof createEffectiveToolPolicy>;
+export type ToolDiscoveryMode = 'direct' | 'local' | 'provider';
 
-// Compatible gateways often identify as ChatOpenAI/ChatAnthropic without implementing
-// server tools. Only use the native protocol on verified endpoints and model families.
-function supportsNativeDiscovery(model?: BaseChatModel): boolean {
-  if (!model || typeof model.getName !== 'function' || !('model' in model) || typeof model.model !== 'string') return false;
-  if (model.getName() === 'ChatAnthropic' && 'apiUrl' in model) {
-    return (model.apiUrl === 'https://api.anthropic.com' || model.apiUrl === 'https://api.anthropic.com/') &&
-      /^claude-(?:(?:sonnet|opus)-4|haiku-4-5)(?:-|$)/u.test(model.model);
-  }
-  if (model.getName() !== 'ChatOpenAI' || !('clientConfig' in model)) return false;
-  const config = model.clientConfig;
-  return !!config && typeof config === 'object' && 'baseURL' in config &&
-    (config.baseURL === 'https://api.openai.com/v1' || config.baseURL === 'https://api.openai.com/v1/') &&
-    /^gpt-5\.[4-9](?:-\d{4}-\d{2}-\d{2})?$/u.test(model.model);
+function selectDiscovery(manifest: RunCapabilityManifestV1, scope: RunCapabilityExecutionScopeV1,
+  allowed: ReadonlySet<string>, model?: BaseChatModel): ToolDiscoveryMode {
+  if (!allowed.has('tool_search')) return 'direct';
+  // Research prerequisites and frozen handles require local planning.
+  if (scope !== 'main' || manifest.tools.some(t => allowed.has(t.modelVisibleName) &&
+    (t.canonicalIdentity.startsWith('research:') || t.modelVisibleName === 'tool_search_tool_bm25'))) return 'local';
+  return supportsNativeDiscovery(model) ? 'provider' : 'local';
 }
 
 // Install after Roc's schema accounting. Provider-side search is a server tool
@@ -113,20 +109,20 @@ export function createEffectiveToolPolicy(
     (rolePolicy === undefined || rolePolicy.allowedToolNames.includes(tool.modelVisibleName)) &&
     (options.allowedToolNames === undefined || options.allowedToolNames.includes(tool.modelVisibleName)))
     .map(tool => tool.modelVisibleName));
-  const allowedTools = mode === 'plan'
-    ? new Set([...authorizedTools].filter(isPlanModeModelVisibleToolName))
-    : authorizedTools;
-  // Research menus enforce prerequisites and frozen handles that provider search cannot express.
-  const providerSearch = scope === 'main' && allowedTools.has('tool_search') && supportsNativeDiscovery(options.model) &&
-    !manifest.tools.some(t => t.canonicalIdentity.startsWith('research:') || t.modelVisibleName === 'tool_search_tool_bm25');
-  if (providerSearch) {
+  const allowedTools = new Set([...authorizedTools].filter(name => mode !== 'plan' || isPlanModeModelVisibleToolName(name)));
+  const discovery = selectDiscovery(manifest, scope, allowedTools, options.model);
+  if (discovery === 'provider') {
+    // Server tools cannot be dispatched through the local tool protocol.
     allowedTools.delete('tool_search');
     authorizedTools.delete('tool_search');
   }
-  const route = scope === 'main' && mode === 'run' ? createResearchToolRouter(manifest) : undefined;
+  // Before catalog binding, synchronous previews still need the scoped research route.
+  const route = discovery !== 'provider' && scope === 'main' && mode === 'run' ? createResearchToolRouter(manifest) : undefined;
+  const directSelection = (messages: readonly BaseMessage[]) =>
+    new Set([...(route?.(messages) ?? allowedTools)].filter(name => allowedTools.has(name)));
   const createState = () => ({catalog: undefined as ToolCatalog | undefined,
     resultContracts: new Map<string, ToolResultContract>(),
-    menu: allowedTools.has('tool_search') ? createDynamicToolMenu({scope, allowedTools, ...options}) : undefined});
+    menu: discovery === 'local' ? createDynamicToolMenu({scope, allowedTools, ...options}) : undefined});
   const defaultState = createState();
   const childStates = new WeakMap<ToolRoleExecution, ReturnType<typeof createState>>();
   const state = () => {
@@ -138,13 +134,13 @@ export function createEffectiveToolPolicy(
     return current;
   };
   const template = defaultState.menu?.searchTool;
-  const searchTool = template && tool((args, config) => state().menu!.searchTool.invoke(args, config), {
+  const searchTool = !rolePolicy ? template : template && tool((args, config) => state().menu!.searchTool.invoke(args, config), {
     name: template.name, description: template.description, schema: template.schema, metadata: template.metadata
   });
   const observedVersions = new Map<string, string>();
   return {
     scope,
-    providerSearch,
+    discovery,
     rolePolicy,
     contracts,
     authorizedTools,
@@ -184,7 +180,7 @@ export function createEffectiveToolPolicy(
     // The receipt is per invocation. Never store it on the shared per-role menu:
     // parallel children of the same role must retain distinct ledger identities.
     describeDiscovery: (roleReceipt?: ToolRoleReceipt) => {
-      const summary = state().menu?.summary();
+      const summary = {mode: discovery, ...state().menu?.summary()};
       return roleReceipt === undefined ? summary : {...summary, roleReceipt};
     },
     observeToolResult: (name: string, callId: string | undefined, result: unknown) => {
@@ -193,11 +189,11 @@ export function createEffectiveToolPolicy(
     },
     async planModelTools(messages: readonly BaseMessage[], signal?: AbortSignal): Promise<ReadonlySet<string>> {
       const {catalog, menu} = state();
-      return menu && catalog ? menu.select(messages, signal) : new Set([...(route?.(messages) ?? allowedTools)].filter(name => allowedTools.has(name)));
+      return menu && catalog ? menu.select(messages, signal) : directSelection(messages);
     },
     selectModelTools(messages: readonly BaseMessage[]): ReadonlySet<string> {
       const {catalog, menu} = state();
-      return menu && catalog ? menu.selected() : new Set([...(route?.(messages) ?? allowedTools)].filter(name => allowedTools.has(name)));
+      return menu && catalog ? menu.selected() : directSelection(messages);
     }
   };
 }
