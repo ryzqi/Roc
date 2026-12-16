@@ -143,6 +143,28 @@ test('summary evidence decoder preserves current goals and exact locators while 
   /capability_context_summary_locator_missing/u);
 });
 
+test('summary evidence binds bounded progress only for the incremental prompt', () => {
+  const summary = {goal: 'Continue.', facts: [], decisions: [], filesTouched: ['a'], toolEvidence: [],
+    verification: ['Checked'], openQuestions: [], nextActions: []};
+  const progress = {filesTouched: ['a', 'b'], observations: ['Tool observation: build command unavailable']};
+  const envelope = {goal: 'Continue.', workspacePath: null, userConstraints: [], artifactReferences: ['locator'],
+    messages: [{type: 'ai', content: 'Work started.'}]};
+  const decode = (prompt, extras) => decodeContextSummaryEvidence({body: {messages: [
+    {role: 'system', content: prompt}, {role: 'user', content: JSON.stringify({...envelope, ...extras})}
+  ]}}, summary).expectedDigest;
+  const {previous, current} = contextSummarySystemPrompts;
+  assert.deepEqual(decode(previous, {}), decode(current, {}));
+  assert.throws(() => decode(previous, {progress}), /capability_context_summary_input_invalid/u);
+  const incremental = decode(current, {progress, lastExchange: 'read_file receipt [excerpt, see transcript]'});
+  assert.deepEqual(incremental.filesTouched, ['a', 'b']);
+  assert.deepEqual(incremental.verifications, ['locator', 'Checked', ...progress.observations]);
+  for (const extras of [{progress: null}, {progress: {...progress, extra: true}}, {progress, lastExchange: {}},
+    {progress: {...progress, observations: ['forged']}}, {progress: {...progress, filesTouched: Array(17).fill('b')}},
+    {progress, unexpected: true}]) {
+    assert.throws(() => decode(current, extras), /capability_context_summary_input_invalid/u);
+  }
+});
+
 test('summary evidence decoder rejects changed prompt contracts and malformed current JSON envelopes', () => {
   const summary = { goal: 'Continue.', facts: [], decisions: [], filesTouched: [], toolEvidence: [],
     verification: [], openQuestions: [], nextActions: [] };

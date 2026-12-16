@@ -17,6 +17,8 @@ const correctionSchema = z.object({
   content: z.string()
 }).strict();
 
+const MAX_SOURCE_SPANS = 32;
+const KEEP_RECENT_SPANS = 8;
 const contractSchema = z.object({
   userConstraints: z.array(z.string()).max(128),
   acceptanceIds: z.array(z.string().min(1).max(80)).max(20),
@@ -24,7 +26,7 @@ const contractSchema = z.object({
   pendingEffects: z.array(z.string().min(1).max(128)).max(128),
   pendingApprovals: z.array(z.string().min(1).max(128)).max(128),
   pendingCorrections: z.array(correctionSchema).max(32).default([]),
-  sourceSpans: z.array(z.string().max(2048)).max(32),
+  sourceSpans: z.array(z.string().max(2048)).max(MAX_SOURCE_SPANS),
   workspaceVersions: z.array(z.string().min(1).max(128)).max(8).default([])
 }).strict();
 
@@ -45,7 +47,6 @@ const MAX_USER_CONSTRAINTS = 128;
 const MAX_ACCEPTANCE_CONDITIONS = 20;
 const MAX_PENDING_ITEMS = 128;
 const MAX_PENDING_CORRECTIONS = 32;
-const MAX_SOURCE_SPANS = 32;
 const MAX_WORKSPACE_VERSIONS = 8;
 
 export function isContextContract(message: BaseMessage): boolean {
@@ -101,7 +102,8 @@ export function pinContextContractWithAudit(
   original: readonly BaseMessage[],
   state: ContextControlState,
   sourceSpans: readonly string[],
-  workspaceHash: string | null
+  workspaceHash: string | null,
+  archiveEvidence?: (locators: readonly string[]) => string
 ): { messages: BaseMessage[]; audit: ContextContractAudit } {
   const contractMessages = original.filter(isContextContract);
   const previous = contractMessages.flatMap(message => {
@@ -136,7 +138,13 @@ export function pinContextContractWithAudit(
     ...sourceSpans
   ]);
   const expectedSourceSpans = allSourceSpans.filter(isValidContextArtifactLocator);
-  const validSourceSpans = expectedSourceSpans.slice(-MAX_SOURCE_SPANS);
+  // Without durable storage the audit must still report overflow. Compress
+  // only verified-format evidence, never user constraints or pending state.
+  const indexed = expectedSourceSpans.length > MAX_SOURCE_SPANS && archiveEvidence !== undefined;
+  const validSourceSpans = indexed
+    ? [archiveEvidence(expectedSourceSpans.slice(0, -KEEP_RECENT_SPANS)), ...expectedSourceSpans.slice(-KEEP_RECENT_SPANS)]
+    : expectedSourceSpans.slice(-MAX_SOURCE_SPANS);
+  if (indexed && !isValidContextArtifactLocator(validSourceSpans[0]!)) throw new Error('context_evidence_unverifiable');
   const workspaceVersions = unique([
     ...previous.flatMap(contract => contract.workspaceVersions),
     ...(workspaceHash === null ? [] : [workspaceHash])
@@ -151,7 +159,7 @@ export function pinContextContractWithAudit(
     sourceSpans: validSourceSpans,
     workspaceVersions
   });
-  const invalidEvidenceLocatorCount = allSourceSpans.length - allSourceSpans.filter(isValidContextArtifactLocator).length;
+  const invalidEvidenceLocatorCount = allSourceSpans.length - expectedSourceSpans.length;
   const audit = createEmptyContextContractAudit();
   audit.constraintCount = allConstraints.length;
   audit.missingConstraintCount = Math.max(0, expectedConstraints.length - userConstraints.length);
@@ -168,7 +176,7 @@ export function pinContextContractWithAudit(
     !pendingCorrections.some(retainedCorrection => retainedCorrection.id === correction.id &&
       retainedCorrection.content === correction.content)).length;
   audit.evidenceLocatorCount = validSourceSpans.length;
-  audit.missingEvidenceLocatorCount = expectedSourceSpans.length - validSourceSpans.length;
+  audit.missingEvidenceLocatorCount = indexed ? 0 : expectedSourceSpans.length - validSourceSpans.length;
   audit.invalidContractCount = invalidContractCount;
   audit.invalidEvidenceLocatorCount = invalidEvidenceLocatorCount;
   audit.workspaceVersionPresent = workspaceVersions.length > 0;

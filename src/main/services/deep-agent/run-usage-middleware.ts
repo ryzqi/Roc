@@ -153,8 +153,14 @@ export function createRunUsageMiddleware(
           outcomeStatus: childFailed ? 'failed' : 'completed',
           ...(childFailed ? { failureCode: 'child_task_reported_error' } : {})
         } : {});
-      if (ToolMessage.isInstance(result)) ledger.recordProgress(runId, request.toolCall.name,
-        request.toolCall.args, { content: result.content, status: result.status }, execution?.subagentId ?? toolProgressScope);
+      if (ToolMessage.isInstance(result)) {
+        const progress = ledger.recordProgress(runId, request.toolCall.name, request.toolCall.args,
+          { content: result.content, status: result.status }, execution?.subagentId ?? toolProgressScope);
+        if (progress === 'repeated_result') {
+          return new ToolMessage({...result.toDict().data, content: result.content, tool_call_id: result.tool_call_id,
+            response_metadata: {...result.response_metadata, roc_repeated_result: true}});
+        }
+      }
       return result;
     }
   });

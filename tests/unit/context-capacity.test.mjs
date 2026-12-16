@@ -251,7 +251,20 @@ test('text caching also bounds the number of small entries', async (t) => {
   assert.equal(encode.mock.callCount(), calls + 1);
 });
 
-test('unknown models and non-official providers use conservative byte estimates', async () => {
+test('estimated models use conservative per-script counts and retain headroom on token-dense inputs', async () => {
+  const instance = counter({modelId: 'deepseek', baseUrl: 'https://gateway.example/v1'});
+  for (const text of ['The quick brown fox jumps over the lazy dog. '.repeat(100), '研究资料与验证进展'.repeat(200)]) {
+    const cost = await instance.countText(text);
+    assert.equal(cost.estimated, true);
+    assert.ok(cost.tokens < Buffer.byteLength(text) * 0.65);
+    assert.ok(cost.tokens >= (await counter().countText(text)).tokens);
+  }
+  const json = JSON.stringify({rows: Array(300).fill({a: 'f7f162ac3a1527ed', index: 24680})});
+  assert.ok((await instance.countText(json)).tokens >= (await counter().countText(json)).tokens);
+  assert.ok((await instance.countText('😶'.repeat(200))).tokens >= 400);
+});
+
+test('unknown models and non-official providers keep conservative byte estimates on tiny inputs', async () => {
   const unknownModel = counter({ modelId: 'unmapped-openai-model' });
   assert.deepEqual(await unknownModel.countText('unknown model'), {
     estimated: true,

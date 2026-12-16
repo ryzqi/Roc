@@ -972,22 +972,43 @@ function digestContent(digest) {
     ? [`<${key}>`, ...values.map(value => `- ${value}`), `</${key}>`].join('\n') : `<${key} />`),
   '</roc_context_digest>'].join('\n');
 }
+function summaryProgress(envelope, incremental) {
+  const keys = ['goal', 'workspacePath', 'userConstraints', 'artifactReferences', 'messages'];
+  if (incremental) keys.push('progress', 'lastExchange');
+  requireEvidence(object(envelope) && Object.keys(envelope).every(key => keys.includes(key)),
+    'capability_context_summary_input_invalid');
+  if (!Object.hasOwn(envelope, 'progress')) {
+    requireEvidence(!Object.hasOwn(envelope, 'lastExchange'), 'capability_context_summary_input_invalid');
+    return null;
+  }
+  const {progress} = envelope;
+  requireEvidence(object(progress) && Object.keys(progress).length === 2
+    && Array.isArray(progress.filesTouched) && progress.filesTouched.length <= 16
+    && progress.filesTouched.every(value => typeof value === 'string')
+    && Array.isArray(progress.observations) && progress.observations.length <= 8
+    && progress.observations.every(value => typeof value === 'string' && value.startsWith('Tool observation: '))
+    && (!Object.hasOwn(envelope, 'lastExchange') || nonempty(envelope.lastExchange)),
+  'capability_context_summary_input_invalid');
+  return progress;
+}
+
 // Host-only protocol decoding; callers still bind every locator and the exact
 // reconstructed digest to the retained artifact, ledger and checkpoint evidence.
 export function decodeContextSummaryEvidence(request, summary) {
   const messages = request.body?.messages;
   requireEvidence(Array.isArray(messages) && messages[0]?.role === 'system',
     'capability_context_summary_input_invalid');
-  const prompt = content(messages[0].content), current = prompt === contextSummarySystemPrompts.current;
-  requireEvidence(current || prompt === contextSummarySystemPrompts.legacy,
+  const prompt = content(messages[0].content), incremental = prompt === contextSummarySystemPrompts.current;
+  const structured = incremental || prompt === contextSummarySystemPrompts.previous;
+  requireEvidence(structured || prompt === contextSummarySystemPrompts.legacy,
     'capability_context_summary_input_invalid');
-  let locators;
-  if (current) {
+  let locators, progress = null;
+  if (structured) {
     requireEvidence(messages.length === 2 && messages[1]?.role === 'user',
       'capability_context_summary_input_invalid');
     const envelope = strictJson(content(messages[1].content));
-    requireEvidence(object(envelope) && Object.keys(envelope).length === 5
-      && typeof envelope.goal === 'string'
+    progress = summaryProgress(envelope, incremental);
+    requireEvidence(typeof envelope.goal === 'string'
       && (envelope.workspacePath === null || typeof envelope.workspacePath === 'string')
       && Array.isArray(envelope.userConstraints) && envelope.userConstraints.every(value => typeof value === 'string')
       && Array.isArray(envelope.artifactReferences) && envelope.artifactReferences.every(value => typeof value === 'string')
@@ -1000,10 +1021,12 @@ export function decodeContextSummaryEvidence(request, summary) {
     locators = [...text.matchAll(/<roc_context_artifact>\n[\s\S]*?<\/roc_context_artifact>/gu)].map(match => match[0]);
   }
   requireEvidence(locators.length > 0, 'capability_context_summary_locator_missing');
+  const verification = progress ? [...new Set([...summary.verification, ...progress.observations])] : summary.verification;
   const expectedDigest = {
-    facts: current && summary.goal.trim().length > 0 ? [`Current goal: ${summary.goal}`, ...summary.facts] : summary.facts,
-    decisions: summary.decisions, filesTouched: summary.filesTouched,
-    verifications: [...new Set([...summary.toolEvidence, ...locators]), ...summary.verification],
+    facts: structured && summary.goal.trim().length > 0 ? [`Current goal: ${summary.goal}`, ...summary.facts] : summary.facts,
+    decisions: summary.decisions,
+    filesTouched: progress ? [...new Set([...summary.filesTouched, ...progress.filesTouched])] : summary.filesTouched,
+    verifications: [...new Set([...summary.toolEvidence, ...locators]), ...verification],
     openQuestions: summary.openQuestions, nextActions: summary.nextActions
   };
   return { locators, expectedDigest };

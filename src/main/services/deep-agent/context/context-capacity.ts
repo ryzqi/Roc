@@ -87,7 +87,8 @@ export function createContextTokenCounter(input: { modelId: string; providerType
     if (cached !== undefined) return cached.count;
     let count: ContextTokenCount;
     if (officialOpenAI) {
-      const loading = encoding ??= loadTokenizer(input.modelId);
+      encoding ??= loadTokenizer(input.modelId);
+      const loading = encoding;
       let tokenizer: Tokenizer | null;
       try {
         tokenizer = await loading;
@@ -140,8 +141,8 @@ export function createContextTokenCounter(input: { modelId: string; providerType
           });
           const cached = cache.get(content);
           // Cached counts are synchronous; only cache misses need asynchronous counting.
-          if (cached !== undefined) tokens += cached.count.tokens;
-          else pending.push(countText(content));
+          if (cached === undefined) pending.push(countText(content));
+          else tokens += cached.count.tokens;
         }
       } catch (error) {
         // Observe projection failures together with any already-started tokenizer promises.
@@ -220,8 +221,23 @@ export async function deriveContextCapacityProfile(input: {
   return profile;
 }
 
+// Approximate ordinary prose at three ASCII characters per token. Charge
+// more for punctuation, identifiers, CJK and supplementary code points.
+// Short strings retain the byte ceiling. No provider is treated as exact.
 function conservativeTextEstimate(text: string): number {
-  return Math.max(1, Buffer.byteLength(text, 'utf8'));
+  const bytes = Buffer.byteLength(text, 'utf8');
+  if (bytes <= 24) return Math.max(1, bytes);
+  let tokens = 0;
+  for (const part of text.matchAll(/[a-zA-Z]+|\s+|[0-9]+|\P{ASCII}+|./gu)) {
+    const value = part[0];
+    const code = value.charCodeAt(0);
+    if (code > 127) tokens += Buffer.byteLength(value, 'utf8') / 2;
+    else if (code >= 48 && code <= 57) tokens += Math.ceil(value.length / 2);
+    else if (code <= 32) tokens += value.length / 3;
+    else if (value.length > 1) tokens += Math.ceil(value.length / (value.length > 24 ? 2 : 3));
+    else tokens++;
+  }
+  return Math.min(bytes, Math.ceil(tokens));
 }
 
 export function normalizeToolSchema(schema: unknown): unknown {

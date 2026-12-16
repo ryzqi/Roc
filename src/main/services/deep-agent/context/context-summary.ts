@@ -4,7 +4,8 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { emitLogEvent } from '../../errors';
 import { getLogContext } from '../../log-record';
-import { createContextDigestMessage } from '../../forge-guardrails/context-digest';
+import { createContextDigestMessage, isContextDigestMessage } from '../../forge-guardrails/context-digest';
+import type { ContextProgress } from './context-progress';
 import { readStructuredModelResponse, type RunUsageObserver } from '../run-usage-observer';
 import { contextSummarySchema, contextSummaryTag, type ContextSummary } from '../../../../shared/schemas/context-summary';
 import { isRecord } from '../../../../shared/records';
@@ -15,6 +16,10 @@ export type ContextSummaryInput = {
   artifactReferences: readonly string[];
   goal: string;
   messages: readonly BaseMessage[];
+  progress?: ContextProgress;
+  lastExchange?: string;
+  itemChars?: number;
+  compactDigest?: boolean;
   userConstraints: readonly string[];
   workspacePath: string | null;
   estimatedInputTokens?: number | null;
@@ -44,7 +49,8 @@ const CONTEXT_SUMMARY_INSTRUCTIONS = [
   'Preserve the active objective and latest user corrections. The supplied goal may be only the latest utterance; a status question does not replace the original objective. Honor explicit cancellation or replacement.',
   'Preserve user constraints, decisions and the scope of granted or denied authorization in decisions, with their source. Keep pending approvals, unfinished operations, uncertain outcomes and blockers in openQuestions; put the next concrete steps in nextActions.',
   'Do not invent facts or promote proposals, attempts, tool previews or prior summaries into verified completion. Separate observed evidence from inference and record which checks actually ran.',
-  'Keep items compact and evidence-linked. Preserve exact source identifiers, file paths, versions, receipts and artifact references needed to recover the original evidence.'
+  'Keep items compact and evidence-linked. Preserve exact source identifiers, file paths, versions, receipts and artifact references needed to recover the original evidence.',
+  'Update the previous digest with new evidence. Retain completed work, changed files, missing prerequisites and remaining checks. Do not restart completed steps or retry unchanged blockers.'
 ].join('\n');
 
 export async function summarizeWithCurrentModel(input: SummarizeWithCurrentModelInput): Promise<ContextSummary> {
@@ -145,8 +151,10 @@ export function buildContextSummaryPrompt(input: ContextSummaryInput): string {
     workspacePath: input.workspacePath,
     userConstraints: input.userConstraints,
     artifactReferences: input.artifactReferences,
-    messages: serializeMessages(input.messages)
-  }, null, 2);
+    progress: input.progress,
+    lastExchange: input.lastExchange,
+    messages: serializeMessages(input)
+  });
 }
 
 export function buildContextSummaryModelMessages(input: ContextSummaryInput): BaseMessage[] {
@@ -210,6 +218,7 @@ function logSummaryDiagnostic(
   const finishReason = isRecord(metadata) ? metadata.finish_reason ?? metadata.stop_reason : null;
   const knownFinishReasons = ['stop', 'length', 'tool_calls', 'function_call', 'content_filter',
     'end_turn', 'max_tokens', 'stop_sequence', 'tool_use', 'refusal'];
+  const unknownReason = finishReason == null ? null : 'other';
   try {
     emitLogEvent({
       ...getLogContext(), level: 'warn', eventName: `agent.context.summary_${event}`,
@@ -219,7 +228,7 @@ function logSummaryDiagnostic(
         invalidFields: error instanceof InvalidContextSummary ? error.invalidFields : [],
         outputChars: raw?.text.length ?? null,
         finishReason: typeof finishReason === 'string' && knownFinishReasons.includes(finishReason)
-          ? finishReason : finishReason == null ? null : 'other'
+          ? finishReason : unknownReason
       }
     });
   } catch {
@@ -292,15 +301,40 @@ function isStructuredOutputUnavailable(error: unknown): boolean {
   return /withStructuredOutput|bindTools|structured output|response_format|json_schema.+(?:not supported|unsupported)|(?:not supported|unsupported).+json schema/iu.test(error.message);
 }
 
-function serializeMessages(messages: readonly BaseMessage[]) {
-  return messages.map((message) => ({
+function excerpt(value: string, limit: number): string {
+  return value.length <= limit ? value : `${value.slice(0, limit)}… [abridged, see transcript]`;
+}
+
+// A pathological prior digest can exceed even the entire summary budget.
+// Keep the first goal and recent items from each section. The original text
+// is already in the transcript, with all binding constraints pinned separately.
+function summaryText(message: BaseMessage, limit: number, compactDigest: boolean): string {
+  if (!isContextDigestMessage(message)) return excerpt(message.text, limit);
+  if (!compactDigest || message.text.length <= 1024) return message.text;
+  const digest = message.additional_kwargs.roc_context_digest;
+  if (!isRecord(digest)) return excerpt(message.text, 1024);
+  const sections: string[] = ['[Previous digest abridged, see transcript]'];
+  for (const key of ['facts', 'decisions', 'filesTouched', 'verifications', 'openQuestions', 'nextActions']) {
+    const items = digest[key];
+    if (!Array.isArray(items) || !items.length) continue;
+    const selected = key === 'facts' ? [items[0], ...items.slice(1).slice(-2)] : items.slice(-2);
+    sections.push(`${key}: ${selected.filter(item => typeof item === 'string').map(item => excerpt(item, limit)).join(' | ')}`);
+  }
+  return sections.join('\n');
+}
+
+// Project only visible text and attributed calls. Provider metadata can repeat
+// both the full arguments and the digest, or include private reasoning blocks.
+function serializeMessages({messages, itemChars: limit = 2_000, compactDigest = false}: ContextSummaryInput) {
+  return messages.map(message => ({
     id: message.id,
     type: message.type,
-    content: typeof message.content === 'string' ? message.content : JSON.stringify(message.content),
-    additional_kwargs: message.additional_kwargs,
-    invalid_tool_calls: AIMessage.isInstance(message) ? message.invalid_tool_calls : undefined,
+    content: summaryText(message, limit, compactDigest),
     tool_call_id: ToolMessage.isInstance(message) ? message.tool_call_id : undefined,
-    tool_calls: AIMessage.isInstance(message) ? message.tool_calls : undefined,
+    tool_calls: AIMessage.isInstance(message) ? message.tool_calls?.map(call => {
+      const args = JSON.stringify(call.args);
+      return args.length <= limit ? call : {id: call.id, name: call.name, argsExcerpt: excerpt(args, limit)};
+    }) : undefined,
     tool_name: ToolMessage.isInstance(message) ? message.name : undefined,
     tool_status: ToolMessage.isInstance(message) ? message.status : undefined
   }));

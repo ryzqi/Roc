@@ -4,8 +4,13 @@ import type { RunUsageStatus, RunExecutionSnapshot } from '../../../shared/types
 import { taskContractSchema } from '../../../shared/schemas/task-acceptance';
 import { parseStoredJson, parseStoredJsonObject } from '../../infrastructure/stored-json';
 import { hashToolInput } from './tool-effect-store';
+import { isRecord } from '../../../shared/records';
+import { commandBlocker } from './context/context-progress';
 import { messageTaskEventPayloadSchema } from '../../../shared/schemas/task-event';
 import type { ChatRunInput } from '../../../shared/schemas/chat';
+
+const PROGRESS_WINDOW = 256;
+const REPEATABLE_READS = new Set(['read_file', 'ls', 'glob', 'grep', 'read_context_artifact']);
 
 export function runInputEventId(runId: string, submissionId: string): string {
   return `event_input_${hashToolInput({ runId, submissionId })}`;
@@ -330,19 +335,33 @@ export class RunUsageLedger {
     })();
   }
 
-  recordProgress(runId: string, toolName: string, args: unknown, result: unknown, progressScope?: string): void {
-    const fingerprint = hashToolInput(progressScope === undefined
-      ? { toolName, args, result } : { progressScope, toolName, args, result });
+  recordProgress(runId: string, toolName: string, args: unknown, result: unknown, progressScope?: string): 'repeated_result' | undefined {
+    const blocker = isRecord(result) ? commandBlocker(toolName, result.content) : null;
+    const key = {toolName, args, result};
+    const exact = hashToolInput(progressScope === undefined ? key : {progressScope, ...key});
+    // Keep one row per call. The first hash is the original loop key (including
+    // legacy rows). Optional hashes describe only named, scoped prerequisites.
+    const missing = blocker?.commands.map(command =>
+      hashToolInput({progressScope, toolName, cwd: blocker.cwd, command})) ?? [];
+    const fingerprint = [exact, ...missing].join(':');
     this.db.prepare('INSERT INTO agent_tool_progress (run_id, fingerprint) VALUES (?, ?)').run(runId, fingerprint);
+    const watch = REPEATABLE_READS.has(toolName) ? [exact] : missing;
     const rows = this.db.prepare(`SELECT fingerprint FROM agent_tool_progress WHERE run_id = ?
-      ORDER BY sequence DESC LIMIT 10`).all(runId) as { fingerprint: string }[];
+      ORDER BY sequence DESC LIMIT ?`).all(runId, watch.length ? PROGRESS_WINDOW : 10) as { fingerprint: string }[];
+    const history = rows.map(row => row.fingerprint.split(':'));
     const seen = new Set<string>();
     let withoutProgress = 0;
-    for (const row of rows.reverse()) {
-      if (seen.has(row.fingerprint)) withoutProgress++;
-      else { seen.add(row.fingerprint); withoutProgress = 0; }
+    for (const [prior = ''] of history.slice(0, 10).reverse()) {
+      if (seen.has(prior)) withoutProgress++;
+      else { seen.add(prior); withoutProgress = 0; }
     }
     if (withoutProgress >= 2) throw new Error('tool_call_loop_detected');
+    // Across compactions a repeated read can still be legitimate. Give the
+    // model the real result and one chance to change course on this turn.
+    if (watch.some(hash => history.filter(entry => entry.includes(hash)).length >= 3)) {
+      return 'repeated_result';
+    }
+    return undefined;
   }
 
   freezeRevision(runId: string, revision: unknown): string {

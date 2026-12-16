@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { build } from 'esbuild';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { tool, ToolInputParsingException } from '@langchain/core/tools';
 import { Command, GraphBubbleUp, GraphInterrupt } from '@langchain/langgraph';
 import { createAgent, MiddlewareError, ToolInvocationError } from 'langchain';
@@ -23,6 +23,7 @@ await build({
     export * from './src/main/services/forge-guardrails/message-tags';
     export * from './src/main/services/forge-guardrails/state-schema';
     export { RocDomainError } from './src/main/services/errors';
+    export { createRocContextCompactionMiddleware } from './src/main/services/deep-agent/context/context-compaction-pipeline';
     export { createRunUsageMiddleware } from './src/main/services/deep-agent/run-usage-middleware';
     export { createToolEffectIdempotencyMiddleware } from './src/main/services/deep-agent/tool-effect-idempotency';
     export { drainToolEffectExecutions } from './src/main/services/deep-agent/tool-effect-execution-scope';
@@ -228,7 +229,9 @@ test('resolution error tags still protect feedback from tiered compaction', asyn
   const result = await resolution.wrapToolCall(request(), rejectWith(new api.RocToolResolutionError('Correct the record id. '.repeat(30))));
   api.markIterationOnMessage(result, 0);
   const ordinary = api.markIterationOnMessage(new ToolMessage({ content: 'old output'.repeat(40), tool_call_id: 'old' }), 0);
-  const messages = [new HumanMessage('Read a record.'), ordinary, result,
+  const paired = new ToolMessage({content: 'paired'.repeat(1000), tool_call_id: 'bound'});
+  const parent = new AIMessage({content: '', tool_calls: [{name: 'read_file', id: 'bound', args: {}}]});
+  const messages = [new HumanMessage('Read a record.'), ordinary, result, parent, paired,
     api.markIterationOnMessage(new AIMessage('Continue.'), 3)];
   const original = result.content;
   for (const edit of api.createForgeTieredCompactionEdits({ capacityTokens: 1, keepRecent: 0 })) {
@@ -238,6 +241,32 @@ test('resolution error tags still protect feedback from tiered compaction', asyn
   assert.equal(result.content, original);
   assert.equal(result.status, 'error');
   assert.equal(messages.some(message => message.tool_call_id === 'old'), false);
+  assert.ok(messages.includes(paired));
+});
+
+test('repeat guidance is metered for one batch without rewriting evidence or the saved system prompt', async () => {
+  const ledger = {reserve() {}, settle() {}, recordProgress() {return 'repeated_result';}};
+  const usage = api.createRunUsageMiddleware(ledger, 'run', {}, {});
+  const original = new ToolMessage({id: 'message', name: 'read_file', tool_call_id: 'call-1',
+    content: [{type: 'text', text: 'observed evidence'}], artifact: {path: 'file'}, status: 'success',
+    response_metadata: {source: 'local'}});
+  const repeated = await usage.wrapToolCall(request('read_file'), async () => original);
+  assert.deepEqual(repeated.content, original.content);
+  assert.deepEqual(repeated.artifact, original.artifact);
+  assert.equal(repeated.status, original.status);
+  assert.equal(repeated.response_metadata.source, 'local');
+  assert.equal(original.response_metadata.roc_repeated_result, undefined);
+  const sizes = [];
+  const pipeline = api.createRocContextCompactionMiddleware({capacityProfile: {contextWindowTokens: 10000},
+    tokenCounter: {countText: async text => {sizes.push(text); return {tokens: text.length};},
+      countMessages: async () => ({tokens: 20})}});
+  const systemMessage = new SystemMessage('System policy');
+  const forward = messages => pipeline.wrapModelCall({messages, tools: [], systemMessage}, value => value);
+  const current = await forward([repeated, original]);
+  assert.match(current.systemMessage.content, /report what was delivered/);
+  assert.ok(sizes.some(value => value.includes('report what was delivered')));
+  assert.equal(systemMessage.content, 'System policy');
+  assert.equal((await forward([repeated, new AIMessage('New work'), original])).systemMessage, systemMessage);
 });
 
 test('resolution middleware passes unrelated failures and successful results through unchanged', async () => {

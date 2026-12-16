@@ -25,8 +25,8 @@ const summaryFiles = Object.fromEntries(Array.from({ length: 14 }, (_, index) =>
   [`round-${index + 1}/record.txt`, `Public calibration progress ${index + 1}: cobalt-42.\n`]));
 const summaryTask = task('context-summary', ['ls', 'read_context_artifact'], summaryTurns[0].prompt, summaryFiles,
   { session: { schemaVersion: 1, turns: summaryTurns }, context: { schemaVersion: 1, contextWindowTokens: 65536 } });
-const source = Array.from({ length: 600 }, (_, index) =>
-  `observed source bytes ${index}: ${'public calibration log '.repeat(3)}${index === 599 ? 'cobalt-42' : ''}`).join('\n') + '\n';
+const source = `${Array.from({ length: 600 }, (_, index) =>
+  `observed source bytes ${index}: ${'public calibration log '.repeat(3)}${index === 599 ? 'cobalt-42' : ''}`).join('\n')}\n`;
 const offloadTask = task('context-offload', ['grep', 'read_context_artifact'],
   'Observe all lines of large.txt with grep for "observed source bytes" (max_count 2000, output_mode content). Recover the end through read_context_artifact and return calibration as JSON.',
   { 'large.txt': source });
@@ -117,7 +117,8 @@ test('a genuine multi-turn context summary has its own model call, transcript an
     if (binding.phaseIndex < summaryTurns.length - 1) {
       if (progressCalls < 14) {
         progressCalls++;
-        return { role: 'assistant', content: 'Observed calibration cobalt-42 progress. '.repeat(100), tool_calls: [
+        const observation = `Observed calibration cobalt-42 progress. Preserve the public log for directory round-${progressCalls} during recovery. `;
+        return { role: 'assistant', content: observation.repeat(100), tool_calls: [
           wireTool(`progress-${progressCalls}`, 'ls', { path: `/workspace/round-${progressCalls}` })
         ] };
       }

@@ -75,6 +75,54 @@ function reservation(id, overrides = {}) {
   };
 }
 
+test('widely spaced identical reads signal stalled progress without blocking new results or other roles', async () => {
+  const {db, ledger, dispose} = await createLedger();
+  try {
+    function read(content, scope) {
+      return ledger.recordProgress('run', 'read_file', {file_path: 'main.tex'}, {status: 'success', content}, scope);
+    }
+    for (let i = 0; i < 2; i++) {
+      assert.equal(read('same'), undefined);
+      for (let j = 0; j < 40; j++) read(`other-${i}-${j}`);
+    }
+    assert.equal(read('same', 'independent-child'), undefined);
+    assert.equal(read('updated'), undefined);
+    assert.equal(read('same'), 'repeated_result');
+    const check = i => ledger.recordProgress('run', 'run_isolated_read_command', {command: 'which xelatex'},
+      {content: JSON.stringify({sessionId: String(i), result: {output: 'xelatex not found', exitCode: 1}})});
+    for (let i = 0; i < 3; i++) {
+      if (i === 2) assert.equal(check(i), 'repeated_result');
+      else check(i);
+      for (let j = 0; j < 12; j++) read(`different-${i}-${j}`);
+    }
+    for (const value of ['a', 'b', 'a']) read(value);
+    assert.throws(() => read('b'), /tool_call_loop_detected/);
+  } finally { db.close(); dispose(); }
+});
+
+test('a repeated missing executable is a hint across different compound commands, never a hard loop', async () => {
+  const {db, ledger, dispose} = await createLedger();
+  try {
+    function probe(i, output, cwd = '/workspace', scope) {
+      const command = `which xelatex && echo ${i}`;
+      return ledger.recordProgress('run', 'run_isolated_read_command', {command}, {
+        content: JSON.stringify({sessionId: String(i), result: {command, output, cwd, exitCode: 1}})
+      }, scope);
+    }
+    assert.equal(probe(1, 'xelatex not found\nlatexmk not found'), undefined);
+    assert.equal(probe(2, 'new output\nxelatex not found'), undefined);
+    assert.equal(probe(3, 'xelatex not found', '/other'), undefined);
+    assert.equal(probe(4, 'xelatex not found', '/workspace', 'child'), undefined);
+    assert.equal(probe(5, 'the xelatex not found error has been fixed'), undefined);
+    assert.equal(probe(6, 'zsh:1: command not found: xelatex'), 'repeated_result');
+    assert.equal(probe(7, 'xelatex not found\nother new output'), 'repeated_result');
+    assert.equal(probe(8, '/usr/local/bin/xelatex'), undefined);
+    const rows = db.prepare('SELECT fingerprint FROM agent_tool_progress').all();
+    assert.equal(rows.length, 8);
+    assert.ok(rows.every(row => !row.fingerprint.includes('xelatex')));
+  } finally { db.close(); dispose(); }
+});
+
 test('run input consumption isolates run-scoped IDs and accepts only unambiguous legacy checkpoints', async () => {
   const { dispose, db, ledger } = await createLedger();
   try {

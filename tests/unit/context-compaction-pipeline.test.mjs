@@ -79,7 +79,7 @@ function createFixture({
   const artifactStore = {
     persistArtifact(input) {
       persisted.push(input);
-      const artifactId = 'ctx_artifact_00000000-0000-0000-0000-' + String(persisted.length).padStart(12, '0');
+      const artifactId = `ctx_artifact_00000000-0000-0000-0000-${String(persisted.length).padStart(12, '0')}`;
       const artifact = {
         artifactId,
         content: input.content,
@@ -165,7 +165,7 @@ test('summary is skipped below 90 percent and starts at the exact threshold', as
   assert.equal(atThreshold.flushes.length, 1);
 });
 
-test('deterministic edits restore a removed tool result and leave caller messages unchanged', async () => {
+test('deterministic edits keep a short tool result paired and leave caller messages unchanged', async () => {
   const system = new SystemMessage('System context');
   const user = withIteration(new HumanMessage('Keep this user constraint.'), 0);
   const toolCall = withIteration(new AIMessage({
@@ -573,6 +573,73 @@ test('resume rereads original evidence and missing content cannot be replaced by
   assert.equal(hasEvent(fixture.events, 'context_summary_completed'), false);
 });
 
+test('repeated compaction indexes old evidence and still checks every archived leaf on resume', async () => {
+  const fixture = createFixture();
+  let messages = fixture.input.messages;
+  for (let cycle = 0; cycle < 60; cycle++) {
+    messages = await api.runContextCompaction({...fixture.input, messages: [...messages,
+      ...Array.from({length: 7}, (_, i) => new AIMessage(`Observation ${cycle}.${i}`))]});
+  }
+  const locators = JSON.parse(messages.find(m => m.id === 'roc-context-contract').content).sourceSpans;
+  assert.ok(locators.length <= 32);
+  assert.ok(locators.some(locator => locator.includes('source: summary_index:')));
+  const reader = artifactToolApi.createContextArtifactReadTool({
+    artifactStore: fixture.artifactStore, threadId: 'thread-1', workspaceHash: 'workspace-hash'
+  });
+  const recovered = new Set();
+  const pending = [...locators];
+  while (pending.length) {
+    const lines = pending.pop().split('\n');
+    const artifactId = lines[1].slice('artifactId: '.length), sha256 = lines[2].slice('sha256: '.length);
+    assert.ok(!recovered.has(artifactId), 'a source should have one path through the index');
+    recovered.add(artifactId);
+    let content = '', offset = 0, page;
+    do {
+      page = JSON.parse(await reader.invoke({artifactId, sha256, offset}));
+      content += page.content;
+      offset = page.nextOffset;
+    } while (!page.complete);
+    if (page.kind === 'summary_index') pending.push(...JSON.parse(content));
+  }
+  assert.equal(recovered.size, fixture.persistedArtifacts.length);
+  const event = fixture.events.at(-1);
+  assert.equal(event.contractAudit.missingEvidenceLocatorCount, 0);
+  assert.equal(event.record.artifactRefs.length, locators.length);
+  const missing = fixture.persistedArtifacts[0];
+  const store = {...fixture.artifactStore, readArtifact: req =>
+    req.artifactId === missing.artifactId ? null : fixture.artifactStore.readArtifact(req)};
+  await assert.rejects(api.runContextCompaction({...fixture.input, messages, artifactStore: store}),
+    /context_evidence_unverifiable/);
+  assert.equal(fixture.flushes.length, 60);
+});
+
+test('deterministic compaction archives old paired text and text blocks once, retaining siblings and media', async () => {
+  const parent = withIteration(new AIMessage({content: '', tool_calls: ['a', 'b'].map(id =>
+    ({id, name: 'read_file', args: {file_path: id}, type: 'tool_call'}))}), 0);
+  const media = {type: 'image_url', image_url: {url: 'https://example.invalid/file.png'}};
+  const large = 'evidence record '.repeat(1100);
+  const results = ['a', 'b'].map(id => withIteration(new ToolMessage({id, tool_call_id: id, name: 'read_file',
+    status: id === 'a' ? 'error' : 'success', content: id === 'a' ? large : [{type: 'text', text: large}, media]}), 0));
+  const tail = [withIteration(new AIMessage('recent'), 1), withIteration(new AIMessage('latest'), 2)];
+  const fixture = createFixture({messages: [new HumanMessage('Compare.'), parent, ...results, ...tail],
+    countTokens: async ms => ms.some(m => results.includes(m)) ? 98 : 45,
+    summarize: () => assert.fail('sufficient deterministic savings must skip summarization')});
+  const compacted = await api.runContextCompaction(fixture.input);
+  const pair = compacted.slice(compacted.indexOf(parent) + 1, compacted.indexOf(parent) + 3);
+  assert.deepEqual(pair.map(m => [m.id, m.tool_call_id, m.status]), [['a', 'a', 'error'], ['b', 'b', 'success']]);
+  assert.deepEqual(pair[1].content[1], media);
+  assert.equal(fixture.persisted.length, 2);
+  for (const [i, artifact] of fixture.persistedArtifacts.entries()) {
+    assert.equal(artifact.content, large);
+    assert.ok(JSON.stringify(pair[i].content).includes(artifact.artifactId));
+  }
+  assert.ok(fixture.events.find(e => e.type === 'context_deterministic_compacted').removedChars > 20000);
+  assert.equal(results[0].content, large);
+  assert.equal(results[1].content[0].text, large);
+  await api.runContextCompaction({...fixture.input, messages: compacted, countTokens: async () => 85});
+  assert.equal(fixture.persisted.length, 2, 'avoid re-archiving references on later turns');
+});
+
 test('summary tail keeps every result when the cutoff starts inside a parallel tool group', async () => {
   const call = new AIMessage({id: 'parallel', content: '', tool_calls: [
     {id: 'first', name: 'read_file', args: {path: 'a'}, type: 'tool_call'},
@@ -652,7 +719,7 @@ test('repeated deterministic refreshes keep legacy model observations and a boun
   ]);
 });
 
-test('a prior digest trimmed from the summary request remains in the recoverable source transcript', async () => {
+test('over-budget summaries retain the previous digest and the most recent complete history', async () => {
   const marker = 'The previous compaction retained this unique observation.';
   const fixture = createFixture({messages: [new HumanMessage('Write the existing report.')],
     summarize: async () => summary({facts: [marker]})});
@@ -663,12 +730,13 @@ test('a prior digest trimmed from the summary request remains in the recoverable
     countTokens: async messages => {
       if (messages[0]?.type !== 'system') return 90;
       const envelope = JSON.parse(messages[1].content);
-      return envelope.messages.some(message => message.id === 'roc-context-digest') ? 1_500 : 500;
+      return envelope.messages.length > 2 ? 1_500 : 500;
     },
     summarize: async input => {nextInput = input; return summary();}
   });
-  assert.ok(nextInput.messages.length > 0, 'the request should retain newer summary inputs');
-  assert.ok(nextInput.messages.every(message => !message.additional_kwargs.roc_context_digest));
+  assert.equal(nextInput.messages.length, 2);
+  assert.ok(nextInput.messages[0].content.includes(marker));
+  assert.equal(nextInput.messages[1].content, 'New observation 1.', 'the newest six remain outside the summary');
   const transcript = fixture.persistedArtifacts.filter(artifact => artifact.kind === 'transcript').at(-1);
   assert.ok(nextInput.artifactReferences.some(locator => locator.includes(transcript.artifactId)));
   const contract = JSON.parse(result.find(message => message.id === 'roc-context-contract').content);
@@ -680,6 +748,101 @@ test('a prior digest trimmed from the summary request remains in the recoverable
   assert.equal(recovered.complete, true);
   const priorDigest = JSON.parse(recovered.content).find(message => message.id === 'roc-context-digest');
   assert.ok(priorDigest.content.includes(marker));
+});
+
+test('an oversized previous digest keeps goal, decisions, blockers and next actions with a recoverable full copy', async () => {
+  const largeFact = 'Archived proof '.repeat(1600);
+  const fixture = createFixture({messages: [new HumanMessage('Write a report.')],
+    summarize: async () => summary({goal: 'Review results', facts: [largeFact], decisions: ['Exclude duplicates'],
+      openQuestions: ['Check compiler'], nextActions: ['Report pending checks']})});
+  const first = await api.runContextCompaction(fixture.input);
+  let prompt;
+  const result = await api.runContextCompaction({...fixture.input, messages: [...first,
+    ...Array.from({length: 8}, (_, i) => new AIMessage(`New observation ${i}.`))],
+    capacityProfile: {...fixture.input.capacityProfile, summaryInputTokens: 3000},
+    countTokens: async messages => {
+      if (messages[0]?.type !== 'system') return 90;
+      prompt = JSON.parse(messages[1].content);
+      return messages[1].content.length;
+    },
+    summarize: async input => {
+      assert.ok(input.estimatedInputTokens <= 3000);
+      const previous = prompt.messages.find(message => message.id === 'roc-context-digest');
+      for (const marker of ['Review results', 'Exclude duplicates', 'Check compiler', 'Report pending checks']) {
+        assert.ok(previous.content.includes(marker), marker);
+      }
+      assert.equal(prompt.messages.at(-1).content, 'New observation 1.');
+      return summary();
+    }
+  });
+  const original = fixture.persistedArtifacts.at(-1);
+  assert.ok(original.content.includes(largeFact));
+  assert.ok(result.find(m => m.id === 'roc-context-contract').content.includes(original.artifactId));
+});
+
+test('lossy summaries keep observed write receipts and missing prerequisites despite a huge latest tool group', async () => {
+  const source = 'irrelevant '.repeat(4500);
+  const history = [
+    new HumanMessage('Write the review.'),
+    new AIMessage({content: '', tool_calls: [
+      {id: 'save', name: 'write_file', args: {file_path: '/workspace/main.tex', content: source}},
+      {id: 'failed', name: 'write_file', args: {file_path: '/workspace/failed.tex'}}
+    ]}),
+    new ToolMessage({tool_call_id: 'save', name: 'write_file', content: "Successfully wrote to '/workspace/main.tex'"}),
+    new ToolMessage({tool_call_id: 'failed', name: 'write_file', content: 'write failed', status: 'error'}),
+    new AIMessage({content: '', tool_calls: [{id: 'check', name: 'run_isolated_read_command', args: {}}]}),
+    new ToolMessage({tool_call_id: 'check', name: 'run_isolated_read_command',
+      content: JSON.stringify({result: {output: 'xelatex not found', exitCode: 0}})}),
+    new AIMessage({content: '', tool_calls: [{id: 'read', name: 'read_file', args: {file_path: 'big.pdf'}}]}),
+    new ToolMessage({tool_call_id: 'read', name: 'read_file', content: [{type: 'text', text: source}]}),
+    ...Array.from({length: 6}, () => new AIMessage('recent'))
+  ];
+  let prompt;
+  const fixture = createFixture({messages: history, toolResultPersistChars: 100000, summaryInputTokens: 6000,
+    countTokens: async ms => {
+      if (ms[0]?.type !== 'system') return 95;
+      prompt = JSON.parse(ms[1].content);
+      return ms[1].content.length;
+    }, summarize: async info => {
+      assert.ok(info.estimatedInputTokens <= 6000);
+      assert.ok(prompt.messages.length > 0);
+      assert.match(JSON.stringify(prompt), /main\.tex/);
+      assert.match(JSON.stringify(prompt), /xelatex not found/);
+      return summary();
+    }});
+  const result = await api.runContextCompaction(fixture.input);
+  const digest = result.find(m => m.id === 'roc-context-digest').additional_kwargs.roc_context_digest;
+  assert.ok(digest.filesTouched.includes('/workspace/main.tex'));
+  assert.ok(!digest.filesTouched.includes('/workspace/failed.tex'));
+  assert.match(digest.verifications.join(' '), /xelatex not found/);
+  assert.ok(fixture.persisted[0].content.includes(source));
+  const next = await api.runContextCompaction({...fixture.input, messages: [...result,
+    ...Array.from({length: 8}, () => new AIMessage('new observation'))], summarize: async () => summary()});
+  const retained = next.find(m => m.id === 'roc-context-digest').additional_kwargs.roc_context_digest;
+  assert.ok(retained.filesTouched.includes('/workspace/main.tex'));
+  assert.match(retained.verifications.join(' '), /xelatex not found/);
+});
+
+test('a prerequisite observed beyond an archived preview survives a later summary', async () => {
+  const name = 'run_isolated_read_command';
+  const content = JSON.stringify({result: {output: `${'listing '.repeat(1500)}\nxelatex not found`, exitCode: 1}});
+  const fixture = createFixture({messages: [
+    new HumanMessage('Verify the report.'),
+    withIteration(new AIMessage({content: '', tool_calls: [{name, id: 'check', args: {}}]}), 0),
+    withIteration(new ToolMessage({name, tool_call_id: 'check', content}), 0),
+    withIteration(new AIMessage('Next step'), 1),
+    withIteration(new AIMessage('Latest'), 2)
+  ], countTokens: async () => 70});
+  const first = await api.runContextCompaction(fixture.input);
+  assert.equal(fixture.flushes.length, 0);
+  assert.equal(fixture.persisted[0].content, content);
+  assert.doesNotMatch(first.find(m => m.tool_call_id === 'check').text, /xelatex/);
+  const result = await api.runContextCompaction({...fixture.input, messages: first, countTokens: async () => 90,
+    summarize: async input => {
+      assert.match(input.progress.observations.join(' '), /xelatex not found/);
+      return summary();
+    }});
+  assert.match(result.find(m => m.id === 'roc-context-digest').text, /xelatex not found/);
 });
 
 test('hard-limit shedding archives complete recent groups and verifies the final context contract', async () => {

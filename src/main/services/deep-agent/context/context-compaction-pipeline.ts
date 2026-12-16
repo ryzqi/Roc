@@ -1,12 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { AIMessage, RemoveMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
+import { AIMessage, RemoveMessage, SystemMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { REMOVE_ALL_MESSAGES } from '@langchain/langgraph';
 import { createMiddleware } from 'langchain';
 import { z } from 'zod';
 
-import { collectContextRequirements, contextEvidenceLocators, isContextContract, pinContextContractWithAudit, type ContextControlState } from './context-contract';
+import { collectContextRequirements, isContextContract, pinContextContractWithAudit, type ContextControlState } from './context-contract';
+import { archiveEvidence, verifyOriginalEvidence } from './context-evidence';
+import { collectContextProgress, commandBlocker } from './context-progress';
 import { createEmptyContextContractAudit, type ContextContractAudit, type ContextCompactionRecord } from '../../../../shared/schemas/run-diagnostics';
 import type { RunExecutionSnapshot } from '../../../../shared/types';
 import type { RunUsageObserver } from '../run-usage-observer';
@@ -117,6 +119,22 @@ type ToolPairSnapshot = {
   toolMessage: ToolMessage;
 };
 
+// Scope the reminder to the current tool batch, before sizing and metering.
+// Never splice instructions into a tool result, user turn or saved digest.
+function withProgressReminder(system: SystemMessage, messages: readonly BaseMessage[]): SystemMessage {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    if (!ToolMessage.isInstance(message)) break;
+    if (message.response_metadata.roc_repeated_result !== true) continue;
+    const reminder = 'A recent read or missing prerequisite has recurred. Check for new information, reuse unchanged evidence and avoid repeating the same check. ' +
+      'Finish independent work. If a prerequisite is missing, report what was delivered and which checks remain blocked. Never claim an unverified result.';
+    const content = typeof system.content === 'string' ? `${system.content}\n${reminder}` :
+      [...system.content, {type: 'text' as const, text: reminder}];
+    return new SystemMessage({...system.toDict().data, content});
+  }
+  return system;
+}
+
 export function createRocContextCompactionMiddleware(options: RocContextCompactionOptions) {
   const tokenCounter = options.tokenCounter;
   return createMiddleware({
@@ -164,27 +182,27 @@ export function createRocContextCompactionMiddleware(options: RocContextCompacti
           schema: tool.schema
         };
       });
+      const systemMessage = withProgressReminder(request.systemMessage, request.messages);
       const profile = await deriveContextCapacityProfile({
         contextWindowTokens: options.capacityProfile.contextWindowTokens,
         counter: tokenCounter,
-        systemPrompt: contentToString(request.systemMessage.content),
+        systemPrompt: contentToString(systemMessage.content),
         tools
       });
       const count = await tokenCounter.countMessages(request.messages);
       if (count.tokens > profile.modelInputTokens) {
         throw new Error('context_window_exceeded');
       }
-      return await handler(request);
+      return await handler({...request, systemMessage});
     }
   });
 }
 
 export async function runContextCompaction(input: RunCompactionInput): Promise<BaseMessage[]> {
-  const emitEvent = input.emitEvent;
   const cycleId = randomUUID();
-  input = { ...input, emitEvent: event => emitEvent({ ...event, cycleId }) };
-  return input.usageObserver === undefined ? await runContextCompactionStages(input) :
-    await input.usageObserver.withContextCycle(cycleId, () => runContextCompactionStages(input));
+  const scoped: RunCompactionInput = { ...input, emitEvent: event => input.emitEvent({ ...event, cycleId }) };
+  return input.usageObserver === undefined ? await runContextCompactionStages(scoped) :
+    await input.usageObserver.withContextCycle(cycleId, () => runContextCompactionStages(scoped));
 }
 
 async function runContextCompactionStages(input: RunCompactionInput): Promise<BaseMessage[]> {
@@ -195,23 +213,21 @@ async function runContextCompactionStages(input: RunCompactionInput): Promise<Ba
     summaryHash: null, artifactRefs: [], risks: []};
   try {
     input.emitEvent(createEvent(input, 'context_compaction_started', stage));
-    const persisted = persistLargeToolResults(input);
-    const artifacts = persisted.artifacts;
-    const beforeDeterministicMessages = persisted.messages;
-    const toolPairs = snapshotToolPairs(beforeDeterministicMessages);
+    const artifacts: PersistedContextArtifact[] = [];
+    const pending = new Set(pendingToolMessages(input.messages));
+    const archive = (message: ToolMessage, threshold: number, previewChars = 2_000) =>
+      input.artifactRecoveryEnabled === false || pending.has(message) || message.response_metadata.roc_context_artifact
+        ? message : persistToolResult(input, message, artifacts, threshold, previewChars);
+    const beforeDeterministicMessages = input.messages.map(message => ToolMessage.isInstance(message)
+      ? archive(message, input.toolResultPersistChars ?? DEFAULT_TOOL_RESULT_PERSIST_CHARS) : message);
     const beforeDeterministicChars = measureMessages(beforeDeterministicMessages);
 
     stage = 'deterministic';
-    let messages = restoreIncompleteToolPairs(
-      await runDeterministicCompaction(input, beforeDeterministicMessages),
-      toolPairs
-    );
+    let messages = await runDeterministicCompaction(input, beforeDeterministicMessages,
+      (message, threshold) => archive(message, threshold, 200));
     const deterministicContract = pinContextContractWithAudit(
-      messages,
-      input.messages,
-      input.readControlState(),
-      artifacts.map(formatContextArtifactLocator),
-      input.workspaceHash
+      messages, input.messages, input.readControlState(), artifacts.map(formatContextArtifactLocator),
+      input.workspaceHash, locators => archiveEvidence(input, locators)
     );
     messages = deterministicContract.messages;
     contractAudit = deterministicContract.audit;
@@ -251,22 +267,22 @@ async function runContextCompactionStages(input: RunCompactionInput): Promise<Ba
     );
     const summary = await summarizeContext(input, preparedSummary.summaryInput);
     record.summaryHash = createHash('sha256').update(JSON.stringify(summary)).digest('hex');
+    const {progress} = preparedSummary;
     const digestMessage = contextSummaryToDigestMessage({
       ...summary,
-      toolEvidence: [...new Set([...summary.toolEvidence, ...preparedSummary.artifactLocators])]
+      filesTouched: [...new Set([...summary.filesTouched, ...progress.filesTouched])],
+      verification: [...new Set([...summary.verification, ...progress.observations])],
+      toolEvidence: [...new Set([...summary.toolEvidence, ...preparedSummary.summaryInput.artifactReferences])]
     });
     messages = compactToSummaryTail(messages, digestMessage);
     const controlState = input.readControlState();
     const pinned = pinContextContractWithAudit(
-      messages,
-      input.messages,
-      controlState,
-      preparedSummary.artifactLocators,
-      input.workspaceHash
+      messages, deterministicContract.messages, controlState, preparedSummary.transcriptLocators,
+      input.workspaceHash, locators => archiveEvidence(input, locators)
     );
     contractAudit = pinned.audit;
     requirePreservedContract(contractAudit);
-    const fitted = await enforceHardContextLimit(input, pinned, controlState, preparedSummary.artifactLocators);
+    const fitted = await enforceHardContextLimit(input, pinned, controlState);
     contractAudit = fitted.audit;
     requirePreservedContract(contractAudit);
     if (fitted.tokens > input.capacityProfile.modelInputTokens) throw new Error('context_window_exceeded');
@@ -305,87 +321,69 @@ function requirePreservedContract(audit: ContextContractAudit): void {
   if (lost > 0) throw new Error('context_contract_required_data_lost');
 }
 
-function verifyOriginalEvidence(input: RunCompactionInput, messages: readonly BaseMessage[]): ContextCompactionRecord['artifactRefs'] {
-  return contextEvidenceLocators(messages).map(locator => {
-    const lines = locator.split('\n');
-    const artifactId = lines[1]!.slice('artifactId: '.length), sha256 = lines[2]!.slice('sha256: '.length);
-    // The store checks thread/workspace ownership, expiry and actual content hash before returning content.
-    const artifact = input.artifactStore.readArtifact({artifactId, expectedSha256: sha256,
-      threadId: input.threadId, workspaceHash: input.workspaceHash});
-    if (artifact === null || formatContextArtifactLocator(artifact) !== locator) throw new Error('context_evidence_unverifiable');
-    return {artifactId, sha256};
-  });
-}
-
-function persistLargeToolResults(
-  input: RunCompactionInput
-): { artifacts: PersistedContextArtifact[]; messages: BaseMessage[] } {
-  const artifacts: PersistedContextArtifact[] = [];
-  const messages = [...input.messages];
-  if (input.artifactRecoveryEnabled === false) {
-    return { artifacts, messages };
-  }
-  const threshold =
-    input.toolResultPersistChars === undefined ? DEFAULT_TOOL_RESULT_PERSIST_CHARS : input.toolResultPersistChars;
-  for (let index = 0; index < messages.length; index += 1) {
-    const message = messages[index]!;
-    if (!ToolMessage.isInstance(message)) {
-      continue;
-    }
-    const messageArtifacts: PersistedContextArtifact[] = [];
-    const persistText = (text: string): string => {
-      if (text.length <= threshold) return text;
-      const artifact = input.artifactStore.persistArtifact({
-        content: text,
-        kind: 'tool_result',
-        runId: input.runId,
-        threadId: input.threadId,
-        toolCallId: message.tool_call_id,
-        toolName: message.name,
-        workspaceHash: input.workspaceHash
-      });
-      artifacts.push(artifact);
-      messageArtifacts.push(artifact);
-      input.emitEvent({
-        ...createEvent(input, 'context_tool_result_persisted', 'persist'),
-        persistedChars: artifact.originalChars
-      });
-      return formatContextArtifactReference(artifact);
-    };
-    // Newer filesystem tools return text blocks, including for ordinary text reads.
-    // Persist their evidence without converting adjacent image/audio/file blocks to JSON.
-    const content = typeof message.content === 'string' ? persistText(message.content) : message.content.map(block =>
-      block.type === 'text' && typeof block.text === 'string' ? {...block, text: persistText(block.text)} : block);
-    if (messageArtifacts.length === 0) continue;
-    const artifact = messageArtifacts[0]!;
-    messages[index] = new ToolMessage({
-      id: message.id,
-      tool_call_id: message.tool_call_id,
-      name: message.name,
-      content,
-      status: message.status,
-      artifact: message.artifact,
-      additional_kwargs: message.additional_kwargs,
-      response_metadata: {
-        ...message.response_metadata,
-        roc_context_artifact: {
-          artifactId: artifact.artifactId,
-          sha256: artifact.sha256
-        }
-      },
-      metadata: message.metadata
+function persistToolResult(
+  input: RunCompactionInput,
+  message: ToolMessage,
+  artifacts: PersistedContextArtifact[],
+  threshold: number,
+  previewChars: number
+): ToolMessage {
+  const messageArtifacts: PersistedContextArtifact[] = [];
+  const persistText = (text: string): string => {
+    if (text.length <= threshold) return text;
+    const artifact = input.artifactStore.persistArtifact({
+      content: text,
+      kind: 'tool_result',
+      runId: input.runId,
+      threadId: input.threadId,
+      toolCallId: message.tool_call_id,
+      toolName: message.name,
+      workspaceHash: input.workspaceHash
     });
-  }
-  return { artifacts, messages };
+    artifacts.push(artifact);
+    messageArtifacts.push(artifact);
+    input.emitEvent({
+      ...createEvent(input, 'context_tool_result_persisted', 'persist'),
+      persistedChars: artifact.originalChars
+    });
+    return formatContextArtifactReference({...artifact, preview: artifact.preview.slice(0, previewChars)});
+  };
+  // Newer filesystem tools return text blocks, including for ordinary text reads.
+  // Persist their evidence without converting adjacent image/audio/file blocks to JSON.
+  const content = typeof message.content === 'string' ? persistText(message.content) : message.content.map(block =>
+    block.type === 'text' && typeof block.text === 'string' ? {...block, text: persistText(block.text)} : block);
+  if (messageArtifacts.length === 0) return message;
+  const artifact = messageArtifacts[0]!;
+  // A future summary may see only the reference, long after this tool returned.
+  const blocker = commandBlocker(message.name, message.content);
+  return new ToolMessage({
+    id: message.id,
+    tool_call_id: message.tool_call_id,
+    name: message.name,
+    content,
+    status: message.status,
+    artifact: message.artifact,
+    additional_kwargs: message.additional_kwargs,
+    response_metadata: {
+      ...message.response_metadata,
+      roc_context_artifact: {
+        artifactId: artifact.artifactId,
+        sha256: artifact.sha256,
+        ...(blocker ? {blocker: blocker.detail} : {})
+      }
+    },
+    metadata: message.metadata
+  });
 }
 
 // langchain 的 ContextEdit.apply 原地改数组，可变性只圈在这里：收 readonly，内部拷贝，返回新数组。
 async function runDeterministicCompaction(
   input: RunCompactionInput,
-  messages: readonly BaseMessage[]
+  messages: readonly BaseMessage[],
+  archiveToolResult: ForgeTieredCompactionOptions['archiveToolResult']
 ): Promise<BaseMessage[]> {
   const options: ForgeTieredCompactionOptions = {
-    capacityTokens: input.capacityProfile.modelInputTokens
+    capacityTokens: input.capacityProfile.modelInputTokens, archiveToolResult
   };
   const working = [...messages];
   const edits = createForgeTieredCompactionEdits(options);
@@ -435,30 +433,6 @@ function snapshotToolPairs(messages: readonly BaseMessage[]): ToolPairSnapshot[]
   return pairs;
 }
 
-function restoreIncompleteToolPairs(
-  messages: readonly BaseMessage[],
-  pairs: readonly ToolPairSnapshot[]
-): BaseMessage[] {
-  const restored = [...messages];
-  for (const pair of pairs) {
-    const aiIndex = restored.findIndex((message) => message === pair.aiMessage);
-    const toolIndex = restored.findIndex(
-      (message) => ToolMessage.isInstance(message) && message.tool_call_id === pair.toolMessage.tool_call_id
-    );
-    if (aiIndex >= 0 && toolIndex === -1) {
-      restored.splice(aiIndex + 1, 0, pair.toolMessage);
-      continue;
-    }
-    if (toolIndex >= 0 && restored[toolIndex] !== pair.toolMessage) {
-      restored[toolIndex] = pair.toolMessage;
-    }
-    if (aiIndex === -1 && toolIndex >= 0) {
-      restored.splice(toolIndex, 0, pair.aiMessage);
-    }
-  }
-  return restored;
-}
-
 async function summarizeContext(
   input: RunCompactionInput,
   summaryInput: ContextSummaryInput
@@ -479,27 +453,77 @@ async function prepareSummaryInput(
   artifacts: readonly PersistedContextArtifact[],
   messagesToSummarize: readonly BaseMessage[],
   allMessages: readonly BaseMessage[]
-): Promise<{ artifactLocators: string[]; summaryInput: ContextSummaryInput }> {
-  const workingMessages = [...messagesToSummarize];
-  const artifactLocators = artifacts.map(formatContextArtifactLocator);
-  if (workingMessages.length > 0) {
-    artifactLocators.push(persistTranscript(input, workingMessages));
+) {
+  const transcriptLocators = messagesToSummarize.length ? [persistTranscript(input, messagesToSummarize)] : [];
+  // The contract already owns all evidence. Bound duplicate references in the
+  // model request, with the transcript always pointing to the complete span.
+  const artifactReferences = [...artifacts.slice(-7).map(formatContextArtifactLocator), ...transcriptLocators];
+  const progress = collectContextProgress(input.messages);
+  const base = {
+    artifactReferences, progress, goal: inferGoal(allMessages), workspacePath: input.workspacePath,
+    userConstraints: collectContextRequirements(allMessages, input.readControlState())
+  };
+  const previous = messagesToSummarize.filter(isContextDigestMessage);
+  const history = messagesToSummarize.filter(message => !isContextDigestMessage(message));
+  const user = allMessages.findLast(message => message.type === 'human' && !isContextContract(message));
+  if (!history.length && !previous.length) {
+    if (!user) throw new Error('context_summary_too_large');
+    history.push(user);
   }
-  let summaryInput = createSummaryInput(input, artifactLocators, workingMessages, allMessages);
-  const measured = await countSummaryInput(input, summaryInput);
-  if (measured.tokens <= input.capacityProfile.summaryInputTokens) {
-    return { artifactLocators, summaryInput: addSummaryEstimate(summaryInput, measured) };
-  }
+  const fit = async (candidate: ContextSummaryInput) => {
+    const measured = await countSummaryInput(input, candidate);
+    return measured.tokens <= input.capacityProfile.summaryInputTokens ? addSummaryEstimate(candidate, measured) : null;
+  };
+  const full = await fit({...base, messages: [...previous, ...history]});
+  if (full) return {transcriptLocators, progress, summaryInput: full};
 
-  while (workingMessages.length > 0) {
-    removeMessageGroup(workingMessages, 0);
-    summaryInput = createSummaryInput(input, artifactLocators, workingMessages, allMessages);
-    const measurement = await countSummaryInput(input, summaryInput);
-    if (measurement.tokens <= input.capacityProfile.summaryInputTokens) {
-      return { artifactLocators, summaryInput: addSummaryEstimate(summaryInput, measurement) };
-    }
+  const summaryInput = await fitRecentHistory(base, previous, history, fit);
+  if (summaryInput) return {transcriptLocators, progress, summaryInput};
+
+  // A single parallel exchange may exceed the entire budget. Preserve its
+  // attribution as data next to the actual user turn, never an orphaned result.
+  const last = history.at(-1);
+  if (last && user && transcriptLocators.length) {
+    const label = ToolMessage.isInstance(last)
+      ? [last.name, last.tool_call_id, last.status].filter(Boolean).join(' ') : last.type;
+    const minimal = {...base, messages: [...previous, user], itemChars: 128,
+      lastExchange: `${label}: ${last.text.slice(0, 256)} [excerpt, see transcript]`};
+    const fallback = await fit(minimal) ?? await fit({...minimal, compactDigest: true, artifactReferences: transcriptLocators});
+    if (fallback) return {transcriptLocators, progress, summaryInput: fallback};
   }
   throw new Error('context_summary_too_large');
+}
+
+// Shorten bulky payloads before sacrificing any history. Keep the digest
+// outside the sliding window and cut only between complete call groups.
+async function fitRecentHistory(
+  base: Omit<ContextSummaryInput, 'messages'>,
+  previous: readonly BaseMessage[],
+  history: readonly BaseMessage[],
+  fit: (input: ContextSummaryInput) => Promise<ContextSummaryInput | null>
+): Promise<ContextSummaryInput | null> {
+  const starts: number[] = [];
+  for (let i = 0; i < history.length;) {
+    starts.push(i);
+    i += messageGroupAt(history, i).length;
+  }
+  let low = 0, high = Math.max(0, starts.length - 1);
+  let best: ContextSummaryInput | null = null;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    const messages = [...previous, ...history.slice(starts[middle] ?? 0)];
+    const candidate = await fit({...base, messages, itemChars: 512});
+    if (candidate) {
+      best = candidate;
+      high = middle - 1;
+    } else low = middle + 1;
+  }
+  if (best) return best;
+  const minimal = {...base, artifactReferences: base.artifactReferences.slice(-1), itemChars: 128,
+    messages: [...previous, ...history.slice(starts.at(-1) ?? 0)]};
+  const fullDigest = await fit(minimal);
+  if (fullDigest || !previous.length) return fullDigest;
+  return fit({...minimal, compactDigest: true});
 }
 
 function persistTranscript(input: RunCompactionInput, messages: readonly BaseMessage[]): string {
@@ -508,21 +532,6 @@ function persistTranscript(input: RunCompactionInput, messages: readonly BaseMes
     content: serializeMessages(messages), kind: 'transcript',
     runId: input.runId, threadId: input.threadId, workspaceHash: input.workspaceHash
   }));
-}
-
-function createSummaryInput(
-  input: RunCompactionInput,
-  artifactReferences: readonly string[],
-  messages: readonly BaseMessage[],
-  allMessages: readonly BaseMessage[]
-): ContextSummaryInput {
-  return {
-    artifactReferences,
-    goal: inferGoal(allMessages),
-    messages,
-    userConstraints: collectContextRequirements(allMessages, input.readControlState()),
-    workspacePath: input.workspacePath
-  };
 }
 
 async function countSummaryInput(
@@ -571,8 +580,7 @@ function selectMessagesToSummarize(messages: readonly BaseMessage[]): BaseMessag
 async function enforceHardContextLimit(
   input: RunCompactionInput,
   pinned: ReturnType<typeof pinContextContractWithAudit>,
-  controlState: ContextControlState,
-  artifactLocators: readonly string[]
+  controlState: ContextControlState
 ): Promise<ReturnType<typeof pinContextContractWithAudit> & { tokens: number }> {
   const { messages } = pinned;
   const capacity = input.capacityProfile.modelInputTokens;
@@ -597,23 +605,16 @@ async function enforceHardContextLimit(
   // drops only under actual pressure, then charge the verified route to the same
   // budget. The scope/locator must be rechecked before flushing or checkpointing.
   const recoveryLocator = persistTranscript(input, messages.filter(message => removable.has(message)));
-  const pins = [...artifactLocators, recoveryLocator];
-  const withRecovery = pinContextContractWithAudit(messages, input.messages, controlState, pins, input.workspaceHash);
+  const withRecovery = pinContextContractWithAudit(messages, pinned.messages, controlState, [recoveryLocator],
+    input.workspaceHash, locators => archiveEvidence(input, locators));
   let compacted = withRecovery.messages;
   for (const group of groups) {
     const removed = new Set(group);
     compacted = compacted.filter(message => !removed.has(message));
     if (await input.countTokens(compacted) <= capacity) break;
   }
-  const final = pinContextContractWithAudit(compacted, input.messages, controlState, pins, input.workspaceHash);
-  return { ...final, tokens: await input.countTokens(final.messages) };
-}
-
-function removeMessageGroup(messages: BaseMessage[], index: number): void {
-  const group = new Set(messageGroupAt(messages, index));
-  for (let cursor = messages.length - 1; cursor >= 0; cursor -= 1) {
-    if (group.has(messages[cursor]!)) messages.splice(cursor, 1);
-  }
+  // Removed groups cannot contain human messages, contracts, or pending operations.
+  return { ...withRecovery, messages: compacted, tokens: await input.countTokens(compacted) };
 }
 
 function messageGroupAt(messages: readonly BaseMessage[], index: number): BaseMessage[] {
@@ -743,7 +744,7 @@ function findMaxIteration(messages: readonly BaseMessage[]): number {
 }
 
 function inferGoal(messages: readonly BaseMessage[]): string {
-  const firstHuman = messages.find((message) => message.type === 'human');
+  const firstHuman = messages.find((message) => message.type === 'human' && !isContextContract(message));
   if (firstHuman === undefined) {
     return 'Maintain Roc DeepAgents runtime context.';
   }

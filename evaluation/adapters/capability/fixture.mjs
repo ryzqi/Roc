@@ -412,7 +412,8 @@ export function capabilityEngineeringCompletion(body, _signal, binding = {}) {
       const nextRound = lastRound + 1;
       return call('ls', { path: `/workspace/round-${nextRound}` },
         `ROC_ENGINEERING_PROGRESS_LAST_ROUND=${nextRound}\n`
-        + `Observed calibration ${request.calibration} progress. `.repeat(request.repetitions), String(nextRound));
+        // Keep the fixed 14-round stress case above the summary threshold with script-aware token estimates.
+        + `Observed calibration ${request.calibration} progress. Preserve the public log for directory round-${nextRound} during recovery. `.repeat(request.repetitions), String(nextRound));
     }
     if (request.operation === 'context-offload' || request.operation === 'context-recover') {
       if (request.operation === 'context-offload') {
