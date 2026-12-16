@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { fail, hash } from './common.mjs';
 import { qasperDiagnostics } from '../analysis/qasper.mjs';
 
@@ -83,4 +82,3 @@ export function gradeQasper(task, output, { directory = null } = {}) {
       && evidenceF1(predicted, ref.evidence) === 1),
     diagnostics: qasperDiagnostics(task, result, metrics, reason, directory) };
 }
-export const loadQasper = path => importQasper(JSON.parse(readFileSync(path, 'utf8')));

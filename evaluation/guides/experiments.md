@@ -34,10 +34,10 @@ pnpm evaluate compare /absolute/baseline-run /absolute/candidate-run
 ROC_EVAL_BASELINE=/absolute/sealed-development-run
 pnpm evaluate inspect "$ROC_EVAL_BASELINE"
 mkdir -p evaluation/local
-cp evaluation/incident-analysis.example.json evaluation/local/incident-analysis.json
+cp evaluation/examples/incident-analysis.example.json evaluation/local/incident-analysis.json
 # 填写观察、证据和可证伪假设，再记录 incident。
 pnpm evaluate incident "$ROC_EVAL_BASELINE" --task ACTUAL_TASK_ID --repeat 0 --analysis evaluation/local/incident-analysis.json
-cp evaluation/experiment.example.json evaluation/local/experiment.json
+cp evaluation/examples/experiment.example.json evaluation/local/experiment.json
 # 填写实际 incidents、源码变化和门槛，在运行候选前冻结。
 pnpm evaluate experiment create "$ROC_EVAL_BASELINE" --spec evaluation/local/experiment.json
 ROC_EVAL_EXPERIMENT=/absolute/path/from-create
@@ -66,10 +66,10 @@ Fixed-contract 不允许 tools/schema/retrievalConfig 变化；评分器、评�
 
 ## 工具与检索消融
 
-[ablation 示例](../ablation.example.json) 使用 `kind:"ablation"`。旧套件可登记两臂完整 retrievalConfig 或全局 toolManifest/toolSchemaHash；模型、retrievalProvider、权限、外层策略、共有工具安全元数据、评分和最终答案合同仍冻结。BM25/hybrid seed 须已包含两臂相同 embedding 身份，不能从 null 后补。
+[ablation 示例](../examples/ablation.example.json) 使用 `kind:"ablation"`。旧套件可登记两臂完整 retrievalConfig 或全局 toolManifest/toolSchemaHash；模型、retrievalProvider、权限、外层策略、共有工具安全元数据、评分和最终答案合同仍冻结。BM25/hybrid seed 须已包含两臂相同 embedding 身份，不能从 null 后补。
 
 ```sh
-cp evaluation/ablation.example.json evaluation/local/ablation.json
+cp evaluation/examples/ablation.example.json evaluation/local/ablation.json
 # 填写 incidents、精确配置和门槛，准备与协议一致的两个 retrieval JSON。
 pnpm evaluate experiment create "$ROC_EVAL_BASELINE" --spec evaluation/local/ablation.json
 ROC_EVAL_ABLATION=/absolute/path/from-create
@@ -86,19 +86,19 @@ Runner 在首次请求和 resume 都核对实际逐题 manifest/schema。旧全�
 
 ## 两个 fresh arms 与采用
 
-Model-comparison 用 [model 示例](../model-experiment.example.json)，填宿主返回的完整公开身份、`allowedChanges=[]`，指标替换为 seed 实际 metrics。System-comparison 用同 schema 家族，设 kind、移除 models、填写 allowedChanges：保留 baseline checkout，在 candidate checkout 创建协议，分别用两份冻结源码执行。Ablation 使用同源码。
+Model-comparison 用 [model 示例](../examples/model-experiment.example.json)，填宿主返回的完整公开身份、`allowedChanges=[]`，指标替换为 seed 实际 metrics。System-comparison 用同 schema 家族，设 kind、移除 models、填写 allowedChanges：保留 baseline checkout，在 candidate checkout 创建协议，分别用两份冻结源码执行。Ablation 使用同源码。
 
 ```sh
-cp evaluation/model-experiment.example.json evaluation/local/model-experiment.json
+cp evaluation/examples/model-experiment.example.json evaluation/local/model-experiment.json
 # 按所选 kind 填写，在任一臂运行前 create。
 pnpm evaluate experiment create "$ROC_EVAL_BASELINE" --spec evaluation/local/model-experiment.json
 ROC_EVAL_EXPERIMENT=/absolute/path/from-create
 # 模型比较示例；数据、预算和其他控制项须与 seed 匹配。
-pnpm evaluate run --suite roc-capability --dataset "$ROC_EVAL_CAPABILITY_DATASET" --profile full --provider-id "$ROC_EVAL_BASELINE_PROVIDER" --model-id "$ROC_EVAL_BASELINE_MODEL" --provider-options evaluation/provider-options.example.json --experiment "$ROC_EVAL_EXPERIMENT" --experiment-arm baseline
-pnpm evaluate run --suite roc-capability --dataset "$ROC_EVAL_CAPABILITY_DATASET" --profile full --provider-id "$ROC_EVAL_CANDIDATE_PROVIDER" --model-id "$ROC_EVAL_CANDIDATE_MODEL" --provider-options evaluation/provider-options.example.json --experiment "$ROC_EVAL_EXPERIMENT" --experiment-arm candidate
+pnpm evaluate run --suite roc-capability --dataset "$ROC_EVAL_CAPABILITY_DATASET" --profile full --provider-id "$ROC_EVAL_BASELINE_PROVIDER" --model-id "$ROC_EVAL_BASELINE_MODEL" --provider-options evaluation/examples/provider-options.example.json --experiment "$ROC_EVAL_EXPERIMENT" --experiment-arm baseline
+pnpm evaluate run --suite roc-capability --dataset "$ROC_EVAL_CAPABILITY_DATASET" --profile full --provider-id "$ROC_EVAL_CANDIDATE_PROVIDER" --model-id "$ROC_EVAL_CANDIDATE_MODEL" --provider-options evaluation/examples/provider-options.example.json --experiment "$ROC_EVAL_EXPERIMENT" --experiment-arm candidate
 pnpm evaluate experiment assess "$ROC_EVAL_EXPERIMENT"
 pnpm evaluate compare /absolute/fresh-baseline /absolute/fresh-candidate --protocol "$ROC_EVAL_EXPERIMENT"
-cp evaluation/review.example.json evaluation/local/review.json
+cp evaluation/examples/review.example.json evaluation/local/review.json
 # 填写真实评审人、依据和已检查的 taskId/repeat。
 pnpm evaluate experiment decide "$ROC_EVAL_EXPERIMENT" --review evaluation/local/review.json
 ```

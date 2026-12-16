@@ -53,7 +53,7 @@ pnpm evaluate doctor
 pnpm evaluate prepare qasper
 ROC_EVAL_DATASET=/absolute/path/from-prepare
 pnpm evaluate run --suite qasper --dataset "$ROC_EVAL_DATASET" --profile fast --fixture
-pnpm evaluate run --suite qasper --dataset "$ROC_EVAL_DATASET" --profile smoke --provider-options evaluation/provider-options.example.json
+pnpm evaluate run --suite qasper --dataset "$ROC_EVAL_DATASET" --profile smoke --provider-options evaluation/examples/provider-options.example.json
 ```
 
 `prepare qasper --archive /absolute/archive.tgz` 可使用本地官方归档。保存 prepare 的实际输出路径。QASPER/Science 按 paper/repo 分组，RAG 按 source-connected clusters 隔离；公开数据的本地 holdout 不证明训练未见。
@@ -68,7 +68,7 @@ pnpm evaluate prepare rag-paper-qa --fixture
 pnpm evaluate prepare rag-retrieval --corpus evaluation/local/reviewed-corpus.json
 pnpm evaluate prepare rag-paper-qa --corpus evaluation/local/reviewed-corpus.json
 pnpm evaluate run --suite rag-retrieval --dataset /absolute/component-dataset --profile full --retrieval-options evaluation/local/retrieval-options.json
-pnpm evaluate run --suite rag-paper-qa --dataset /absolute/e2e-dataset --profile smoke --retrieval-options evaluation/local/retrieval-options.json --provider-options evaluation/provider-options.example.json
+pnpm evaluate run --suite rag-paper-qa --dataset /absolute/e2e-dataset --profile smoke --retrieval-options evaluation/local/retrieval-options.json --provider-options evaluation/examples/provider-options.example.json
 ```
 
 按目标选择 fixture 或审核语料，各 suite 使用自己的 prepare 输出。[配置 schema](../adapters/rag/environment.mjs) 仅接受 `mode: bm25|hybrid`、`rerank: none|semantic`。Fixture 只允许 BM25、无 reranker；hybrid/semantic 可能产生真实 embedding/rerank 调用。BM25 + none 的检索不调用模型。输入为冻结 text-native 文档及 UTF-16 locators，不评测 PDF 解析或任意外部检索。
@@ -104,7 +104,7 @@ pnpm evaluate prepare scienceagentbench --metadata evaluation/local/verified.jso
 pnpm evaluate run --suite scienceagentbench --dataset /absolute/path/from-prepare --profile smoke
 ```
 
-导入准备好的 ScienceAgentBench 元数据、原始 ZIP 和本地 recipe，不自动适配全部上游环境。ZIP 密码为 `scienceagentbench`；保留 revision/hash 和逐题许可，不分发解压数据。[Recipe 示例](../science-recipe.example.json) 区分 public、hidden、verifier、allowlist outputs 和五类 calibration，相对路径以 recipe 目录为准。
+导入准备好的 ScienceAgentBench 元数据、原始 ZIP 和本地 recipe，不自动适配全部上游环境。ZIP 密码为 `scienceagentbench`；保留 revision/hash 和逐题许可，不分发解压数据。[Recipe 示例](../examples/science-recipe.example.json) 区分 public、hidden、verifier、allowlist outputs 和五类 calibration，相对路径以 recipe 目录为准。
 
 Environment 显式使用 uv 和 `uv pip sync --require-hashes --link-mode copy` 安装完整固定依赖；标准库任务可省略 requirements。Python/uv 按[应用运行时清单](../../resources/research-runtime/python-tools.lock.json)核验，不接受 `--python` 覆盖。共享解释器/缓存位于仓库 `.runtime/python/`，环境位于 `evaluation/environments/`；run 不临时安装。旧回执不改写，版本不符拒绝加载；清理环境前检查保留 run/recipe 的引用。
 
@@ -118,7 +118,7 @@ Agent 经生产 ExecutionGrant 执行 `python solution.py`，grader 仅读 allow
 
 宿主只读 `ROC_DATA_ROOT` 或 `~/.roc` 的设置与加密凭据，`--roc-root` 可覆盖。凭据留在可信宿主内存；worker 不接触密钥、端点或隐藏答案。Electron 数据/日志使用评测临时目录。safeStorage 身份取应用名（当前 `roc`），`--app-name NAME` 显式覆盖，不自动尝试其他名称。
 
-请求复用应用工厂和配置，最多 4096 输出 tokens，更低的模型上限仍生效。[Provider options](../provider-options.example.json) 默认 256 KiB 输入/请求、120 秒/请求、300 秒/题；并发默认 2，范围 1–8。Manifest 保存配置摘要和限制，不存密钥；alias 漂移不能仅凭配置 hash 识别。
+请求复用应用工厂和配置，最多 4096 输出 tokens，更低的模型上限仍生效。[Provider options](../examples/provider-options.example.json) 默认 256 KiB 输入/请求、120 秒/请求、300 秒/题；并发默认 2，范围 1–8。Manifest 保存配置摘要和限制，不存密钥；alias 漂移不能仅凭配置 hash 识别。
 
 `--budget-options FILE` 与 provider-options.budget 合并冻结；chat/embedding/rerank 共用预算，dispatch 前持久化预留，无自动重试。冻结 USD pricing 与实际 usage 决定成本；缺失保留 null/unknown，不能通过相应 token/cost gate。没有 CPU、内存、能耗实测时不推算。
 

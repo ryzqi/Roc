@@ -56,7 +56,8 @@ Harness 的 smoke 为关键恢复子集各一次，fast 为全部案例各一次
 
 | 路径 | 内容与管理方式 |
 | --- | --- |
-| `lib/`、`adapters/`、`graders/`、`tests/` | 当前评测实现与合同回归 |
+| `lib/`、`adapters/`、`runtime/`、`graders/`、`analysis/`、`tests/` | 评测实现、运行环境、评分、诊断与合同回归 |
+| [examples/](examples/) | 实验、审核、模型参数与 ScienceAgentBench 配置示例 |
 | `tasks/`、`guides/`、`corpora/` | 任务、操作与来源合同；各脚本的 `.py.lock` 保留 |
 | `datasets/registry.json`、`datasets/sources.lock.json` | 跟踪入库的来源与数据定义 |
 | `reports/tool-inventory.json` | 当前工具注册基线，由生成器 `--check` 和单测读取，保留原字节 |
