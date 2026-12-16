@@ -45,6 +45,7 @@ test('read-only memory changes only framework guidance while preserving user tex
     [{ type: 'text', text: 'Base user text edit_file', cache_control: { type: 'ephemeral' } }]
   ]) {
     const input = request(content);
+    input.systemMessage = new SystemMessage({content, id: 'memory-block', name: 'policy', additional_kwargs: {retained: true}, response_metadata: {origin: 'test'}});
     const baseline = await original.wrapModelCall(input, passthrough);
     const result = await middleware.wrapModelCall(input, passthrough);
     const blocks = result.systemMessage.content;
@@ -59,6 +60,7 @@ test('read-only memory changes only framework guidance while preserving user tex
     assert.deepEqual({ ...after, text: '' }, { ...before, text: '' });
     assert.deepEqual(input.systemMessage.content, content);
     assert.deepEqual(result.state, input.state);
+    for (const key of ['id', 'name', 'additional_kwargs', 'response_metadata']) assert.deepEqual(result.systemMessage[key], input.systemMessage[key]);
   }
 });
 
@@ -85,11 +87,11 @@ test('writable chats also get concise, tool-neutral guidance without changing in
 test('capability-aware memory refreshes each invocation rather than reusing prior checkpoint contents', async () => {
   let reads = 0;
   const middleware = createCapabilityMemoryMiddleware({ downloadFiles: async paths => {
-    reads++; return await backend.downloadFiles(paths);
+    reads++; return paths.map(path => ({path, content: new TextEncoder().encode(reads === 1 ? memory : 'Updated memory'), error: null}));
   } }, [source]);
   const loaded = await middleware.beforeAgent({ messages: [] });
   assert.deepEqual(loaded, { memoryContents: { [source]: memory } });
-  assert.deepEqual(await middleware.beforeAgent({ ...loaded, messages: [] }), loaded);
+  assert.deepEqual(await middleware.beforeAgent({ ...loaded, messages: [] }), {memoryContents: {[source]: 'Updated memory'}});
   assert.equal(reads, 2);
 });
 
