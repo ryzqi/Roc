@@ -1,4 +1,5 @@
-import { isLangChainTool } from '@langchain/core/tools';
+import { z } from 'zod';
+import { isLangChainTool, tool } from '@langchain/core/tools';
 import { SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { StateBackend, createFilesystemMiddleware, createMemoryMiddleware, type FilesystemPermission, type FsToolName } from 'deepagents';
 import { createMiddleware, todoListMiddleware } from 'langchain';
@@ -19,7 +20,7 @@ export function createCapabilityTodoMiddleware(allowedTools: ReadonlySet<string>
 
 /** Only the delete callable is retained. StateBackend supplies no host FS access.
  * The capability service enforces workspace scope, empty directories and recovery points. */
-export function createNativeWorkspaceDelete(remove: (relativePath: string) => Promise<unknown>) {
+export function createWorkspaceDeleteTool(remove: (relativePath: string) => Promise<unknown>) {
   const backend = Object.assign(new StateBackend(), {
     async delete(path: string) {
       const relative = toWorkspaceRelativePath(path);
@@ -30,13 +31,17 @@ export function createNativeWorkspaceDelete(remove: (relativePath: string) => Pr
   const native = createFilesystemMiddleware({ backend, tools: ['read_file', 'delete'] })
     .tools?.find(candidate => candidate.name === 'delete');
   if (!isLangChainTool(native)) throw new Error('framework_delete_missing');
-  return async (file_path: string) => {
+  return tool(async ({file_path}) => {
     const result = await native.invoke({ file_path });
     if (!ToolMessage.isInstance(result)) throw new Error('framework_delete_result_missing');
     if (result.status === 'error') throw new Error(String(result.content));
     if (!result.metadata?.receipt) throw new Error('framework_delete_receipt_missing');
-    return result.metadata.receipt;
-  };
+    return JSON.stringify(result.metadata.receipt, null, 2);
+  }, {
+    name: 'delete_file',
+    description: '删除 /workspace/... 下的文件或空目录；先写恢复点，仅在确需删除时使用。',
+    schema: z.object({file_path: z.string().trim().min(1)})
+  });
 }
 
 export function createCapabilityFilesystemMiddleware(

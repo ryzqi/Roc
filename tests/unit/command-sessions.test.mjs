@@ -218,30 +218,34 @@ test('failed finalization is reconciliation-required, never successful completio
   assert.equal(f.db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'unknown');
 });
 
-test('native execute isolates concurrent command receipts and rejects direct writes', async () => {
+for (const [profile, name] of [
+  ['isolated_write', 'execute'], ['isolated_read', 'run_isolated_read_command'], ['trusted_host', 'run_trusted_host_command']
+]) test(`${name} binds the profile and isolates concurrent command receipts`, async () => {
   const calls = [];
   const execute = api.createRocCommandTool({executeAgentCommand: async input => {
     calls.push(input);
     return {sessionId: input.toolCallId, profile: input.profile, state: 'running',
       effectOutcome: 'pending', cancellationRequested: false};
-  }}, {name: 'execute', profile: 'isolated_write', description: 'fixture'});
-  const invoke = (id, command) => execute.invoke({type: 'tool_call', name: 'execute', id,
-    args: {command, cwd: id, wait: 'started'}}, {toolCallId: id});
+  }}, profile);
+  assert.equal(execute.name, name);
+  const invoke = (id, command, toolCallId = id) => execute.invoke({type: 'tool_call', name, id,
+    args: {command, cwd: id, wait: 'started'}}, {toolCallId});
   const results = await Promise.all(['one', 'two'].map(id => invoke(id, 'printf ok')));
   assert.deepEqual(results.map(message => JSON.parse(message.content).sessionId), ['one', 'two']);
   await assert.rejects(invoke('denied', 'rm file.txt'));
+  await assert.rejects(invoke('wrong', 'printf ok', 'other'), /command_call_mismatch/);
+  await assert.rejects(execute.invoke({command: 'printf ok'}), /command_call_mismatch/);
   assert.equal(calls.length, 2);
   for (const call of calls) {
     assert.equal(call.toolCallId, call.cwd);
     assert.equal(call.wait, 'started');
-    assert.equal(call.profile, 'isolated_write');
+    assert.equal(call.profile, profile);
   }
 });
 
 test('command sessions support wait without a timeout field', () => {
-  const options = {name: 'execute', profile: 'isolated_write', description: 'fixture'};
   const adapter = {executeAgentCommand: async input => input};
-  const current = api.createRocCommandTool(adapter, options);
+  const current = api.createRocCommandTool(adapter, 'isolated_write');
   assert.equal(current.schema.parse({command: 'printf ok'}).wait, 'completion');
   assert.equal(current.schema.safeParse({command: 'printf ok', timeout: 1}).success, false);
   assert.equal(current.schema.parse({command: 'printf ok', wait: 'started'}).wait, 'started');

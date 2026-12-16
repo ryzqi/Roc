@@ -169,11 +169,12 @@ async function installedVersion(packageName) {
 function implementationInfo(api, tool, source, framework) {
   if (source === 'mcp') return {kind: 'external-mcp'};
   if (tool.name === 'task') return {kind: 'framework-native', factory: 'deepagents.createSubAgentMiddleware'};
+  if (tool.name === 'execute') return {kind: 'roc-domain', factory: '@langchain/core.tool',
+    reason: 'isolated command sessions and durable receipts'};
   const native = framework.find(candidate => candidate.name === (tool.name === 'delete_file' ? 'delete' : tool.name));
   if (!native) return {kind: 'roc-domain'};
   const reason = {
     edit_file: 'atomic multi-edit and version checks',
-    execute: 'isolated command sessions and durable receipts',
     delete_file: 'workspace recovery receipts'
   }[tool.name];
   const schemaChanged = schemaRecord(api, native).schemaHash !== schemaRecord(api, tool).schemaHash;

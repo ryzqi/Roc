@@ -55,9 +55,14 @@ test('callable origin distinguishes native tools, adapters, domain tools and MCP
     assert.equal(origins.get(name).kind, 'framework-native', name);
   }
   assert.equal(origins.get('delete_file').nativeName, 'delete');
-  for (const name of ['edit_file', 'execute']) {
-    assert.equal(origins.get(name).kind, 'framework-adapter');
-    assert.equal(origins.get(name).schemaChanged, true);
+  assert.equal(origins.get('edit_file').kind, 'framework-adapter');
+  assert.equal(origins.get('edit_file').schemaChanged, true);
+  assert.equal(origins.get('execute').kind, 'roc-domain');
+  const exposesExecute = a => a.rounds.some(round => round.visibleTools.some(tool => tool.name === 'execute'));
+  assert.ok(exposesExecute(agent('chat/full')));
+  for (const child of scenario('chat/full').agents.slice(1)) {
+    assert.equal(exposesExecute(child), false, child.name);
+    assert.ok(!child.tools.some(t => t.name === 'execute' && t.registered), child.name);
   }
 });
 

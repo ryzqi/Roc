@@ -38,7 +38,7 @@ import { createBackgroundTaskTools } from '../../services/deep-agent/background-
 import { createResolveBackgroundTaskTimeTool } from '../../services/deep-agent/background-task-time-tool';
 import { createBackend } from '../../services/deep-agent/backend';
 import { createAskUserTool } from '../../services/deep-agent/ask-user-tool';
-import { createNativeWorkspaceDelete } from '../../services/deep-agent/framework-capability-middleware';
+import { createWorkspaceDeleteTool } from '../../services/deep-agent/framework-capability-middleware';
 import { createRocCommandSessionTools, createRocCommandTool } from '../../services/deep-agent/command-tool';
 import { requirePreparedToolExecutionPath } from '../../services/deep-agent/prepared-tool-effect';
 import { CommandSessions } from '../../services/deep-agent/command-sessions';
@@ -477,14 +477,11 @@ async function createExecutorTools(input: {
     return {runTools: [webSearchTool, webReadTool, askUserTool, ...mcpTools]};
   }
   const manifestToolNames = new Set(input.capabilityManifest.tools.map((tool) => tool.modelVisibleName));
-  const shellProfiles = (['isolated_write', 'isolated_read', 'trusted_host'] as const satisfies readonly RocCommandProfile[])
-    .map((profile) => ({ profile, name: ROC_COMMAND_TOOL_CONTRACTS[profile].name,
-      description: ROC_COMMAND_TOOL_CONTRACTS[profile].modelDescription }));
-  const shellTools = input.shellExecutionAdapter === undefined
-    ? []
-    : shellProfiles
-        .filter(({ name }) => manifestToolNames.has(name))
-        .map((profile) => createRocCommandTool(input.shellExecutionAdapter!, profile));
+  const shellProfiles = ['isolated_write', 'isolated_read', 'trusted_host'] as const satisfies readonly RocCommandProfile[];
+  const adapter = input.shellExecutionAdapter;
+  const shellTools = adapter ? shellProfiles
+    .filter(profile => manifestToolNames.has(ROC_COMMAND_TOOL_CONTRACTS[profile].name))
+    .map(profile => createRocCommandTool(adapter, profile)) : [];
   const commandSessionTools = input.shellExecutionAdapter === undefined ? []
     : createRocCommandSessionTools(input.shellExecutionAdapter).filter(tool => manifestToolNames.has(tool.name));
   const selfConfigTools = manifestToolNames.has('roc_self_config')
@@ -500,7 +497,8 @@ async function createExecutorTools(input: {
       webReadTool,
       askUserTool,
       ...createManifestAuthorizedBackgroundTaskTools(input),
-      createDeleteFileTool(input.capabilities),
+      createWorkspaceDeleteTool(relativePath =>
+        input.capabilities.invoke<{relativePath: string}, FileDeleteResult>('files.delete', {relativePath})),
       ...selfConfigTools,
       ...shellTools,
       ...commandSessionTools,
@@ -782,21 +780,6 @@ async function confirmSelfConfigDryRun(
     cancelLabel: '取消'
   });
   return result.confirmed;
-}
-
-function createDeleteFileTool(capabilities: RocCapabilityRegistry): StringDynamicStructuredTool {
-  let remove: ReturnType<typeof createNativeWorkspaceDelete> | undefined;
-  const schema = z.object({ file_path: z.string().trim().min(1) });
-  return new DynamicStructuredTool<typeof schema, { file_path: string }, { file_path: string }, string>({
-    name: 'delete_file',
-    description: '删除 /workspace/... 下的文件或空目录；先写恢复点，仅在确需删除时使用。',
-    schema,
-    func: async request => {
-      remove ??= createNativeWorkspaceDelete(relativePath =>
-        capabilities.invoke<{ relativePath: string }, FileDeleteResult>('files.delete', { relativePath }));
-      return JSON.stringify(await remove(request.file_path), null, 2);
-    }
-  });
 }
 
 function createRuntimeBackend(input: {

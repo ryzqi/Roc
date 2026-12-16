@@ -573,11 +573,9 @@
       ],
       "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
       "implementation": {
-        "factory": "deepagents.createFilesystemMiddleware",
-        "kind": "framework-adapter",
-        "nativeName": "execute",
-        "reason": "isolated command sessions and durable receipts",
-        "schemaChanged": true
+        "factory": "@langchain/core.tool",
+        "kind": "roc-domain",
+        "reason": "isolated command sessions and durable receipts"
       },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",

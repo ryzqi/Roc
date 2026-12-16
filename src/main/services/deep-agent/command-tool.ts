@@ -1,12 +1,11 @@
-import { StateBackend, createFilesystemMiddleware } from 'deepagents';
-import { DynamicStructuredTool, tool, type ToolRuntime } from '@langchain/core/tools';
+import { tool, type ToolRuntime } from '@langchain/core/tools';
 import { z } from 'zod';
 import {
   evaluateShellPolicy,
   ROC_SHELL_COMMAND_SCHEMA_DESCRIPTION,
   ROC_SHELL_CWD_SCHEMA_DESCRIPTION
 } from './shell-policy-core';
-import { ROC_COMMAND_TOOL_CONTRACTS, type RocCommandProfile, type RocCommandToolName } from './command-tool-contract';
+import { ROC_COMMAND_TOOL_CONTRACTS, type RocCommandProfile } from './command-tool-contract';
 import type { AgentExecuteAdapter, StringDynamicStructuredTool } from './types';
 import {commandSessionViewSchema} from './command-session-store';
 import {defineToolResult} from './tools/definitions/result-contract';
@@ -28,66 +27,21 @@ export const ROC_COMMAND_CANCEL_SCHEMA = z.object({
 export const ROC_COMMAND_READ_DESCRIPTION = 'Read a command session in this run, or wait for its actual termination. Running means no final result is available; not_started means the command was never dispatched; unknown requires reconciliation. Never replay the original command to poll it.';
 export const ROC_COMMAND_CANCEL_DESCRIPTION = 'Request cancellation of a command session in this run. Cancellation does not roll back effects or prove termination; use read_command to inspect the resulting state.';
 
-export type RocCommandToolOptions = {
-  name: RocCommandToolName;
-  profile: RocCommandProfile;
-  description: string;
-};
-
 export function createRocCommandTool(
   adapter: AgentExecuteAdapter,
-  options: RocCommandToolOptions
+  profile: RocCommandProfile
 ): StringDynamicStructuredTool {
-  if (options.name !== ROC_COMMAND_TOOL_CONTRACTS[options.profile].name) {
-    throw new Error('command_tool_profile_mismatch');
-  }
-  const inputSchema = ROC_COMMAND_SESSION_SCHEMA;
-  const dispatch = async (request: z.output<typeof inputSchema>, toolCallId: string) => {
-    const verdict = evaluateShellPolicy({ profile: options.profile, command: request.command, cwd: request.cwd });
-    if (verdict.verdict === 'deny') {
-      throw new Error(verdict.message);
+  const {name, modelDescription} = ROC_COMMAND_TOOL_CONTRACTS[profile];
+  return sessionResult.bind(tool(async ({command, cwd, wait}, runtime: ToolRuntime) => {
+    const toolCallId = runtime.toolCallId ?? runtime.toolCall?.id;
+    if (!toolCallId?.trim() || (runtime.toolCall && (runtime.toolCall.name !== name || runtime.toolCall.id !== toolCallId))) {
+      throw new Error('command_call_mismatch');
     }
-    const result = await adapter.executeAgentCommand({
-      command: request.command,
-      cwd: request.cwd,
-      toolCallId,
-      profile: options.profile,
-      wait: request.wait
-    });
+    const verdict = evaluateShellPolicy({profile, command, cwd});
+    if (verdict.verdict === 'deny') throw new Error(verdict.message);
+    const result = await adapter.executeAgentCommand({command, cwd, toolCallId, profile, wait});
     return JSON.stringify(sessionResult.parse(result), null, 2);
-  };
-
-  if (options.name === 'execute') {
-    // The native backend gets only command. Bind cwd, wait and the grant ID to
-    // this invocation, never to mutable state shared across concurrent calls.
-    const native = createFilesystemMiddleware({
-      tools: ['read_file', 'execute'],
-      customToolDescriptions: {execute: options.description},
-      backend: runtime => {
-        const call = z.object({id: z.string().min(1), name: z.literal('execute'), args: inputSchema})
-          .parse('toolCall' in runtime ? runtime.toolCall : undefined);
-        return Object.assign(new StateBackend(), {
-          id: 'roc-isolated-write',
-          async execute(command: string) {
-            if (command !== call.args.command) throw new Error('command_call_mismatch');
-            const output = await dispatch(call.args, call.id);
-            // The durable JSON receipt contains exitCode and truncation. Keep it parseable.
-            return {output, exitCode: null, truncated: false};
-          }
-        });
-      }
-    }).tools?.find(candidate => candidate.name === 'execute');
-    if (!(native instanceof DynamicStructuredTool)) throw new Error('framework_execute_missing');
-    native.schema = inputSchema;
-    return sessionResult.bind(native);
-  }
-
-  const runtimeTool = tool(async (request, runtime: ToolRuntime) => dispatch(request, runtime.toolCallId), {
-    name: options.name,
-    description: options.description,
-    schema: inputSchema
-  });
-  return sessionResult.bind(runtimeTool);
+  }, {name, description: modelDescription, schema: ROC_COMMAND_SESSION_SCHEMA}));
 }
 
 export function createRocCommandSessionTools(adapter: AgentExecuteAdapter): StringDynamicStructuredTool[] {

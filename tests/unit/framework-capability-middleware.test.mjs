@@ -16,7 +16,7 @@ const root = testArtifacts('framework-capability');
 const packages = JSON.parse(readFileSync('package.json', 'utf8'));
 const options = { platform: 'node', tempDir: root,
   external: [...Object.keys(packages.dependencies), ...Object.keys(packages.devDependencies)] };
-const { createNativeWorkspaceDelete, createCapabilityFilesystemMiddleware, createCapabilityMemoryMiddleware, createCapabilityTodoMiddleware } = await importTypeScriptModule(
+const { createWorkspaceDeleteTool, createCapabilityFilesystemMiddleware, createCapabilityMemoryMiddleware, createCapabilityTodoMiddleware } = await importTypeScriptModule(
   'src/main/services/deep-agent/framework-capability-middleware.ts', options);
 const { createEffectiveToolPolicy, createRocToolExposureMiddleware, createProviderDiscoveryMiddleware } = await importTypeScriptModule(
   'src/main/services/deep-agent/model-tool-exposure.ts', options);
@@ -134,11 +134,13 @@ test('native tool search reaches the official SDK payload with only authorized t
 
 test('native delete preserves recovery receipts, validates routes and propagates file service rejection', async () => {
   const calls = [];
-  const remove = createNativeWorkspaceDelete(async path => {
+  const deletion = createWorkspaceDeleteTool(async path => {
     calls.push(path);
     if (path === 'not-empty') throw new Error('delete_file_target_not_empty');
     return {path, recoveryPoint: {id: path}};
   });
+  assert.equal(deletion.name, 'delete_file');
+  const remove = async file_path => JSON.parse(await deletion.invoke({file_path}));
   for (const path of ['/memory/private', '/skills/abc', '/workspace/', '/workspace/../outside', 'relative']) {
     await assert.rejects(remove(path));
   }
