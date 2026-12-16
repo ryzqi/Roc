@@ -1,5 +1,6 @@
 import { ToolMessage, type BaseMessage } from '@langchain/core/messages';
-import { createMiddleware } from 'langchain';
+import { createMiddleware, providerToolSearchMiddleware } from 'langchain';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { tool } from '@langchain/core/tools';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode } from '../../../shared/types';
 import { refreshToolPrompt } from './context/prompt-blocks';
@@ -10,7 +11,7 @@ import { PAPER_DEEP_TOOL_DESCRIPTORS } from '../../plugins/agent/paper-deep-tool
 import { WRITING_TOOL_DESCRIPTORS } from '../../plugins/agent/writing-tools';
 import { createRuntimeToolCatalog, describeCatalogTool, type CatalogCandidate } from './tools/runtime-catalog';
 import type { ToolCatalog } from './tools/catalog';
-import { createDynamicToolMenu, orderModelToolList } from './tools/dynamic-menu';
+import { CORE_TOOLS, createDynamicToolMenu, orderModelToolList } from './tools/dynamic-menu';
 import type { DenseEmbeddingAdapter } from './tools/discovery';
 import { createToolRolePolicy, type ToolRole, type ToolRoleReceipt } from './tools/roles';
 import { readToolRoleExecution, type ToolRoleExecution } from './tools/role-execution';
@@ -63,11 +64,42 @@ export function createRocPlanRuntimeToolGuardMiddleware() {
 
 export type EffectiveToolPolicy = ReturnType<typeof createEffectiveToolPolicy>;
 
+// Compatible gateways often identify as ChatOpenAI/ChatAnthropic without implementing
+// server tools. Only use the native protocol on verified endpoints and model families.
+function supportsNativeDiscovery(model?: BaseChatModel): boolean {
+  if (!model || typeof model.getName !== 'function' || !('model' in model) || typeof model.model !== 'string') return false;
+  if (model.getName() === 'ChatAnthropic' && 'apiUrl' in model) {
+    return (model.apiUrl === 'https://api.anthropic.com' || model.apiUrl === 'https://api.anthropic.com/') &&
+      /^claude-(?:(?:sonnet|opus)-4|haiku-4-5)(?:-|$)/u.test(model.model);
+  }
+  if (model.getName() !== 'ChatOpenAI' || !('clientConfig' in model)) return false;
+  const config = model.clientConfig;
+  return !!config && typeof config === 'object' && 'baseURL' in config &&
+    (config.baseURL === 'https://api.openai.com/v1' || config.baseURL === 'https://api.openai.com/v1/') &&
+    /^gpt-5\.[4-9](?:-\d{4}-\d{2}-\d{2})?$/u.test(model.model);
+}
+
+// Install after Roc's schema accounting. Provider-side search is a server tool
+// without a client schema, and must never become a local dispatch target.
+export function createProviderDiscoveryMiddleware() {
+  return createMiddleware({
+    name: 'ProviderToolSearch',
+    wrapModelCall: (request, handler) => {
+      const searchableTools = request.tools.flatMap(tool =>
+        typeof tool.name === 'string' && !CORE_TOOLS.has(tool.name) ? [tool.name] : []);
+      if (!searchableTools.length) return handler(request);
+      const native = providerToolSearchMiddleware({searchableTools});
+      if (!native.wrapModelCall) throw new Error('framework_tool_search_missing');
+      return native.wrapModelCall(request, handler);
+    }
+  });
+}
+
 export function createEffectiveToolPolicy(
   manifest: RunCapabilityManifestV1,
   scope: RunCapabilityExecutionScopeV1,
   mode: RunExecutionMode,
-  options: {allowedToolNames?: readonly string[]; dense?: DenseEmbeddingAdapter; signal?: AbortSignal;
+  options: {model?: BaseChatModel; allowedToolNames?: readonly string[]; dense?: DenseEmbeddingAdapter; signal?: AbortSignal;
     role?: ToolRole; roleCatalog?: ToolCatalog} = {}
 ) {
   if (options.role !== undefined && scope !== 'subagent') throw new Error('tool_role_scope_invalid');
@@ -84,6 +116,13 @@ export function createEffectiveToolPolicy(
   const allowedTools = mode === 'plan'
     ? new Set([...authorizedTools].filter(isPlanModeModelVisibleToolName))
     : authorizedTools;
+  // Research menus enforce prerequisites and frozen handles that provider search cannot express.
+  const providerSearch = scope === 'main' && allowedTools.has('tool_search') && supportsNativeDiscovery(options.model) &&
+    !manifest.tools.some(t => t.canonicalIdentity.startsWith('research:') || t.modelVisibleName === 'tool_search_tool_bm25');
+  if (providerSearch) {
+    allowedTools.delete('tool_search');
+    authorizedTools.delete('tool_search');
+  }
   const route = scope === 'main' && mode === 'run' ? createResearchToolRouter(manifest) : undefined;
   const createState = () => ({catalog: undefined as ToolCatalog | undefined,
     resultContracts: new Map<string, ToolResultContract>(),
@@ -105,6 +144,7 @@ export function createEffectiveToolPolicy(
   const observedVersions = new Map<string, string>();
   return {
     scope,
+    providerSearch,
     rolePolicy,
     contracts,
     authorizedTools,
@@ -198,8 +238,7 @@ function readToolName(tool: unknown): string | null {
   if (tool === null || typeof tool !== 'object') {
     return null;
   }
-  const name = Reflect.get(tool, 'name');
-  return typeof name === 'string' ? name : null;
+  return 'name' in tool && typeof tool.name === 'string' ? tool.name : null;
 }
 
 function readToolCallId(id: string | undefined): string {

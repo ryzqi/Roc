@@ -365,7 +365,7 @@ export async function runBenchmark(requested = {}, { openModel = openRocModel, p
         manifest.datasetIdentity = dataset.manifest.identity; manifest.datasetProvenance = dataset.manifest.provenance;
         manifest.dataset = { path: dataset.root, identity: dataset.manifest.identity };
         if (isCapability(options.suite)) {
-          manifest.permissions.externalExecution = selected.some(task => task.environment.tools.includes('run_shell_command'))
+          manifest.permissions.externalExecution = selected.some(task => task.environment.tools.includes('execute'))
             ? 'verified-fixed-python-entrypoint' : 'none';
           manifest.taskApplicationContracts = benchmarkApplicationContracts(options.suite, selected);
           manifest.capabilityResearch = benchmarkResearchContracts(options.suite, selected);

@@ -42,7 +42,7 @@ const executionGrantBindingSchema = z.object({
   runId: z.string().min(1),
   threadId: z.string().min(1),
   toolCallId: z.string().min(1),
-  toolName: z.enum(['run_shell_command', 'run_isolated_read_command', 'run_trusted_host_command']),
+  toolName: z.enum(['execute', 'run_isolated_read_command', 'run_trusted_host_command']),
   profile: z.enum(['isolated_read', 'isolated_write', 'trusted_host']),
   workspacePath: z.string().min(1),
   command: z.string().trim().min(1).max(16384),

@@ -7,7 +7,7 @@ import { loadPython, runPython } from './local-python.mjs';
 export const hostExecutionEvidence = Symbol('hostExecutionEvidence');
 
 export function scienceInput(task) {
-  return { kind: 'scienceagentbench', files: {}, prompt: `${task.visible.prompt}\n\nDomain context: ${task.visible.domainKnowledge}\n\nUse Roc file tools under /workspace. Write /workspace/solution.py and run exactly "python solution.py" with run_shell_command. The Python process cwd is the actual local workspace; use relative filesystem paths in Python (not /workspace absolute paths). Generate the requested output files. No network, subprocesses or package installation is available. Finish with a short JSON status.` };
+  return { kind: 'scienceagentbench', files: {}, prompt: `${task.visible.prompt}\n\nDomain context: ${task.visible.domainKnowledge}\n\nUse Roc file tools under /workspace. Write /workspace/solution.py and run exactly "python solution.py" with execute. The Python process cwd is the actual local workspace; use relative filesystem paths in Python (not /workspace absolute paths). Generate the requested output files. No network, subprocesses or package installation is available. Finish with a short JSON status.` };
 }
 export async function sciencePreflight(dataset, tasks, runDirectory, signal) {
   const identities = {}, calibration = [];

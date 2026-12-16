@@ -155,7 +155,7 @@ test('broker rejects a forged manifest even if the caller supplies a valid run i
   try {
     const broker = new api.ExecutionGrantBroker(f.agentDb);
     assert.equal(broker.authorizeResearchStage(f.run).runId, f.run.id);
-    assert.throws(() => broker.authorizeResearchStage({...f.run, toolNames: [...f.run.toolNames, 'run_shell_command']}), /grant_manifest_mismatch/);
+    assert.throws(() => broker.authorizeResearchStage({...f.run, toolNames: [...f.run.toolNames, 'execute']}), /grant_manifest_mismatch/);
     assert.throws(() => broker.authorizeResearchStage({...f.run, projectId: 'other-project'}), /grant_binding_invalid/);
   } finally {f.close();}
 });

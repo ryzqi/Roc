@@ -147,7 +147,7 @@ property(['a09d63e'], 'shell policy classifies command positions and reports the
   fc.constantFrom('isolated_read', 'isolated_write', 'trusted_host'), identifier,
   fc.constantFrom('rm', 'touch', 'mkdir', 'cp', 'mv'), fc.constantFrom('; ', ' && ', '\n', ' | ')
 ], (profile, name, mutation, separator) => {
-  const tool = {isolated_read: 'run_isolated_read_command', isolated_write: 'run_shell_command', trusted_host: 'run_trusted_host_command'}[profile];
+  const tool = {isolated_read: 'run_isolated_read_command', isolated_write: 'execute', trusted_host: 'run_trusted_host_command'}[profile];
   for (const command of [`cat ${name}`, `ls ${name}`, `git ls-files ${name}`, `rg 'mention rm ${name}'`,
     `git commit -m 'mention ${mutation} ${name}'`]) {
     assert.deepEqual(shell.evaluateShellPolicy({profile, command}), {verdict: 'allow'});

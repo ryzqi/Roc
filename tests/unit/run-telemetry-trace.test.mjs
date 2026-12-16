@@ -314,7 +314,11 @@ test('real SQLite defaults legacy rows, rejects corruption and deletes trace wit
     const resumed = accumulator(loaded);
     resumed.observeModelInvocation(modelObservation(), 20);
     repository.save(resumed.snapshot(), '2026-10-31T00:00:00.000Z');
+    db.prepare("INSERT INTO agent_calls (run_id,call_id,execution_kind,kind,input_hash,reserved_tokens,state,envelope_json,created_at) VALUES (?, 'call', 'chat', 'tool', 'hash', 0, 'settled', '{}', 'now')").run(run.id);
+    db.prepare("INSERT INTO agent_tool_progress (run_id,fingerprint) VALUES (?, 'progress')").run(run.id);
     new AgentTaskHistoryContract(db).deleteThread(run.threadId);
+    assert.equal(db.prepare('SELECT COUNT(*) FROM agent_calls WHERE run_id=?').pluck().get(run.id), 0);
+    assert.equal(db.prepare('SELECT COUNT(*) FROM agent_tool_progress WHERE run_id=?').pluck().get(run.id), 0);
     assert.equal(repository.get(run.id), null);
     assert.equal(db.prepare('SELECT COUNT(*) FROM agent_threads').pluck().get(), 0);
   } finally {

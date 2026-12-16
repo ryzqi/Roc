@@ -75,7 +75,7 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
         <p className="break-all py-2 text-xs tabular-nums text-ink-muted">草稿修订 r{data.page.revision}</p>
       </ToolPopover>
       {writable && onAskAssistant && <button className={button} disabled={locked} onClick={() => onAskAssistant(
-        `请用 research_wiki_read 读取当前项目的 Wiki 页面 ${pageId}（${data.page.title}），核对 lint 与原始证据后综合主题草稿。每个事实注明原始 evidenceId；过期依据先回原文检索。可用 research_wiki_draft 保存生成章节，保留人工章节，不确认科学支持。`)}>交给助手综合</button>}
+        `请用 research_wiki_read_content（view=page）读取当前项目的 Wiki 页面 ${pageId}（${data.page.title}），核对 lint 与原始证据后综合主题草稿。每个事实注明原始 evidenceId；过期依据先回原文检索。可用 research_wiki_draft 保存生成章节，保留人工章节，不确认科学支持。`)}>交给助手综合</button>}
     </div>
     <WikiReadingGuide projectId={projectId} data={data} disabled={locked || page.status !== 'ready'} onAskAssistant={onAskAssistant}
       onInspectSection={(id, index) => {setSectionOffset(() => Math.floor(index / 10) * 10); setSectionFocus(id);}}/>
@@ -92,9 +92,9 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
       <h3 className="inline-flex flex-wrap gap-x-2"><span>来源待处理</span><span className="tabular-nums text-ink-muted">{checks.length} 项</span></h3>
       <ul className="max-h-40 overflow-auto text-xs">{checks.map(issue => <li key={`${issue.code}:${issue.message}`} className="break-words py-1">{issue.message}</li>)}</ul>
     </section>}
-    {edit !== null ? <WikiSectionEditor client={client} projectId={projectId} data={edit.page} section={edit.section} writable={writable}
-      onClose={() => setEdit(null)} onSaved={() => {setEdit(null); page.reload(); onChanged();}}/> :
-      <div>{data.current?.sections.slice(sectionOffset, sectionOffset + 10).map(section => <section key={section.id} className="knowledge-section">
+    {edit !== null && <WikiSectionEditor client={client} projectId={projectId} data={edit.page} section={edit.section} writable={writable}
+      onClose={() => setEdit(null)} onSaved={() => {setEdit(null); page.reload(); onChanged();}}/>}
+    {edit === null && <div>{data.current?.sections.slice(sectionOffset, sectionOffset + 10).map(section => <section key={section.id} className="knowledge-section">
         <div className="flex flex-wrap items-start justify-between gap-2"><h3 tabIndex={-1}
           ref={node => {if (node) sectionHeadings.current.set(section.id, node); else sectionHeadings.current.delete(section.id);}}
           className="min-w-0 flex-1 break-words text-[length:var(--font-h3-size)] font-semibold">{section.title}</h3>
@@ -112,7 +112,7 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
           <button className={button} disabled={pending} onClick={() => onAskAssistant(
             `请为此 Wiki 章节补充新论文来源。当前操作上下文：${JSON.stringify({projectId, pageId,
               sectionIds: [section.id], expectedRevision: data.page.revision, expectedBasisDigest: data.basisDigest,
-              existingPaperKnowledgeSources: section.paperKnowledgeSources})}。先用 research_wiki_read 核对当前修订，读取相关新论文已发布的科研知识代次；` +
+              existingPaperKnowledgeSources: section.paperKnowledgeSources})}。先用 research_wiki_read_content（view=page）核对当前修订，读取相关新论文已发布的科研知识代次；` +
             '若来源或目标不明确，先询问我。调用 research_wiki_update_sources 仅更新此节的 paperKnowledgeSources，保留人工章节和历史修订。' +
             '依据更新收据中的最新 revision 与 basisDigest 调用 research_wiki_resynthesize，仅重建此节。展示原始来源、未解决问题与未人工审核状态。'
           )}>用新论文更新此节</button>}
@@ -123,7 +123,7 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
             <div className="knowledge-section-body" data-testid="wiki-section-body"><LazyBoundary fallback={<p className="whitespace-pre-wrap">{section.body}</p>}><ScientificMarkdown text={section.body}/></LazyBoundary></div>
           </TechnicalDetails>
         </> : <div className="knowledge-section-body" data-testid="wiki-section-body"><LazyBoundary fallback={<p className="whitespace-pre-wrap">{section.body}</p>}><ScientificMarkdown text={section.body}/></LazyBoundary></div>}
-        {page.status !== 'ready' ? null : <>
+        {page.status === 'ready' && <>
           {section.scientificStatements?.map((statement, index) => <ScientificStatementReference
             key={`${statementReferenceKey(statement)}:${index}`} client={client} projectId={projectId} statement={statement}/>)}
           {section.paperKnowledgeSources?.map(source => <ScientificPaperSourceReference

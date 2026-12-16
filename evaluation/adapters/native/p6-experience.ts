@@ -518,9 +518,9 @@ function verifyPilotProductPath(directory: string): Record<string, unknown> {
   const full = manifestOf([
     tool({ identity: 'builtin:read_file', name: 'read_file', scope: 'workspace', effectClass: 'none' }),
     tool({ identity: 'builtin:delete_file', name: 'delete_file', scope: 'workspace', effectClass: 'workspace_mutation' }),
-    tool({ identity: 'builtin:run_shell_command', name: 'run_shell_command', scope: 'workspace', effectClass: 'host_execution' }),
+    tool({ identity: 'builtin:execute', name: 'execute', scope: 'workspace', effectClass: 'host_execution' }),
     tool({ identity: 'builtin:web_read', name: 'web_read', scope: 'network', effectClass: 'network_read' }),
-    tool({ identity: 'research:research_overview', name: 'research_overview', scope: 'app', effectClass: 'none' })
+    tool({ identity: 'research:research_project_status', name: 'research_project_status', scope: 'app', effectClass: 'none' })
   ]);
   assert.equal(isRunCapabilityManifestIntegrityValid(full), true);
 
@@ -530,7 +530,7 @@ function verifyPilotProductPath(directory: string): Record<string, unknown> {
   assert.deepEqual(derived.effectClasses, ['host_execution', 'network_read', 'workspace_mutation']);
 
   const readOnly = restrictManifestForPilot(full, 'read-only');
-  assert.deepEqual(readOnly.removedTools, ['delete_file', 'run_shell_command', 'web_read']);
+  assert.deepEqual(readOnly.removedTools, ['delete_file', 'execute', 'web_read']);
   assert.notEqual(readOnly.manifest.manifestHash, full.manifestHash);
   assert.equal(isRunCapabilityManifestIntegrityValid(readOnly.manifest), true);
   // A restricted manifest no longer requests anything its profile denies, so the decision is coherent.
@@ -539,7 +539,7 @@ function verifyPilotProductPath(directory: string): Record<string, unknown> {
   assert.deepEqual(revisited.effectClasses, []);
 
   const lowSideEffect = restrictManifestForPilot(full, 'low-side-effect');
-  assert.deepEqual(lowSideEffect.removedTools, ['run_shell_command', 'web_read']);
+  assert.deepEqual(lowSideEffect.removedTools, ['execute', 'web_read']);
   assert.equal(isRunCapabilityManifestIntegrityValid(lowSideEffect.manifest), true);
 
   // Nothing to remove keeps the exact object, so a non-pilot run's previewed hash cannot drift.
@@ -675,7 +675,7 @@ async function verifyPilotDispatch(directory: string): Promise<Record<string, un
     tools: [
       tool({ identity: 'builtin:read_file', name: 'read_file', scope: 'workspace', effectClass: 'none' }),
       tool({ identity: 'builtin:delete_file', name: 'delete_file', scope: 'workspace', effectClass: 'workspace_mutation' }),
-      tool({ identity: 'builtin:run_shell_command', name: 'run_shell_command', scope: 'workspace', effectClass: 'host_execution' }),
+      tool({ identity: 'builtin:execute', name: 'execute', scope: 'workspace', effectClass: 'host_execution' }),
       tool({ identity: 'builtin:web_read', name: 'web_read', scope: 'network', effectClass: 'network_read' })
     ],
     skills: [],

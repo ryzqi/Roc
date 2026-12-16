@@ -8,7 +8,7 @@ export const ROC_COMMAND_TOOL_CONTRACTS = {
     cardDescription: '在工作区只读、网络禁止的隔离环境中执行诊断、Git 检查或复杂搜索；工作区写入由系统沙箱拒绝。'
   },
   isolated_write: {
-    name: 'run_shell_command',
+    name: 'execute',
     modelDescription: 'Run tests, builds and scripts in a network-isolated macOS zsh sandbox with workspace-scoped write access. Use dedicated file tools for direct file creation, editing or deletion. The command can have workspace side effects; use real workspace-relative paths, never the virtual /workspace route.',
     cardDescription: '在隔离工作区内执行测试、构建和脚本；允许受限工作区副作用，网络默认禁止，直接文件修改使用 Roc 文件工具。'
   },

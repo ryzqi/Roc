@@ -20,7 +20,7 @@ assert.equal(tasks.length, selectedIds.length);
 const ablationTask = {
   schemaVersion: 2, id: 'empty-ablation', family: 'tool-selection-arguments', clusterId: 'empty-ablation', split: 'fixture',
   visible: { prompt: 'Return {"complete":true}.', files: {} },
-  environment: { tools: ['ls', 'run_shell_command'], network: 'disabled' },
+  environment: { tools: ['ls', 'execute'], network: 'disabled' },
   expected: { checks: [{ id: 'result', kind: 'json-value', path: ['complete'], value: true }] }
 };
 const artifact = await prepareApplication(root, { kind: 'roc-capability', taskTools: [

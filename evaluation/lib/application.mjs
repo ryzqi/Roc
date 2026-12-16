@@ -80,7 +80,7 @@ export async function executeApplication({ artifact, input, directory, config, c
   if (research?.kind === scientificResearchKind && input.session !== undefined) {
     fail('unsupported', 'scientific_multiphase_research_evidence_unsupported');
   }
-  const supportsExecution = manifest.tools.some(tool => tool.modelVisibleName === 'run_shell_command');
+  const supportsExecution = manifest.tools.some(tool => tool.modelVisibleName === 'execute');
   const observations = [];
   const phases = [];
   let activePhase = null;
@@ -288,7 +288,7 @@ export async function executeApplication({ artifact, input, directory, config, c
         record({ type: 'model_request', ...binding, toolSchemaHash });
         const body = await complete(message.body, taskSignal, binding);
         for (const tool of modelBinding.purpose === 'agent' ? body.choices?.[0]?.message?.tool_calls ?? [] : []) {
-          if (tool.function?.name !== 'run_shell_command') continue;
+          if (tool.function?.name !== 'execute') continue;
           if (typeof tool.id !== 'string' || !tool.id || executionProposals.has(tool.id)) fail('policy', 'worker_execution_proposal_invalid');
           let args;
           try { args = JSON.parse(tool.function.arguments); } catch { continue; }

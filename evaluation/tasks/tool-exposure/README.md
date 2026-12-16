@@ -41,15 +41,9 @@ esbuild's TypeScript loader in a disposable directory. B's undefined selection
 retains full candidates, matching its production caller. B routes only main/run.
 It never reads the current production router as its baseline.
 
-Task labels accept the consolidated status entry points from
-`research-tool-compatibility.ts` at `c6c617bb26b5100e443caab4b3074fa40c9cd919`.
-Each dataset records the exact replacement names and reason. Prompts, assertions,
-clusters and frozen B remain unchanged. Name alternatives measure availability;
-correct status-operation arguments still need the independent outcome verifier.
-The later `consolidatedContractMigration` records exact source/document hashes
-for wiki-read and writing-inspection consolidation. It preserves previous names
-as alternatives and leaves prompts, scripted histories, clusters and assertions
-unchanged; this migration changes availability labels only.
+Task labels use current production tool names. Availability does not establish
+correct operation arguments or successful completion. The outcome verifier
+checks those independently.
 
 A uses the current actual production factories, ToolNode registration, frozen
 manifest authorization and Plan exclusions. It does not use the greeting query's

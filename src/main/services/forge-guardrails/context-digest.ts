@@ -174,7 +174,7 @@ function collectToolMessage(digest: RocContextDigest, message: ToolMessage): voi
 }
 
 function isVerificationTool(name: string | undefined): name is string {
-  return name === 'run_shell_command' || name === 'shell.execute';
+  return name === 'execute';
 }
 
 function containsVerificationSignal(content: string): boolean {

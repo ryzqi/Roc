@@ -14,7 +14,7 @@ before(async () => {
 });
 
 test('early middleware checks all three execution tool profiles', async () => {
-  for (const toolName of ['run_isolated_read_command', 'run_shell_command', 'run_trusted_host_command']) {
+  for (const toolName of ['run_isolated_read_command', 'execute', 'run_trusted_host_command']) {
     let executed = false;
     const denied = await middleware.wrapToolCall({ toolCall: {
       name: toolName, id: `deny-${toolName}`, args: { command: 'rm -rf output' }

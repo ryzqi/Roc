@@ -26,10 +26,10 @@ test('real SDK Wiki tools bind project, navigate citations and publish only gene
     const filtered=await f.call('search',{query:'Synthetic',offset:0,layers:['L2'],templates:['method']});
     assert.deepEqual(filtered.pages.map(page=>page.id),[created.page.id]);
     assert.deepEqual((await f.call('read_relations',{pageId:created.page.id})).relations,[]);
-    const read=await f.call('read',{pageId:created.page.id,offset:0});
+    const read=(await f.call('read_content',{view:'page',pageId:created.page.id,offset:0})).data;
     assert.equal(read.derived,true);assert.equal(read.sources[0].evidenceId,f.evidence.id);assert.match(read.fallback,/research_search_scientific_knowledge/);
     assert.ok(JSON.stringify(read).length<=12000);
-    await assert.rejects(()=>f.call('read',{pageId:created.page.id,offset:0}),/already_read/);
+    assert.deepEqual((await f.call('read_content',{view:'page',pageId:created.page.id,offset:0})).data, read);
     const follow=await f.call('follow',{pageId:created.page.id,expectedRevision:read.page.revision,targetPageId:read.links[0].id});
     assert.equal(follow.page.kind,'source');
     const saved=await f.call('draft',{pageId:created.page.id,expectedRevision:read.page.revision,expectedBasisDigest:read.basisDigest,
@@ -58,12 +58,11 @@ test('combined Wiki read preserves page and section results with strict revision
     const created=await f.call('create',{title:'Combined content',kind:'topic',template:'method',evidenceIds:[f.evidence.id],claimIds:[]});
     await f.repository.wiki.idle();
     const pageRequest={pageId:created.page.id,offset:0};
-    const page=await f.call('read',pageRequest);
-    assert.deepEqual(await f.call('read_content',{view:'page',...pageRequest}),{view:'page',data:page});
+    const page=(await f.call('read_content',{view:'page',...pageRequest})).data;
     assert.deepEqual(await f.call('read_content',{view:'page',...pageRequest}),{view:'page',data:page});
     assert.ok(page.sections.length>0);
     const sectionRequest={pageId:created.page.id,sectionId:page.sections[0].id,expectedRevision:page.page.revision,offset:0,maxChars:100};
-    const section=await f.call('read_section',sectionRequest);
+    const section=(await f.call('read_content',{view:'section',...sectionRequest})).data;
     assert.deepEqual(await f.call('read_content',{view:'section',...sectionRequest}),{view:'section',data:section});
     const changes=f.db.prepare('SELECT total_changes()').pluck().get();
     for(const invalid of [
@@ -83,7 +82,7 @@ test('combined Wiki read preserves page and section results with strict revision
 test('plan mode retains Wiki navigation but blocks both draft mutations before dispatch',async()=>{
   const f=scene();try {
     const visible=api.filterPlanModeModelTools(f.tools).map(tool=>tool.name);
-    assert.ok(visible.includes('research_wiki_read'));assert.ok(!visible.includes('research_wiki_create'));assert.ok(!visible.includes('research_wiki_draft'));
+    assert.ok(visible.includes('research_wiki_read_content'));assert.ok(!visible.includes('research_wiki_create'));assert.ok(!visible.includes('research_wiki_draft'));
     let dispatched=0;
     const guard=api.createRocPlanRuntimeToolGuardMiddleware();
     for(const name of ['research_wiki_create','research_wiki_draft','research_wiki_update_sources']) {

@@ -560,8 +560,8 @@ export function capabilityEngineeringCompletion(body, _signal, binding = {}) {
     if (!found('write_file', args)) return call('write_file', args);
   }
   if (result.execution) {
-    if (!found('run_shell_command', { command: result.execution.command })) {
-      return call('run_shell_command', { command: result.execution.command });
+    if (!found('execute', { command: result.execution.command })) {
+      return call('execute', { command: result.execution.command });
     }
     if (!read(result.execution.outputFile)) return call('read_file', {
       file_path: fixturePath(result.execution.outputFile), offset: 0, limit: 2000
@@ -702,7 +702,7 @@ function reportTask(id, family, index, { operation = 'markdown-report', unsuppor
     title: `Engineering report ${index + 1}`, sumField: 'value', filter: { field: 'cohort', equals: 'included' } },
   { 'records.json': records(index) }, {
     tags: ['tool_arguments', 'engineering_control', ...(operation === 'python-summary' ? ['code_execution'] : [])],
-    tools: operation === 'python-summary' && execution ? ['read_file', 'write_file', 'run_shell_command'] : ['read_file', 'write_file'],
+    tools: operation === 'python-summary' && execution ? ['read_file', 'write_file', 'execute'] : ['read_file', 'write_file'],
     environment: execution ? { execution } : {}, unsupported
   });
 }

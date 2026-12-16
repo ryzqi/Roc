@@ -403,7 +403,7 @@
         "chat/shell-adapter-unavailable",
         "chat/shell-isolated"
       ],
-      "conditional": false,
+      "conditional": true,
       "contracts": [
         {
           "approvalPolicy": {
@@ -485,8 +485,7 @@
       },
       "modelVisible": true,
       "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
+        "chat/research"
       ],
       "name": "edit_file",
       "outputContract": {
@@ -507,11 +506,6 @@
         "task/full",
         "task/background-create",
         "task/background-change",
-        "plan/minimal",
-        "plan/research",
-        "plan/full",
-        "plan/background-create",
-        "plan/background-change",
         "chat/mcp-disabled",
         "chat/mcp-unselected",
         "chat/mcp-not-found",
@@ -520,6 +514,90 @@
       ],
       "registrationSource": "src/main/services/deep-agent/agent-builder.ts",
       "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d",
+      "source": "builtin"
+    },
+    {
+      "authorized": true,
+      "authorizedIn": [
+        "chat/full",
+        "task/full",
+        "chat/shell-adapter-unavailable",
+        "chat/shell-isolated"
+      ],
+      "conditional": true,
+      "contracts": [
+        {
+          "approvalPolicy": {
+            "kind": "none"
+          },
+          "canonicalIdentity": "builtin:execute",
+          "effectClass": "isolated_execution",
+          "executionScopes": [
+            "main",
+            "subagent"
+          ],
+          "idempotencyStrategy": "tool_call",
+          "modelVisibleName": "execute",
+          "provenance": {
+            "kind": "builtin",
+            "source": "roc"
+          },
+          "reconcileStrategy": "manual_confirmation",
+          "resourceScope": "workspace",
+          "riskLevel": "critical",
+          "toolVersion": "roc-command-session-v2"
+        }
+      ],
+      "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "properties": {
+          "command": {
+            "description": "macOS zsh command. Must not contain the virtual /workspace or /workspace/... routes.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "cwd": {
+            "description": "Optional real host cwd. Omit to use the selected Roc workspace root.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "wait": {
+            "default": "completion",
+            "description": "Wait for completion, or return a session ID after starting. Poll or wait using read_command; request cancellation using cancel_command.",
+            "enum": [
+              "completion",
+              "started"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "command",
+          "wait"
+        ],
+        "type": "object"
+      },
+      "modelVisible": true,
+      "modelVisibleIn": [
+        "chat/full"
+      ],
+      "name": "execute",
+      "outputContract": {
+        "localDecoderBound": true,
+        "schemaHash": "e2b32db3d476106b8b7da25fb7998f268a005a325c7fc28dc79c239186b5ae9d",
+        "source": "runtime.metadata.outputSchema",
+        "status": "declared"
+      },
+      "registered": true,
+      "registeredIn": [
+        "chat/full",
+        "task/full",
+        "chat/shell-isolated"
+      ],
+      "registrationSource": "src/main/plugins/agent/run-harness.ts",
+      "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36",
       "source": "builtin"
     },
     {
@@ -1988,8 +2066,11 @@
         ],
         "type": "object"
       },
-      "modelVisible": false,
-      "modelVisibleIn": [],
+      "modelVisible": true,
+      "modelVisibleIn": [
+        "chat/research",
+        "chat/full"
+      ],
       "name": "research_add_literature",
       "outputContract": {
         "localDecoderBound": true,
@@ -2400,7 +2481,7 @@
       "name": "research_batch_read",
       "outputContract": {
         "localDecoderBound": false,
-        "schemaHash": "ae8e3d5081e394b4838c6c7cbf0bac08035b301f6fde9294a649619c4fa4af61",
+        "schemaHash": "c4720fb46f6ec07fbc87fadd66465ae2b930af1e65c8bd5db2b645f7a2b6ab22",
         "source": "runtime.metadata.outputSchema",
         "status": "declared"
       },
@@ -2704,52 +2785,6 @@
       "source": "builtin"
     },
     {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "artifactId": {
-            "description": "Exact manuscript artifact ID from research_list_artifacts or research_read_artifact; not a file path.",
-            "maxLength": 2048,
-            "minLength": 1,
-            "type": "string"
-          },
-          "contextId": {
-            "description": "Exact section contextId from research_read_artifact.writingContexts or research_prepare_writing_context in this project. The original anchor may be an upstream artifact.",
-            "maxLength": 2048,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "artifactId",
-          "contextId"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_check_draft_grounding",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "d73e3d6d3c60790ace0a2dd8ff39b9e9642851a181435424522f0691eeb2164f",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_inspect_writing",
-      "schemaHash": "2f3bb025b1c7205ae8e6f488ec6654080dd2fae063ef29e0ebbdd7a8277c10bc",
-      "source": "builtin"
-    },
-    {
       "authorized": true,
       "authorizedIn": [
         "chat/research",
@@ -2804,11 +2839,8 @@
         ],
         "type": "object"
       },
-      "modelVisible": true,
-      "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
-      ],
+      "modelVisible": false,
+      "modelVisibleIn": [],
       "name": "research_check_references",
       "outputContract": {
         "localDecoderBound": true,
@@ -3149,123 +3181,6 @@
       ],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
       "schemaHash": "f902bee5230276c9bfd02e5043f5d3ed0472708ba12a639f0ef299713d56466c",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "limit": {
-            "default": 10,
-            "maximum": 30,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "offset": {
-            "default": 0,
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "operationId": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "requestId": {
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "offset",
-          "limit"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_get_literature_import",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "2271cf539ee405e0c6962bc40c625a9349add53fd46c4728aaead33498632d51",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_literature_status",
-      "schemaHash": "30da037f1e7caf69bc919856de1917aa3630a719d368a2a03f776f38fd25332a",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "destination": {
-            "enum": [
-              "current_project",
-              "library_only"
-            ],
-            "type": "string"
-          },
-          "libraryItemId": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string"
-          },
-          "limit": {
-            "default": 20,
-            "maximum": 50,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "offset": {
-            "default": 0,
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "operationId": {
-            "maxLength": 200,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "offset",
-          "limit"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_get_literature_processing",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "870f01a753930965d78ccfa06d4582f9f986276eec21841620a85f79edfffe62",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_literature_status",
-      "schemaHash": "e684c6332991943680d7db5e216357047974f241a39c7c09452f32820225c72d",
       "source": "builtin"
     },
     {
@@ -4616,35 +4531,6 @@
       ],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
       "schemaHash": "82a7e766e03531201771568b0342122e20afaf254e67d6a9ae972cc47e798768",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_overview",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "bb46797ba0e91f3617749eb48a4b675e56199cc4feb45eedb504147b0a37def0",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_project_status",
-      "schemaHash": "71fc596a20f27da3dec80050e5d1f553eba34aea24c2853b853488a811e6b892",
       "source": "builtin"
     },
     {
@@ -8766,8 +8652,7 @@
       },
       "modelVisible": true,
       "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
+        "chat/research"
       ],
       "name": "research_review_cancel_query",
       "outputContract": {
@@ -8878,8 +8763,7 @@
       },
       "modelVisible": true,
       "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
+        "chat/research"
       ],
       "name": "research_review_execute_query",
       "outputContract": {
@@ -8948,8 +8832,7 @@
       },
       "modelVisible": true,
       "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
+        "chat/research"
       ],
       "name": "research_review_get_query",
       "outputContract": {
@@ -9130,8 +9013,7 @@
       },
       "modelVisible": true,
       "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
+        "chat/research"
       ],
       "name": "research_review_read",
       "outputContract": {
@@ -9306,8 +9188,7 @@
       },
       "modelVisible": true,
       "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
+        "chat/research"
       ],
       "name": "research_review_suggest_fulltext",
       "outputContract": {
@@ -9466,8 +9347,7 @@
       },
       "modelVisible": true,
       "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
+        "chat/research"
       ],
       "name": "research_review_suggest_title",
       "outputContract": {
@@ -9485,52 +9365,6 @@
       ],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
       "schemaHash": "cdd022fc0222dd839ffc7f714d07f98c85319ece473aff1da1c95135a5144830",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "artifactId": {
-            "description": "Exact manuscript artifact ID from research_list_artifacts or research_read_artifact; not a file path.",
-            "maxLength": 2048,
-            "minLength": 1,
-            "type": "string"
-          },
-          "contextId": {
-            "description": "Exact section contextId from research_read_artifact.writingContexts or research_prepare_writing_context in this project. The original anchor may be an upstream artifact.",
-            "maxLength": 2048,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "artifactId",
-          "contextId"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_review_writing_impact",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "69ee854d58c166500124d10618ef218c655719d60385439010c24df855875663",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_inspect_writing",
-      "schemaHash": "2f3bb025b1c7205ae8e6f488ec6654080dd2fae063ef29e0ebbdd7a8277c10bc",
       "source": "builtin"
     },
     {
@@ -10127,45 +9961,6 @@
       ],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
       "schemaHash": "2504ebee6141316473c95a61168f5a533b12d39d1ce4f518934a6f36d06ccbb8",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "limit": {
-            "maximum": 50,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "runId": {
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_stage_runs",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "26d0b2f219380e109ae4fb50d94c7760846ab935e98c57ef4dcb94954c00a3d3",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_project_status",
-      "schemaHash": "a5ea9ff386c9e9ec5016b0c3e78de109553028b0a0c453bd727e2a4dbc59fea5",
       "source": "builtin"
     },
     {
@@ -10933,10 +10728,8 @@
         ],
         "type": "object"
       },
-      "modelVisible": true,
-      "modelVisibleIn": [
-        "chat/full"
-      ],
+      "modelVisible": false,
+      "modelVisibleIn": [],
       "name": "research_wiki_create",
       "outputContract": {
         "localDecoderBound": true,
@@ -13449,10 +13242,8 @@
         ],
         "type": "object"
       },
-      "modelVisible": true,
-      "modelVisibleIn": [
-        "chat/full"
-      ],
+      "modelVisible": false,
+      "modelVisibleIn": [],
       "name": "research_wiki_follow",
       "outputContract": {
         "localDecoderBound": true,
@@ -13543,51 +13334,6 @@
         "task/full"
       ],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "schemaHash": "4992966be638e3b02dee7f5cc5c6ddb4376971b6e36c984e39212120f106a9fb",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "offset": {
-            "default": 0,
-            "maximum": 100,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "pageId": {
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "pageId",
-          "offset"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_wiki_read",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "e2dcdeaba8f5f645e8559dbf573478eb3f851698dce9599197a96154a17f6c01",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_wiki_read_content",
       "schemaHash": "4992966be638e3b02dee7f5cc5c6ddb4376971b6e36c984e39212120f106a9fb",
       "source": "builtin"
     },
@@ -13738,10 +13484,8 @@
         ],
         "type": "object"
       },
-      "modelVisible": true,
-      "modelVisibleIn": [
-        "chat/full"
-      ],
+      "modelVisible": false,
+      "modelVisibleIn": [],
       "name": "research_wiki_read_relations",
       "outputContract": {
         "localDecoderBound": true,
@@ -13758,70 +13502,6 @@
       ],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
       "schemaHash": "093522e902e598287ffc5570515e24f27ea29f91d51d0fde2b1a4a37fdb844a2",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "expectedRevision": {
-            "exclusiveMinimum": 0,
-            "maximum": 9007199254740991,
-            "type": "integer"
-          },
-          "maxChars": {
-            "default": 3000,
-            "maximum": 6000,
-            "minimum": 100,
-            "type": "integer"
-          },
-          "offset": {
-            "default": 0,
-            "maximum": 6000,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "pageId": {
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
-          },
-          "sectionId": {
-            "maxLength": 300,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "pageId",
-          "sectionId",
-          "expectedRevision",
-          "offset",
-          "maxChars"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_wiki_read_section",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "4f94149504aa67c55344f0608d917876bceff46f66d51abea48b8583438864b3",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_wiki_read_content",
-      "schemaHash": "03d76e4a00fd621b1f1d3bedec0e12b157d0e6b3759b054e12dd497abf49771c",
       "source": "builtin"
     },
     {
@@ -14105,422 +13785,6 @@
       "source": "builtin"
     },
     {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "basisDigest": {
-            "anyOf": [
-              {
-                "pattern": "^[a-f0-9]{64}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "documentIds": {
-            "default": [],
-            "items": {
-              "maxLength": 2048,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "entityTypes": {
-            "default": [],
-            "items": {
-              "enum": [
-                "Paper",
-                "Method",
-                "Model",
-                "Dataset",
-                "Metric",
-                "Experiment",
-                "Baseline",
-                "Equation",
-                "Figure",
-                "Table",
-                "Algorithm"
-              ],
-              "type": "string"
-            },
-            "maxItems": 11,
-            "type": "array"
-          },
-          "limit": {
-            "default": 10,
-            "maximum": 20,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "offset": {
-            "default": 0,
-            "maximum": 100000,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "query": {
-            "default": "",
-            "maxLength": 300,
-            "type": "string"
-          }
-        },
-        "required": [
-          "documentIds",
-          "query",
-          "offset",
-          "limit",
-          "basisDigest",
-          "entityTypes"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_wiki_search_entities",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "3ad597920a51070e73a37f754312104143d1ad3013f0dc207d30e422a9b57645",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_wiki_search_science",
-      "schemaHash": "02ffcd35794663ad2732e5b4aace0320fc6d04b7ef5bede9b3b9c6b4f186dfd9",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "baselineId": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "basisDigest": {
-            "anyOf": [
-              {
-                "pattern": "^[a-f0-9]{64}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "datasetId": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "datasetVersion": {
-            "anyOf": [
-              {
-                "maxLength": 16000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "documentIds": {
-            "default": [],
-            "items": {
-              "maxLength": 2048,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "factTypes": {
-            "default": [],
-            "items": {
-              "enum": [
-                "research_problem",
-                "contribution",
-                "method_component",
-                "dataset_usage",
-                "metric_definition",
-                "experimental_result",
-                "limitation"
-              ],
-              "type": "string"
-            },
-            "maxItems": 7,
-            "type": "array"
-          },
-          "limit": {
-            "default": 10,
-            "maximum": 20,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "methodId": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "metricId": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "offset": {
-            "default": 0,
-            "maximum": 100000,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "query": {
-            "default": "",
-            "maxLength": 300,
-            "type": "string"
-          },
-          "split": {
-            "anyOf": [
-              {
-                "maxLength": 16000,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "documentIds",
-          "query",
-          "offset",
-          "limit",
-          "basisDigest",
-          "factTypes",
-          "methodId",
-          "datasetId",
-          "metricId",
-          "baselineId",
-          "datasetVersion",
-          "split"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_wiki_search_facts",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "3ad597920a51070e73a37f754312104143d1ad3013f0dc207d30e422a9b57645",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_wiki_search_science",
-      "schemaHash": "017f4b449f8910f626acaa50a0526f54fc83ffbd269e03bf950585a4680614f3",
-      "source": "builtin"
-    },
-    {
-      "authorized": false,
-      "authorizedIn": [],
-      "compatibilityOnly": true,
-      "conditional": true,
-      "contracts": [],
-      "definitionSource": "src/main/plugins/agent/research-tools.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "basisDigest": {
-            "anyOf": [
-              {
-                "pattern": "^[a-f0-9]{64}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "documentIds": {
-            "default": [],
-            "items": {
-              "maxLength": 2048,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 100,
-            "type": "array"
-          },
-          "entityId": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "fromEntityId": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "limit": {
-            "default": 10,
-            "maximum": 20,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "offset": {
-            "default": 0,
-            "maximum": 100000,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "query": {
-            "default": "",
-            "maxLength": 300,
-            "type": "string"
-          },
-          "relationTypes": {
-            "default": [],
-            "items": {
-              "enum": [
-                "PROPOSES",
-                "USES",
-                "EVALUATES_WITH",
-                "CONTAINS",
-                "DEFINES",
-                "EXTENDS",
-                "EVALUATES_ON",
-                "COMPARES_WITH",
-                "SUPPORTS",
-                "CONTRADICTS",
-                "RELATED_TO"
-              ],
-              "type": "string"
-            },
-            "maxItems": 4,
-            "type": "array"
-          },
-          "toEntityId": {
-            "anyOf": [
-              {
-                "maxLength": 2048,
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          }
-        },
-        "required": [
-          "documentIds",
-          "query",
-          "offset",
-          "limit",
-          "basisDigest",
-          "relationTypes",
-          "entityId",
-          "fromEntityId",
-          "toEntityId"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "modelVisibleIn": [],
-      "name": "research_wiki_search_relations",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "3ad597920a51070e73a37f754312104143d1ad3013f0dc207d30e422a9b57645",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": false,
-      "registeredIn": [],
-      "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "replacement": "research_wiki_search_science",
-      "schemaHash": "92aa1b3c54c02a0b6dea965f0c8a619f8fb7a1fb5993347ffbee8aaa8e56b0a7",
-      "source": "builtin"
-    },
-    {
       "authorized": true,
       "authorizedIn": [
         "chat/research",
@@ -14770,10 +14034,8 @@
         ],
         "type": "object"
       },
-      "modelVisible": true,
-      "modelVisibleIn": [
-        "chat/full"
-      ],
+      "modelVisible": false,
+      "modelVisibleIn": [],
       "name": "research_wiki_search_science",
       "outputContract": {
         "localDecoderBound": true,
@@ -15150,90 +14412,6 @@
       "authorized": true,
       "authorizedIn": [
         "chat/full",
-        "task/full",
-        "chat/shell-adapter-unavailable",
-        "chat/shell-isolated"
-      ],
-      "conditional": true,
-      "contracts": [
-        {
-          "approvalPolicy": {
-            "kind": "none"
-          },
-          "canonicalIdentity": "builtin:run_shell_command",
-          "effectClass": "isolated_execution",
-          "executionScopes": [
-            "main",
-            "subagent"
-          ],
-          "idempotencyStrategy": "tool_call",
-          "modelVisibleName": "run_shell_command",
-          "provenance": {
-            "kind": "builtin",
-            "source": "roc"
-          },
-          "reconcileStrategy": "manual_confirmation",
-          "resourceScope": "workspace",
-          "riskLevel": "critical",
-          "toolVersion": "roc-command-session-v2"
-        }
-      ],
-      "definitionSource": "src/main/services/deep-agent/base-tool-declarations.ts",
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "command": {
-            "description": "macOS zsh command. Must not contain the virtual /workspace or /workspace/... routes.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "cwd": {
-            "description": "Optional real host cwd. Omit to use the selected Roc workspace root.",
-            "minLength": 1,
-            "type": "string"
-          },
-          "wait": {
-            "default": "completion",
-            "description": "Wait for completion, or return a session ID after starting. Poll or wait using read_command; request cancellation using cancel_command.",
-            "enum": [
-              "completion",
-              "started"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "command",
-          "wait"
-        ],
-        "type": "object"
-      },
-      "modelVisible": true,
-      "modelVisibleIn": [
-        "chat/full"
-      ],
-      "name": "run_shell_command",
-      "outputContract": {
-        "localDecoderBound": true,
-        "schemaHash": "e2b32db3d476106b8b7da25fb7998f268a005a325c7fc28dc79c239186b5ae9d",
-        "source": "runtime.metadata.outputSchema",
-        "status": "declared"
-      },
-      "registered": true,
-      "registeredIn": [
-        "chat/full",
-        "task/full",
-        "chat/shell-isolated"
-      ],
-      "registrationSource": "src/main/plugins/agent/run-harness.ts",
-      "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36",
-      "source": "builtin"
-    },
-    {
-      "authorized": true,
-      "authorizedIn": [
-        "chat/full",
         "task/full"
       ],
       "conditional": true,
@@ -15560,8 +14738,7 @@
       },
       "modelVisible": true,
       "modelVisibleIn": [
-        "chat/research",
-        "chat/full"
+        "chat/research"
       ],
       "name": "task",
       "outputContract": {
@@ -16347,7 +15524,7 @@
         "chat/shell-adapter-unavailable",
         "chat/shell-isolated"
       ],
-      "conditional": false,
+      "conditional": true,
       "contracts": [
         {
           "approvalPolicy": {
@@ -16415,11 +15592,6 @@
         "task/full",
         "task/background-create",
         "task/background-change",
-        "plan/minimal",
-        "plan/research",
-        "plan/full",
-        "plan/background-create",
-        "plan/background-change",
         "chat/mcp-disabled",
         "chat/mcp-unselected",
         "chat/mcp-not-found",
@@ -16575,10 +15747,10 @@
     }
   ],
   "counts": {
-    "builtin": 97,
-    "conditional": 83,
-    "disabledFramework": 2,
-    "implementations": 98,
+    "builtin": 86,
+    "conditional": 74,
+    "disabledFramework": 1,
+    "implementations": 87,
     "mcpFixture": 1,
     "registered": 87,
     "rejectedScenarios": 1,
@@ -16661,29 +15833,6 @@
       "reason": "no_roc_manifest_declaration",
       "registered": false,
       "schemaHash": "59d9f857c5e8820d02553f4767fd397f47ef1a1d220757073bc4f8ac91828379",
-      "source": "deepagents.createFilesystemMiddleware"
-    },
-    {
-      "authorized": false,
-      "inputSchema": {
-        "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "additionalProperties": false,
-        "properties": {
-          "command": {
-            "description": "The shell command to execute",
-            "type": "string"
-          }
-        },
-        "required": [
-          "command"
-        ],
-        "type": "object"
-      },
-      "modelVisible": false,
-      "name": "execute",
-      "reason": "explicitly_blocked_framework_tool",
-      "registered": false,
-      "schemaHash": "a50dd216d0609ea00d0fe7a12f1000d6ff262b219d83d41565671dc72f6cc195",
       "source": "deepagents.createFilesystemMiddleware"
     }
   ],
@@ -17648,7 +16797,7 @@
               ]
             },
             {
-              "count": 12,
+              "count": 13,
               "queryId": "literature",
               "visibleTools": [
                 {
@@ -17670,6 +16819,10 @@
                 {
                   "name": "read_file",
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
+                  "name": "research_add_literature",
+                  "schemaHash": "9c8db9e77a05d221ebaf648c4f916e28b5bcab1683e20dfe5303bd43fed28230"
                 },
                 {
                   "name": "research_cancel_literature_import",
@@ -17702,16 +16855,12 @@
               ]
             },
             {
-              "count": 19,
+              "count": 16,
               "queryId": "writing",
               "visibleTools": [
                 {
                   "name": "ask_user",
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
-                },
-                {
-                  "name": "edit_file",
-                  "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
                 },
                 {
                   "name": "glob",
@@ -17728,10 +16877,6 @@
                 {
                   "name": "read_file",
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
-                },
-                {
-                  "name": "research_check_references",
-                  "schemaHash": "814a5d1a5d5f5d6b3a8dcada8a1f386481a5eec800c634dc27b49dbc2cf55a98"
                 },
                 {
                   "name": "research_collaboration_read",
@@ -17772,10 +16917,6 @@
                 {
                   "name": "tool_search",
                   "schemaHash": "dc3d49964f3f6cba1c16d5c21cc26a131302103154352195d1d6fd7ece02c3ba"
-                },
-                {
-                  "name": "write_file",
-                  "schemaHash": "afcc80fdc33c513bb90c67fae6f5af9ee5628bc81627fb1a025cfd53505ee377"
                 },
                 {
                   "name": "write_todos",
@@ -20887,7 +20028,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:96e196cf89f3ec5fdc669daa4127c8ebc1980864cbc4e90a23704d561f051d0c",
+            "policyVersion": "tool-role-policy-v1:f03c5bfc0ff4fedb66325d6e08f1fe4b9168be6e0f2b16e22c224cc31085f274",
             "role": "literature"
           },
           "rounds": [
@@ -21780,7 +20921,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:228abc939196264243384d805986cd5ec166e147ac582d3ae42ab70a53e12880",
+            "policyVersion": "tool-role-policy-v1:53a627dab560e72aa1d12eecdbbbcc638a4d87ab9dd8b378f0d1f3a0935e5662",
             "role": "evidence"
           },
           "rounds": [
@@ -22770,7 +21911,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:23dfe684103f907ba5d4806aed62f8742668b0705cb48d566df554f545505659",
+            "policyVersion": "tool-role-policy-v1:a87218afba81bf5d4639c74919b2058dc95b6e9398048ff0264b8a2f5c9b2cb9",
             "role": "writing"
           },
           "rounds": [
@@ -23764,7 +22905,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:d712c941d8138e8f724c24a94255fa2cf6566dbbb156c22464158701c6bd6d55",
+            "policyVersion": "tool-role-policy-v1:e955ecf208ebacd95d368f9f0566c67f34c9421a382cc4fb662ad796c18aba32",
             "role": "review"
           },
           "rounds": [
@@ -24634,7 +23775,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:213f45948e2f5385cfffbb2ef9041f11b574d57260341b4090b0eedf285f5495",
+            "policyVersion": "tool-role-policy-v1:2c0789653f0e601a698d7df7a06617b7f6d85deb4c9129403bcad360976e506b",
             "role": "experiment"
           },
           "rounds": [
@@ -24842,7 +23983,7 @@
               ]
             },
             {
-              "count": 17,
+              "count": 11,
               "queryId": "wiki",
               "visibleTools": [
                 {
@@ -24874,36 +24015,12 @@
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
                 },
                 {
-                  "name": "research_project_status",
-                  "schemaHash": "e1c1371a7645da4cdc6b5b31a69ff8c87ce528ff92e917ddbcde2b781be9a101"
-                },
-                {
-                  "name": "research_wiki_create",
-                  "schemaHash": "4ebc2e725fbc2515b6dd928d70728971c4b53a3eb7ec596f7f94ee62725db7e5"
-                },
-                {
-                  "name": "research_wiki_follow",
-                  "schemaHash": "761d462aead481228904173fe78117e338bc7ab4aa5690cd9800adef33b4a2c8"
-                },
-                {
                   "name": "research_wiki_read_content",
                   "schemaHash": "975b07a59b8365d492f394e4b0010d9500d69ec7a3de9818a4bf68be96718176"
                 },
                 {
-                  "name": "research_wiki_read_relations",
-                  "schemaHash": "093522e902e598287ffc5570515e24f27ea29f91d51d0fde2b1a4a37fdb844a2"
-                },
-                {
                   "name": "research_wiki_search",
                   "schemaHash": "17987be3077b04cd5c64bd4e16de5ed6b438411b47c60d85ac5d6d777c757687"
-                },
-                {
-                  "name": "research_wiki_search_science",
-                  "schemaHash": "dd848695d4a57078c6fdda9191bca0131eface1c2bfb97e345d7285d22302191"
-                },
-                {
-                  "name": "task",
-                  "schemaHash": "a243af13309baca0863980d7828ac188b8f1dd93f42987c59d44a5a1fde87504"
                 },
                 {
                   "name": "tool_search",
@@ -24916,7 +24033,7 @@
               ]
             },
             {
-              "count": 12,
+              "count": 13,
               "queryId": "literature",
               "visibleTools": [
                 {
@@ -24938,6 +24055,10 @@
                 {
                   "name": "read_file",
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
+                  "name": "research_add_literature",
+                  "schemaHash": "9c8db9e77a05d221ebaf648c4f916e28b5bcab1683e20dfe5303bd43fed28230"
                 },
                 {
                   "name": "research_cancel_literature_import",
@@ -24970,16 +24091,12 @@
               ]
             },
             {
-              "count": 19,
+              "count": 16,
               "queryId": "writing",
               "visibleTools": [
                 {
                   "name": "ask_user",
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
-                },
-                {
-                  "name": "edit_file",
-                  "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
                 },
                 {
                   "name": "glob",
@@ -24996,10 +24113,6 @@
                 {
                   "name": "read_file",
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
-                },
-                {
-                  "name": "research_check_references",
-                  "schemaHash": "814a5d1a5d5f5d6b3a8dcada8a1f386481a5eec800c634dc27b49dbc2cf55a98"
                 },
                 {
                   "name": "research_collaboration_read",
@@ -25042,17 +24155,13 @@
                   "schemaHash": "dc3d49964f3f6cba1c16d5c21cc26a131302103154352195d1d6fd7ece02c3ba"
                 },
                 {
-                  "name": "write_file",
-                  "schemaHash": "afcc80fdc33c513bb90c67fae6f5af9ee5628bc81627fb1a025cfd53505ee377"
-                },
-                {
                   "name": "write_todos",
                   "schemaHash": "d99e4a3831e57fd5a17cd135b077dc4a73357481b0d7f2a14c0b388897a87b5e"
                 }
               ]
             },
             {
-              "count": 23,
+              "count": 22,
               "queryId": "workflow",
               "visibleTools": [
                 {
@@ -25128,10 +24237,6 @@
                   "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
                 },
                 {
-                  "name": "run_shell_command",
-                  "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
-                },
-                {
                   "name": "run_trusted_host_command",
                   "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
                 },
@@ -25150,7 +24255,7 @@
               ]
             },
             {
-              "count": 23,
+              "count": 19,
               "queryId": "review",
               "visibleTools": [
                 {
@@ -25160,6 +24265,10 @@
                 {
                   "name": "cancel_command",
                   "schemaHash": "a0b2c0b13b585f801768d4ff0164dc8ad448a51fb58b98c732ee6a20b08cfe5f"
+                },
+                {
+                  "name": "execute",
+                  "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
                 },
                 {
                   "name": "fixture_lookup",
@@ -25182,8 +24291,16 @@
                   "schemaHash": "c7b814ee8c8966e9be1c7fd6c16fd70497c566c02d090b39bcdd80cd664546ad"
                 },
                 {
+                  "name": "read_context_artifact",
+                  "schemaHash": "506fe04f71adbed8e232ca21fbd614d38aa8a926095e6dd0f8e05fe0d78e5bfa"
+                },
+                {
                   "name": "read_file",
                   "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
+                  "name": "research_inspect_impact",
+                  "schemaHash": "242062ddd9a2bcb6765361a52e20d9a3ed3c4ebc473f409dd01147bd497ff63a"
                 },
                 {
                   "name": "research_inspect_writing",
@@ -25204,34 +24321,6 @@
                 {
                   "name": "research_read_artifact",
                   "schemaHash": "5bb6420e65226d97e99bb1e69e4395a1b1d861a6ca899eae6eecc6e6177ee4ac"
-                },
-                {
-                  "name": "research_review_cancel_query",
-                  "schemaHash": "de8137d7e2bd6025bb1006fd9bd128482347c02369a9e6014c26341128fdce2e"
-                },
-                {
-                  "name": "research_review_execute_query",
-                  "schemaHash": "087aa3c3ec00f6db6189a7b0d91b98e218f2e1d330a2df134479356139fe8bde"
-                },
-                {
-                  "name": "research_review_get_query",
-                  "schemaHash": "b4f98c2fc3b5115120e7c5f63cac7e3d9c855da450c2d4332d6cd4fb955611f0"
-                },
-                {
-                  "name": "research_review_read",
-                  "schemaHash": "4bf0958a6680a4b8251331ba1592d9c1561589aa0471748ff144c5ef4cc976b3"
-                },
-                {
-                  "name": "research_review_suggest_fulltext",
-                  "schemaHash": "86be3ffc7f96c171aafc1e7269d40f52ac688e60d30549e6cb571d7267f7791e"
-                },
-                {
-                  "name": "research_review_suggest_title",
-                  "schemaHash": "cdd022fc0222dd839ffc7f714d07f98c85319ece473aff1da1c95135a5144830"
-                },
-                {
-                  "name": "task",
-                  "schemaHash": "a243af13309baca0863980d7828ac188b8f1dd93f42987c59d44a5a1fde87504"
                 },
                 {
                   "name": "tool_search",
@@ -25277,6 +24366,13 @@
               "name": "edit_file",
               "registered": true,
               "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "execute",
+              "registered": true,
+              "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
             },
             {
               "authorized": true,
@@ -25757,13 +24853,6 @@
             {
               "authorized": true,
               "modelVisible": false,
-              "name": "run_shell_command",
-              "registered": true,
-              "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
-            },
-            {
-              "authorized": true,
-              "modelVisible": false,
               "name": "run_trusted_host_command",
               "registered": true,
               "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
@@ -25888,6 +24977,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -25985,15 +25083,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -26593,7 +25682,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:0f72b382be9ea70f499f45f9a13ae700bd8544e296d30c0da45cc181975f4b80",
+            "policyVersion": "tool-role-policy-v1:20b755cd3281dc0b0790e19a7845ed0e25d2cc14a7aba549657626379162bbc1",
             "role": "general-purpose"
           },
           "rounds": [
@@ -26739,6 +25828,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -26836,15 +25934,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -27448,7 +26537,7 @@
                 "reason": "allowed"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:0276241228fa950477f3c07815acb1f2c9f36dc4fa817ba842fa60f87292379b",
+            "policyVersion": "tool-role-policy-v1:82dd1b5619e42dfdc42d1bec5cd7d46cac5383628fb3f35cb8dbda24937f13de",
             "role": "research"
           },
           "rounds": [
@@ -27608,6 +26697,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -27705,15 +26803,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -28339,7 +27428,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:9609756e5147376bea4e9bc440dd2a734d8fde27e93cb718e284772a60c02c32",
+            "policyVersion": "tool-role-policy-v1:56a618c9bf474e8e890aefad676fc7ceeedfe47eeef185ab9ea03b8de9fda2d0",
             "role": "literature"
           },
           "rounds": [
@@ -28534,6 +27623,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -28631,15 +27729,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -29277,7 +28366,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:a067d66506c563a710d8cddde7f2eede699bf9a07f863865e885ef01291b2874",
+            "policyVersion": "tool-role-policy-v1:4242d7ed50912eb0fd9f105a33f272ca035a583fb1ebcad697a08962119409f9",
             "role": "evidence"
           },
           "rounds": [
@@ -29551,6 +28640,15 @@
                 "reason": "allowed"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -29648,15 +28746,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -30312,7 +29401,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:468d777ab22816966d151a26c3ca5a319d9519f2af6f9eff4ae29d6b08ddb6c3",
+            "policyVersion": "tool-role-policy-v1:e724ceb411bce7163d6e34e23cdd754a8bc9de155808468989ff679e557f15bd",
             "role": "writing"
           },
           "rounds": [
@@ -30624,6 +29713,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -30721,15 +29819,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -31351,7 +30440,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:d95a375bfeb3b53077e746ee9edb900f81eb8d8daabeceb1bfa9869072d21d34",
+            "policyVersion": "tool-role-policy-v1:01240236308008193cfc37deacf50f2e02d71e22dc50c65f005e0258a77cec1e",
             "role": "review"
           },
           "rounds": [
@@ -31474,7 +30563,7 @@
           "counts": {
             "authorized": 18,
             "modelVisible": 5,
-            "registered": 16
+            "registered": 15
           },
           "filesystemPermissions": [
             {
@@ -31540,6 +30629,17 @@
                   "workspace_authoring"
                 ],
                 "name": "edit_file",
+                "reason": "allowed"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [
+                  "isolated_experiment"
+                ],
+                "name": "execute",
                 "reason": "allowed"
               },
               {
@@ -31644,17 +30744,6 @@
                   "isolated_experiment"
                 ],
                 "name": "run_isolated_read_command",
-                "reason": "allowed"
-              },
-              {
-                "allowed": true,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [
-                  "isolated_experiment"
-                ],
-                "name": "run_shell_command",
                 "reason": "allowed"
               },
               {
@@ -32270,7 +31359,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:314bd724494f65a8a8e447c21dfe983d6d719090385375db0019404245ac64ad",
+            "policyVersion": "tool-role-policy-v1:7206a5cc4687d9c7b24251f229359b499e616c20dee0fb017867822ed294a1c9",
             "role": "experiment"
           },
           "rounds": [
@@ -32314,6 +31403,12 @@
               "authorized": true,
               "modelVisible": false,
               "name": "edit_file",
+              "registered": false
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "execute",
               "registered": false
             },
             {
@@ -32409,13 +31504,6 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
-              "name": "run_shell_command",
-              "registered": true,
-              "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
-            },
-            {
-              "authorized": true,
               "modelVisible": true,
               "name": "tool_search",
               "registered": true,
@@ -32431,7 +31519,7 @@
         }
       ],
       "id": "chat/full",
-      "manifestHash": "7a1a2165460d9469bae7f3fb33143d4023e062ffce06d9b629f8df6879d7a3ed",
+      "manifestHash": "01614af70e19d907934a9203d1eca1ef9432b57e897a43455ada47a26baf06f2",
       "mcp": {
         "authorized": 1,
         "condition": "enabled",
@@ -38002,7 +37090,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:96e196cf89f3ec5fdc669daa4127c8ebc1980864cbc4e90a23704d561f051d0c",
+            "policyVersion": "tool-role-policy-v1:f03c5bfc0ff4fedb66325d6e08f1fe4b9168be6e0f2b16e22c224cc31085f274",
             "role": "literature"
           },
           "rounds": [
@@ -38895,7 +37983,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:228abc939196264243384d805986cd5ec166e147ac582d3ae42ab70a53e12880",
+            "policyVersion": "tool-role-policy-v1:53a627dab560e72aa1d12eecdbbbcc638a4d87ab9dd8b378f0d1f3a0935e5662",
             "role": "evidence"
           },
           "rounds": [
@@ -39885,7 +38973,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:23dfe684103f907ba5d4806aed62f8742668b0705cb48d566df554f545505659",
+            "policyVersion": "tool-role-policy-v1:a87218afba81bf5d4639c74919b2058dc95b6e9398048ff0264b8a2f5c9b2cb9",
             "role": "writing"
           },
           "rounds": [
@@ -40879,7 +39967,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:d712c941d8138e8f724c24a94255fa2cf6566dbbb156c22464158701c6bd6d55",
+            "policyVersion": "tool-role-policy-v1:e955ecf208ebacd95d368f9f0566c67f34c9421a382cc4fb662ad796c18aba32",
             "role": "review"
           },
           "rounds": [
@@ -41749,7 +40837,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:213f45948e2f5385cfffbb2ef9041f11b574d57260341b4090b0eedf285f5495",
+            "policyVersion": "tool-role-policy-v1:2c0789653f0e601a698d7df7a06617b7f6d85deb4c9129403bcad360976e506b",
             "role": "experiment"
           },
           "rounds": [
@@ -41986,6 +41074,13 @@
               "name": "edit_file",
               "registered": true,
               "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "execute",
+              "registered": true,
+              "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
             },
             {
               "authorized": true,
@@ -42466,13 +41561,6 @@
             {
               "authorized": true,
               "modelVisible": false,
-              "name": "run_shell_command",
-              "registered": true,
-              "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
-            },
-            {
-              "authorized": true,
-              "modelVisible": false,
               "name": "run_trusted_host_command",
               "registered": true,
               "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
@@ -42597,6 +41685,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -42694,15 +41791,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -43302,7 +42390,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:0f72b382be9ea70f499f45f9a13ae700bd8544e296d30c0da45cc181975f4b80",
+            "policyVersion": "tool-role-policy-v1:20b755cd3281dc0b0790e19a7845ed0e25d2cc14a7aba549657626379162bbc1",
             "role": "general-purpose"
           },
           "rounds": [
@@ -43448,6 +42536,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -43545,15 +42642,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -44157,7 +43245,7 @@
                 "reason": "allowed"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:0276241228fa950477f3c07815acb1f2c9f36dc4fa817ba842fa60f87292379b",
+            "policyVersion": "tool-role-policy-v1:82dd1b5619e42dfdc42d1bec5cd7d46cac5383628fb3f35cb8dbda24937f13de",
             "role": "research"
           },
           "rounds": [
@@ -44317,6 +43405,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -44414,15 +43511,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -45048,7 +44136,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:9609756e5147376bea4e9bc440dd2a734d8fde27e93cb718e284772a60c02c32",
+            "policyVersion": "tool-role-policy-v1:56a618c9bf474e8e890aefad676fc7ceeedfe47eeef185ab9ea03b8de9fda2d0",
             "role": "literature"
           },
           "rounds": [
@@ -45243,6 +44331,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -45340,15 +44437,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -45986,7 +45074,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:a067d66506c563a710d8cddde7f2eede699bf9a07f863865e885ef01291b2874",
+            "policyVersion": "tool-role-policy-v1:4242d7ed50912eb0fd9f105a33f272ca035a583fb1ebcad697a08962119409f9",
             "role": "evidence"
           },
           "rounds": [
@@ -46260,6 +45348,15 @@
                 "reason": "allowed"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -46357,15 +45454,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -47021,7 +46109,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:468d777ab22816966d151a26c3ca5a319d9519f2af6f9eff4ae29d6b08ddb6c3",
+            "policyVersion": "tool-role-policy-v1:e724ceb411bce7163d6e34e23cdd754a8bc9de155808468989ff679e557f15bd",
             "role": "writing"
           },
           "rounds": [
@@ -47333,6 +46421,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -47430,15 +46527,6 @@
                 "id": "builtin:run_isolated_read_command",
                 "matchedRuleIds": [],
                 "name": "run_isolated_read_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
                 "reason": "role_selector_mismatch"
               },
               {
@@ -48060,7 +47148,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:d95a375bfeb3b53077e746ee9edb900f81eb8d8daabeceb1bfa9869072d21d34",
+            "policyVersion": "tool-role-policy-v1:01240236308008193cfc37deacf50f2e02d71e22dc50c65f005e0258a77cec1e",
             "role": "review"
           },
           "rounds": [
@@ -48183,7 +47271,7 @@
           "counts": {
             "authorized": 18,
             "modelVisible": 5,
-            "registered": 16
+            "registered": 15
           },
           "filesystemPermissions": [
             {
@@ -48249,6 +47337,17 @@
                   "workspace_authoring"
                 ],
                 "name": "edit_file",
+                "reason": "allowed"
+              },
+              {
+                "allowed": true,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [
+                  "isolated_experiment"
+                ],
+                "name": "execute",
                 "reason": "allowed"
               },
               {
@@ -48353,17 +47452,6 @@
                   "isolated_experiment"
                 ],
                 "name": "run_isolated_read_command",
-                "reason": "allowed"
-              },
-              {
-                "allowed": true,
-                "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [
-                  "isolated_experiment"
-                ],
-                "name": "run_shell_command",
                 "reason": "allowed"
               },
               {
@@ -48979,7 +48067,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:314bd724494f65a8a8e447c21dfe983d6d719090385375db0019404245ac64ad",
+            "policyVersion": "tool-role-policy-v1:7206a5cc4687d9c7b24251f229359b499e616c20dee0fb017867822ed294a1c9",
             "role": "experiment"
           },
           "rounds": [
@@ -49023,6 +48111,12 @@
               "authorized": true,
               "modelVisible": false,
               "name": "edit_file",
+              "registered": false
+            },
+            {
+              "authorized": true,
+              "modelVisible": false,
+              "name": "execute",
               "registered": false
             },
             {
@@ -49118,13 +48212,6 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
-              "name": "run_shell_command",
-              "registered": true,
-              "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
-            },
-            {
-              "authorized": true,
               "modelVisible": true,
               "name": "tool_search",
               "registered": true,
@@ -49140,7 +48227,7 @@
         }
       ],
       "id": "task/full",
-      "manifestHash": "7a1a2165460d9469bae7f3fb33143d4023e062ffce06d9b629f8df6879d7a3ed",
+      "manifestHash": "01614af70e19d907934a9203d1eca1ef9432b57e897a43455ada47a26baf06f2",
       "mcp": {
         "authorized": 1,
         "condition": "enabled",
@@ -50948,7 +50035,7 @@
           "counts": {
             "authorized": 18,
             "modelVisible": 7,
-            "registered": 15
+            "registered": 13
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -51007,8 +50094,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "edit_file",
-              "registered": true,
-              "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
+              "registered": false
             },
             {
               "authorized": true,
@@ -51103,8 +50189,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "write_file",
-              "registered": true,
-              "schemaHash": "afcc80fdc33c513bb90c67fae6f5af9ee5628bc81627fb1a025cfd53505ee377"
+              "registered": false
             },
             {
               "authorized": true,
@@ -51726,7 +50811,7 @@
           "counts": {
             "authorized": 18,
             "modelVisible": 7,
-            "registered": 15
+            "registered": 13
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -51785,8 +50870,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "edit_file",
-              "registered": true,
-              "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
+              "registered": false
             },
             {
               "authorized": true,
@@ -51881,8 +50965,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "write_file",
-              "registered": true,
-              "schemaHash": "afcc80fdc33c513bb90c67fae6f5af9ee5628bc81627fb1a025cfd53505ee377"
+              "registered": false
             },
             {
               "authorized": true,
@@ -52686,7 +51769,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:fec79c8b298eeebf4667597d178dddbe05bfffd354a0d22a22b6f885b57abab1",
+            "policyVersion": "tool-role-policy-v1:68edd8813c9f24c5e1a80f6fa89a28d93330b5af0d72e0e6a0e4d644f7cc801d",
             "role": "literature"
           },
           "rounds": [
@@ -52970,7 +52053,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:2ffd7990bcdb4a8bd56c6745d3930866338f9a21f64923d6521c6b854c0c5a5f",
+            "policyVersion": "tool-role-policy-v1:eb93a8736b548aa6e995472cb905d8a62d40dd5f255d60e52c4224cdd9a5f7dc",
             "role": "evidence"
           },
           "rounds": [
@@ -53258,7 +52341,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:68ab754963b28de4929b17a41790f747f7383b3895d05adaabb80916bee5ffbf",
+            "policyVersion": "tool-role-policy-v1:67d60886fa8fb63009a4067cd28ee94a78e3ad625d6c90948a677b04676bc4e0",
             "role": "writing"
           },
           "rounds": [
@@ -53554,7 +52637,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:36fe67c20ea91037f64013855b0f0c7c7bc989950010f4db427303e8d9966141",
+            "policyVersion": "tool-role-policy-v1:e6bc2f54d591400c23ccc03c34e0818423f71cd6ff36a24f1ce2be45d5c8631c",
             "role": "review"
           },
           "rounds": [
@@ -53846,7 +52929,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:7f124bc6d0602d96bf91c2776a118746537090a83a8f66f5e7fd80b6d64a605a",
+            "policyVersion": "tool-role-policy-v1:fa9c790fbf5108bea7d4eb6aea04f8f54fb8f315059242b1e19c45db54f7e4b2",
             "role": "experiment"
           },
           "rounds": [
@@ -53972,7 +53055,7 @@
           "counts": {
             "authorized": 19,
             "modelVisible": 7,
-            "registered": 16
+            "registered": 14
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -54031,8 +53114,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "edit_file",
-              "registered": true,
-              "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
+              "registered": false
             },
             {
               "authorized": true,
@@ -54134,8 +53216,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "write_file",
-              "registered": true,
-              "schemaHash": "afcc80fdc33c513bb90c67fae6f5af9ee5628bc81627fb1a025cfd53505ee377"
+              "registered": false
             },
             {
               "authorized": true,
@@ -54966,7 +54047,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:dd71ab2a49ba8713f9b6cb87a999d1f0c2157b427d247d67f931ec4150973d97",
+            "policyVersion": "tool-role-policy-v1:38938717de9366b7e937ccdc02f5f1d0561ea0e5d7dc257c99e5ac532e4065c6",
             "role": "literature"
           },
           "rounds": [
@@ -55259,7 +54340,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:3d36b56236ab1186daf641c614ad62b24af1953e23e41400a31b7b2057e637d3",
+            "policyVersion": "tool-role-policy-v1:bf8420bc396e963c608551d2050b432c33836faf4d9a48a6367faac2911ee112",
             "role": "evidence"
           },
           "rounds": [
@@ -55556,7 +54637,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:7675007745bc0e68c511897b256584ffabb96791d0d9bc4c6de6fa25f62c4308",
+            "policyVersion": "tool-role-policy-v1:641ae2f8d00e99f0a58e3e81ee0f6d15291c2dd1c8a2bbf3d2612840933938a8",
             "role": "writing"
           },
           "rounds": [
@@ -55861,7 +54942,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:ee11765aea0333afad17cb1712877d50c72bdbe9144370e6ea2f3f9bd41e9a2c",
+            "policyVersion": "tool-role-policy-v1:3b69b3c7dc59473c643a485a0f7353a6b803d60b5c3e76a2188c95590059be03",
             "role": "review"
           },
           "rounds": [
@@ -56162,7 +55243,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:e71d33d50881c42a4c42d3c18d8ba52f8a32e47b73bca18ff888beadf8f48933",
+            "policyVersion": "tool-role-policy-v1:4b05f0a4c5e83eadc625f32415c46432212177a89699a8dc774d9942cab88f38",
             "role": "experiment"
           },
           "rounds": [
@@ -56290,7 +55371,7 @@
           "counts": {
             "authorized": 18,
             "modelVisible": 7,
-            "registered": 15
+            "registered": 13
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -56349,8 +55430,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "edit_file",
-              "registered": true,
-              "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
+              "registered": false
             },
             {
               "authorized": true,
@@ -56445,8 +55525,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "write_file",
-              "registered": true,
-              "schemaHash": "afcc80fdc33c513bb90c67fae6f5af9ee5628bc81627fb1a025cfd53505ee377"
+              "registered": false
             },
             {
               "authorized": true,
@@ -57068,7 +56147,7 @@
           "counts": {
             "authorized": 18,
             "modelVisible": 7,
-            "registered": 15
+            "registered": 13
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
@@ -57127,8 +56206,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "edit_file",
-              "registered": true,
-              "schemaHash": "990cbb94c912b39b70afa01bdacb7175d7b2e127d628964e7b4672112a25de4d"
+              "registered": false
             },
             {
               "authorized": true,
@@ -57223,8 +56301,7 @@
               "authorized": true,
               "modelVisible": false,
               "name": "write_file",
-              "registered": true,
-              "schemaHash": "afcc80fdc33c513bb90c67fae6f5af9ee5628bc81627fb1a025cfd53505ee377"
+              "registered": false
             },
             {
               "authorized": true,
@@ -60341,6 +59418,12 @@
             },
             {
               "authorized": true,
+              "modelVisible": false,
+              "name": "execute",
+              "registered": false
+            },
+            {
+              "authorized": true,
               "modelVisible": true,
               "name": "glob",
               "registered": true,
@@ -60398,12 +59481,6 @@
               "authorized": true,
               "modelVisible": false,
               "name": "run_isolated_read_command",
-              "registered": false
-            },
-            {
-              "authorized": true,
-              "modelVisible": false,
-              "name": "run_shell_command",
               "registered": false
             },
             {
@@ -60526,6 +59603,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -60619,15 +59705,6 @@
               {
                 "allowed": false,
                 "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
                 "effectClass": "none",
                 "id": "builtin:session_search",
                 "matchedRuleIds": [],
@@ -60691,7 +59768,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:914928b7078426ca26f707cc5a5a9bf18eb856486ba2c7b192dd2b24908e16a7",
+            "policyVersion": "tool-role-policy-v1:716c584cc2a35d60905b186e336838b258c02a2390fad0317d078758db4e8372",
             "role": "general-purpose"
           },
           "rounds": [
@@ -60837,6 +59914,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -60930,15 +60016,6 @@
               {
                 "allowed": false,
                 "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
                 "effectClass": "none",
                 "id": "builtin:session_search",
                 "matchedRuleIds": [],
@@ -61006,7 +60083,7 @@
                 "reason": "allowed"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:e6f51c98e7e109a3654d92386ec2fcf5285026fc8210aa319868e2e5a9b1818f",
+            "policyVersion": "tool-role-policy-v1:47b7b7d6d4ebc9fd89461f11aa224bd288da3f6bc7f484c8ef73b6a0e3c9d1f4",
             "role": "research"
           },
           "rounds": [
@@ -61099,7 +60176,7 @@
         }
       ],
       "id": "chat/shell-adapter-unavailable",
-      "manifestHash": "11240b14f4679b8eeb6bb49e16d665ec88da5d2f10ae83080e9f1f5b12b15938",
+      "manifestHash": "e4fd374e1e3ae86a7f90244838386130f7e3d4fe66e00eda23370c373d714189",
       "mcp": {
         "authorized": 0,
         "condition": "none",
@@ -61196,6 +60273,13 @@
             },
             {
               "authorized": true,
+              "modelVisible": false,
+              "name": "execute",
+              "registered": true,
+              "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
+            },
+            {
+              "authorized": true,
               "modelVisible": true,
               "name": "glob",
               "registered": true,
@@ -61254,13 +60338,6 @@
               "authorized": true,
               "modelVisible": false,
               "name": "run_isolated_read_command",
-              "registered": true,
-              "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
-            },
-            {
-              "authorized": true,
-              "modelVisible": false,
-              "name": "run_shell_command",
               "registered": true,
               "schemaHash": "ff90f5c72f388278533d45ba8c34c80957570144c58adebec17f21d2b5afdb36"
             },
@@ -61384,6 +60461,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -61477,15 +60563,6 @@
               {
                 "allowed": false,
                 "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
                 "effectClass": "none",
                 "id": "builtin:session_search",
                 "matchedRuleIds": [],
@@ -61549,7 +60626,7 @@
                 "reason": "role_selector_mismatch"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:914928b7078426ca26f707cc5a5a9bf18eb856486ba2c7b192dd2b24908e16a7",
+            "policyVersion": "tool-role-policy-v1:716c584cc2a35d60905b186e336838b258c02a2390fad0317d078758db4e8372",
             "role": "general-purpose"
           },
           "rounds": [
@@ -61695,6 +60772,15 @@
                 "reason": "role_selector_mismatch"
               },
               {
+                "allowed": false,
+                "domain": null,
+                "effectClass": "isolated_execution",
+                "id": "builtin:execute",
+                "matchedRuleIds": [],
+                "name": "execute",
+                "reason": "role_selector_mismatch"
+              },
+              {
                 "allowed": true,
                 "domain": null,
                 "effectClass": "none",
@@ -61788,15 +60874,6 @@
               {
                 "allowed": false,
                 "domain": null,
-                "effectClass": "isolated_execution",
-                "id": "builtin:run_shell_command",
-                "matchedRuleIds": [],
-                "name": "run_shell_command",
-                "reason": "role_selector_mismatch"
-              },
-              {
-                "allowed": false,
-                "domain": null,
                 "effectClass": "none",
                 "id": "builtin:session_search",
                 "matchedRuleIds": [],
@@ -61864,7 +60941,7 @@
                 "reason": "allowed"
               }
             ],
-            "policyVersion": "tool-role-policy-v1:e6f51c98e7e109a3654d92386ec2fcf5285026fc8210aa319868e2e5a9b1818f",
+            "policyVersion": "tool-role-policy-v1:47b7b7d6d4ebc9fd89461f11aa224bd288da3f6bc7f484c8ef73b6a0e3c9d1f4",
             "role": "research"
           },
           "rounds": [
@@ -61957,7 +61034,7 @@
         }
       ],
       "id": "chat/shell-isolated",
-      "manifestHash": "11240b14f4679b8eeb6bb49e16d665ec88da5d2f10ae83080e9f1f5b12b15938",
+      "manifestHash": "e4fd374e1e3ae86a7f90244838386130f7e3d4fe66e00eda23370c373d714189",
       "mcp": {
         "authorized": 0,
         "condition": "none",
@@ -64041,7 +63118,7 @@
           "research.library.getImportOperation"
         ],
         "definitionSource": "src/main/plugins/research/role-tools.ts",
-        "description": "按原 operationId 或 requestId 分页查本会话的元数据导入回执。completed 只指元数据，全文另查后台状态；响应丢失先查回执，勿换 ID 重试。",
+        "description": "按原 operationId 或 requestId 分页查本会话的元数据导入回执。completed 只指元数据，全文另查后台状态。",
         "effect": {
           "recording": "domain-service",
           "workerEffectClass": null

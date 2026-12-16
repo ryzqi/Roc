@@ -23,7 +23,6 @@ const sourcePaths = {
   mcp: 'src/main/plugins/mcp/mcp-client-adapter.ts'
 };
 const sorted = values => [...values].sort();
-const names = tools => sorted(tools.map(tool => tool.name));
 
 export function assertUniqueNames(label, entries, key = 'name') {
   const seen = new Set();
@@ -96,7 +95,7 @@ async function observeExposure(api, tools, manifest, scope, mode, query, allowed
   if (!Array.isArray(visibleTools)) throw new Error('inventory_visible_tools_not_observed');
   assertUniqueNames('visibleTools', visibleTools);
   return { queryId: query.id, count: visibleTools.length,
-    visibleTools: visibleTools.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0) };
+    visibleTools: visibleTools.sort((a, b) => Number(a.name > b.name) - Number(a.name < b.name)) };
 }
 
 function buildInput(api, scenario, manifest, executor, model) {
@@ -205,7 +204,7 @@ export async function generateToolInventory(api) {
   };
   addTools(research, sourcePaths.research);
   // Native framework extras remain separately disabled, not silently counted as Roc registrations.
-  const disabledFramework = framework.filter(tool => !api.BASE_TOOL_DECLARATIONS.some(def => def.name === tool.name && def.registration !== 'blocked_framework'));
+  const disabledFramework = framework.filter(tool => !api.BASE_TOOL_DECLARATIONS.some(def => def.name === tool.name));
   for (const scenario of inventoryScenarios(api.chatRunModeSchema.options)) {
     let manifest;
     try { manifest = compileScenario(api, scenario, mcp); } catch (error) {
@@ -245,27 +244,26 @@ export async function generateToolInventory(api) {
       mcp: { condition: scenario.mcp, authorized: manifest.tools.filter(tool => tool.provenance.kind === 'mcp').length,
         provenance: fixtureSource, liveDiscovery: false }, agents });
   }
-  const supportedDefinitions = definitions.filter(def => def.registration !== 'blocked_framework');
   const builtinImplementations = [...implementations.values()].filter(tool => contracts.get(tool.name)?.values().next().value.provenance.kind !== 'mcp');
-  assertRegistryIntegrity('production', supportedDefinitions, builtinImplementations);
+  assertRegistryIntegrity('production', definitions, builtinImplementations);
   // Framework definitions are compared with its unfiltered real middleware factories too.
-  assertRegistryIntegrity('framework', api.BASE_TOOL_DECLARATIONS.filter(def => def.registration === 'framework' && def.name !== 'task'),
+  assertRegistryIntegrity('framework', api.BASE_TOOL_DECLARATIONS.filter(def => (def.registration === 'framework' && def.name !== 'task') || def.name === 'execute'),
     framework.filter(tool => !disabledFramework.some(disabled => disabled.name === tool.name)));
   const scenarioIds = predicate => scenarios.filter(predicate).map(s => s.id);
   const catalog = sorted(implementations.keys()).map(name => {
     const variants = [...(contracts.get(name)?.values() ?? [])];
-    const replacement = api.RESEARCH_TOOL_REPLACEMENTS[name];
-    if (variants.length === 0 && replacement === undefined) throw new Error(`inventory_definition_missing:${name}`);
+    if (variants.length === 0) throw new Error(`inventory_definition_missing:${name}`);
     const source = variants[0]?.provenance.kind ?? 'builtin';
     const implementation = implementations.get(name);
     const registeredIn = scenarioIds(s => s.agents.some(a => a.tools.some(t => t.name === name && t.registered)));
     const authorizedIn = scenarioIds(s => s.agents.some(a => a.tools.some(t => t.name === name && t.authorized)));
     const modelVisibleIn = scenarioIds(s => s.agents.some(a => a.rounds.some(r => r.visibleTools.some(t => t.name === name))));
-    return { name, source, ...(replacement === undefined ? {} : { compatibilityOnly: true, replacement }),
+    let definitionSource = source === 'mcp' ? fixtureSource : sourcePaths.base;
+    if (api.RESEARCH_TOOL_DESCRIPTORS.some(t => t.name === name)) definitionSource = sourcePaths.research;
+    else if (api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS.some(t => t.name === name)) definitionSource = sourcePaths.researchRuntime;
+    return { name, source,
       registrationSource: source === 'mcp' ? sourcePaths.mcp : origins.get(name),
-      definitionSource: api.RESEARCH_TOOL_DESCRIPTORS.some(t => t.name === name) ? sourcePaths.research
-        : api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS.some(t => t.name === name) ? sourcePaths.researchRuntime
-        : source === 'mcp' ? fixtureSource : sourcePaths.base,
+      definitionSource,
       // No invented domain taxonomy: resourceScope comes directly from the manifest.
       contracts: variants, ...schemaRecord(api, implementation), outputContract: resultContractRecord(api, implementation),
       ...(schemaVariants.get(name).size > 1 ? {schemaVariants: [...schemaVariants.get(name).values()]
@@ -295,8 +293,7 @@ export async function generateToolInventory(api) {
       conditional: catalog.filter(t => t.conditional).length, disabledFramework: disabledFramework.length,
       scenarios: scenarios.length, rejectedScenarios: rejectedScenarios.length },
     disabledFramework: disabledFramework.map(tool => ({ name: tool.name, registered: false, authorized: false, modelVisible: false,
-      reason: api.BASE_TOOL_DECLARATIONS.some(def => def.name === tool.name && def.registration === 'blocked_framework')
-        ? 'explicitly_blocked_framework_tool' : 'no_roc_manifest_declaration',
+      reason: 'no_roc_manifest_declaration',
       source: 'deepagents.createFilesystemMiddleware', ...schemaRecord(api, tool) })),
     catalog, scenarios, rejectedScenarios, stageWorkers: generateStageToolInventory(api),
     perRoundExposure: { source: 'agent_calls.envelope_json.visibleTools', observation: sourcePaths.usage,
@@ -307,10 +304,12 @@ export async function generateToolInventory(api) {
 
 // Canonical keys plus production-sorted arrays produce identical bytes across runs.
 export function serializeInventory(report) {
-  const canonical = value => Array.isArray(value) ? value.map(canonical)
-    : value !== null && typeof value === 'object'
-      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
-  return JSON.stringify(canonical(report), null, 2) + '\n';
+  function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value === null || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+  }
+  return `${JSON.stringify(canonical(report), null, 2)}\n`;
 }
 
 export { repositoryRoot };

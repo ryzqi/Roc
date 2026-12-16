@@ -487,7 +487,7 @@ function createDryRunCommandInput(input: {
     return {
       ...base,
       event: 'PreToolUse',
-      payload: mergePayload({ toolName: 'run_shell_command', toolCallId: 'dry-run', toolInput: {} }, input.payload)
+      payload: mergePayload({ toolName: 'execute', toolCallId: 'dry-run', toolInput: {} }, input.payload)
     };
   }
   if (input.event === 'PostToolUse') {
@@ -495,7 +495,7 @@ function createDryRunCommandInput(input: {
       ...base,
       event: 'PostToolUse',
       payload: mergePayload(
-        { toolName: 'run_shell_command', toolCallId: 'dry-run', toolInput: {}, toolOutput: {} },
+        { toolName: 'execute', toolCallId: 'dry-run', toolInput: {}, toolOutput: {} },
         input.payload
       )
     };

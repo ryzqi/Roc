@@ -108,7 +108,7 @@ test('the original task mode survives an ablation that removes shell from the vi
   ]), (_body, binding) => ({ role: 'assistant', content: JSON.stringify({ step: binding.phaseIndex + 1 }) }));
   const snapshots = query(trial.directory, 'SELECT snapshot_json FROM agent_runs').map(row => JSON.parse(row.snapshot_json));
   assert.ok(snapshots.every(snapshot => snapshot.taskContract.kind === 'task'), JSON.stringify(snapshots.map(snapshot => snapshot.taskContract)));
-  assert.ok(snapshots.every(snapshot => snapshot.capabilityManifest.tools.every(tool => tool.modelVisibleName !== 'run_shell_command')));
+  assert.ok(snapshots.every(snapshot => snapshot.capabilityManifest.tools.every(tool => tool.modelVisibleName !== 'execute')));
 });
 
 test('harness revisions retain scoped subagent tools and readonly permissions', async () => {

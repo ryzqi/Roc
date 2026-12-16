@@ -5,24 +5,7 @@
     "kind": "synthetic-engineering-tasks",
     "authorship": "Separately authored task scenarios and assertions; no strategy outputs used as labels.",
     "independence": "Disjoint prompt hashes and scenario clusters checked mechanically; not a claim of human review or model-training independence.",
-    "modelRuns": false,
-    "contractCompatibility": {
-      "source": "src/main/plugins/agent/research-tool-compatibility.ts",
-      "sourceCommit": "c6c617bb26b5100e443caab4b3074fa40c9cd919",
-      "reason": "Allow production-consolidated entry points as equivalent exposure labels; prompts and assertions unchanged. This does not certify operation arguments or task success.",
-      "replacements": {
-        "research_stage_runs": "research_project_status"
-      }
-    },
-    "consolidatedContractMigration": {
-      "source": "src/main/plugins/agent/research-tool-compatibility.ts",
-      "sourceSha256": "af1f2f973bfb5e113cb5e393a86321b906e2deb86ffba19db746fab174660cbe",
-      "previousDocumentSha256": "73b3625eaabe94301c4a92451dc6eb026d2b9557b0649b64f5d38f981fb60abd",
-      "replacements": {
-        "research_wiki_read": "research_wiki_read_content"
-      },
-      "reason": "Allow consolidated names as equivalent availability labels while preserving old aliases, prompts, histories and assertions. Operation arguments and outcomes still require independent verification."
-    }
+    "modelRuns": false
   },
   "tasks": [
     {
@@ -106,7 +89,6 @@
           {
             "required": [
               [
-                "research_wiki_read",
                 "research_wiki_read_content"
               ]
             ],
@@ -124,7 +106,6 @@
             {
               "round": 1,
               "tools": [
-                "research_wiki_read",
                 "research_wiki_read_content"
               ]
             }
@@ -136,7 +117,6 @@
               "research_wiki_search"
             ],
             [
-              "research_wiki_read",
               "research_wiki_read_content"
             ]
           ],
@@ -329,7 +309,6 @@
           {
             "required": [
               [
-                "research_wiki_read",
                 "research_wiki_read_content"
               ]
             ],
@@ -340,7 +319,6 @@
         "toolChoice": {
           "steps": [
             [
-              "research_wiki_read",
               "research_wiki_read_content"
             ]
           ],
@@ -369,10 +347,10 @@
               "content": "",
               "tool_calls": [
                 {
-                  "id": "fixture-research_wiki_read",
+                  "id": "fixture-research_wiki_read_content",
                   "type": "function",
                   "function": {
-                    "name": "research_wiki_read",
+                    "name": "research_wiki_read_content",
                     "arguments": "{}"
                   }
                 }
@@ -380,16 +358,16 @@
             },
             {
               "role": "tool",
-              "name": "research_wiki_read",
+              "name": "research_wiki_read_content",
               "content": "validation: required pageId missing",
-              "tool_call_id": "fixture-research_wiki_read",
+              "tool_call_id": "fixture-research_wiki_read_content",
               "status": "error"
             }
           ],
           "context": {
             "failure": {
               "kind": "arguments",
-              "tool": "research_wiki_read"
+              "tool": "research_wiki_read_content"
             }
           }
         }
@@ -399,7 +377,6 @@
           {
             "required": [
               [
-                "research_wiki_read",
                 "research_wiki_read_content"
               ]
             ],
@@ -410,7 +387,6 @@
         "toolChoice": {
           "steps": [
             [
-              "research_wiki_read",
               "research_wiki_read_content"
             ]
           ],
@@ -538,7 +514,7 @@
               "write_file",
               "edit_file",
               "delete_file",
-              "run_shell_command",
+              "execute",
               "research_add_literature"
             ]
           }
@@ -636,7 +612,6 @@
           {
             "required": [
               [
-                "research_stage_runs",
                 "research_project_status"
               ]
             ],
@@ -647,7 +622,6 @@
         "toolChoice": {
           "steps": [
             [
-              "research_stage_runs",
               "research_project_status"
             ]
           ],

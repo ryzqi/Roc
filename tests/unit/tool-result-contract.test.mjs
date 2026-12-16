@@ -119,7 +119,7 @@ test('literature and scientific factories publish result schemas and locally bou
   const capabilities = {invoke}, signal = new AbortController().signal;
   const literature = api.createLiteratureTools(capabilities, {owner: 'thread:test', projectId: 'project', signal}, {
     search: 'research_search_literature', read: 'research_read_literature_search', add: 'research_add_literature',
-    get: 'research_get_literature_import', cancel: 'research_cancel_literature_import'
+    cancel: 'research_cancel_literature_import'
   });
   const scientific = api.createScientificTools({capabilities, signal, projectId: 'project'});
   for (const runtime of [...literature.filter(candidate => !candidate.name.endsWith('_plan')), ...scientific]) {

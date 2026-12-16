@@ -1,4 +1,3 @@
-import {selectedResearchBinding} from './research-tool-compatibility';
 import {tool} from 'langchain';
 import {claimComparisonToolSchema, claimComparisonSchema} from '../../../shared/schemas/research-claim-comparison';
 import {z} from 'zod';
@@ -12,8 +11,8 @@ import {scientificEntitySearchSchema, scientificFactSearchSchema, scientificRela
 import {defineToolResult} from '../../services/deep-agent/tools/definitions/result-contract';
 import {toolDiscovery} from '../../services/deep-agent/tools/definitions/discovery';
 
-const readNames = ['research_wiki_search', 'research_wiki_search_science', 'research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations',
-  'research_wiki_read_content', 'research_wiki_read', 'research_wiki_read_relations', 'research_wiki_follow', 'research_wiki_lint', 'research_wiki_read_section', 'research_compare_claims'];
+const readNames = ['research_wiki_search', 'research_wiki_search_science',
+  'research_wiki_read_content', 'research_wiki_read_relations', 'research_wiki_follow', 'research_wiki_lint', 'research_compare_claims'];
 export const WIKI_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
   ...readNames.map(name => ({name, scope: 'app' as const, effectClass: 'none' as const, riskLevel: 'low' as const,
     executionScopes: ['main', 'subagent'] as ResearchToolDescriptor['executionScopes']})),
@@ -79,7 +78,7 @@ const scienceToolSchema = z.object({
 }).strict().pipe(scienceSearchSchema);
 
 /** Paginated navigation over derived drafts; all factual citations still target original evidence. */
-export function createWikiTools(input: {projectId: string; signal: AbortSignal; capabilities: RocCapabilityRegistry; frozenToolNames?: ReadonlySet<string>}): StructuredToolInterface[] {
+export function createWikiTools(input: {projectId: string; signal: AbortSignal; capabilities: RocCapabilityRegistry}): StructuredToolInterface[] {
   const navigationResult = defineToolResult(navigationResultSchema, {
     discovery: {domain: 'wiki', taskTags: ['navigation', 'evidence'], aliases: ['Wiki 搜索'],
       produces: ['wiki.pageId', 'wiki.revision', 'wiki.sectionId']},
@@ -94,16 +93,16 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       ...(result.sources.length ? ['evidence.evidenceId'] : [])]
   });
   const sectionResult = defineToolResult(wikiSectionDetailSchema, {
-    discovery: {domain: 'wiki', taskTags: ['navigation', 'evidence'], prerequisites: ['research:research_wiki_read'],
+    discovery: {domain: 'wiki', taskTags: ['navigation', 'evidence'], prerequisites: ['research:research_wiki_read_content'],
       consumes: ['wiki.pageId', 'wiki.revision', 'wiki.sectionId']}
   });
   const followResult = defineToolResult(pageResultSchema, {
-    discovery: {domain: 'wiki', taskTags: ['navigation'], prerequisites: ['research:research_wiki_read'],
+    discovery: {domain: 'wiki', taskTags: ['navigation'], prerequisites: ['research:research_wiki_read_content'],
       consumes: ['wiki.pageId', 'wiki.revision', 'wiki.targetPageId']},
     handles: result => pageResult.contract.decodeHandles(JSON.stringify(result))
   });
   const contentResult = defineToolResult(contentResultSchema, {
-    discovery: {domain: 'wiki', taskTags: ['navigation', 'evidence'], aliases: ['Wiki 正文', 'Wiki 章节', 'research_wiki_read', 'research_wiki_read_section'],
+    discovery: {domain: 'wiki', taskTags: ['navigation', 'evidence'], aliases: ['Wiki 正文', 'Wiki 章节'],
       prerequisites: ['research:research_wiki_search'], consumes: ['wiki.pageId'],
       produces: ['wiki.revision', 'wiki.basisDigest', 'wiki.sectionId', 'evidence.evidenceId']},
     handles: result => result.view === 'page' ? pageResult.contract.decodeHandles(JSON.stringify(result.data))
@@ -117,7 +116,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
     nextOffset: z.number().int().nonnegative().nullable(), scope: z.string()}));
   const createResult = defineToolResult(z.strictObject({page: wikiPageSchema.shape.page, instruction: z.string()}));
   const visited = new Set<string>();
-  const invoke = async <T>(name: string, request: object): Promise<T> => {
+  const invoke = async <T>(name: string, request: Record<string, unknown>): Promise<T> => {
     input.signal.throwIfAborted();
     const result = await input.capabilities.invoke<unknown, T>(`research.wiki.${name}`, {...request, projectId: input.projectId}, input.signal);
     input.signal.throwIfAborted();return result;
@@ -130,7 +129,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
     }
     return result;
   };
-  const searchScience = async (kind: z.infer<typeof scienceSearchSchema>['kind'], request: object) => {
+  const searchScience = async (kind: z.infer<typeof scienceSearchSchema>['kind'], request: Record<string, unknown>) => {
     const result = scientificKnowledgeSearchResultSchema.parse(await invoke('knowledge.search', {...request, kind}));
     if (result.projectId !== input.projectId || result.kind !== kind) throw new Error('research_scientific_tool_project_mismatch');
     return scienceResult.parse({...result, supportStatus: 'requires_validation',
@@ -159,7 +158,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       name: 'research_wiki_search_science',
       metadata: {modelMetadataSource: 'roc', outputSchema: z.toJSONSchema(scienceResultSchema), toolCatalog: {
         domain: 'wiki', taskTags: ['evidence', 'entities', 'facts', 'relations'],
-        aliases: ['科研实体', '科研事实', '科研关系', 'research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations'], exemplars: [
+        aliases: ['科研实体', '科研事实', '科研关系'], exemplars: [
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {kind: 'entity', query: 'Original baseline', limit: 5}},
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {kind: 'fact', factTypes: ['experimental_result'], split: 'test', limit: 5}},
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {kind: 'relation', relationTypes: ['EVALUATES_WITH'], limit: 5}}
@@ -167,17 +166,6 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       description: '按 kind 检索已发布科研实体、事实或关系。保留原始定位、实验条件和单位；用相同筛选、basisDigest 与 nextOffset 续读。exactMatch 仅表示名称匹配，命中仍需原文核验。',
       schema: scienceToolSchema
     })),
-    ...([
-      {kind: 'entity', name: 'entities', schema: scientificEntitySearchSchema.omit({projectId: true, kind: true}),
-        description: '按原始名称及显式别名分页查找当前项目的科研实体。exactMatch只表示名称匹配，不合并跨论文身份；用返回ID查事实和关系。'},
-      {kind: 'fact', name: 'facts', schema: scientificFactSearchSchema.omit({projectId: true, kind: true}),
-        description: '按Method/Model、Dataset、Metric及实验条件分页查找来源有效的科研事实。保留原值、单位、unknown条件和原始PDF定位；科学支持仍未审核。'},
-      {kind: 'relation', name: 'relations', schema: scientificRelationSearchSchema.omit({projectId: true, kind: true}),
-        description: '按实体端点和有来源的关系类型分页查找科研关系与有意义邻居。返回原始证据，不把相似名称当成关系。'}
-    ] as const).flatMap(({kind, name, schema, description}) =>
-      selectedResearchBinding(input.frozenToolNames, `research_wiki_search_${name}`, binding =>
-        scienceResult.bind(tool(request => searchScience(kind, request), {name: binding, description,
-          schema, metadata: toolDiscovery('wiki', ['evidence', name])})))),
     comparisonResult.bind(tool(async request => {
       input.signal.throwIfAborted();
       const result = await input.capabilities.invoke('research.claims.compare', {...request, projectId: input.projectId}, input.signal);
@@ -203,13 +191,6 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
     }, {name: 'research_wiki_read_content',
       description: '读取 Wiki。view=page 预览每页最多 3 节，offset 是章节索引；view=section 用 sectionId 和 expectedRevision 读匹配修订，offset 是字符位置。按 nextOffset 续读；引用回到原始来源。',
       schema: contentToolSchema})),
-    ...selectedResearchBinding(input.frozenToolNames, 'research_wiki_read', name =>
-      pageResult.bind(tool(async ({pageId, offset}) => projectPage(await invoke<WikiPage>('read', {pageId}), offset), {
-        name, description: '分页读取派生草稿、修订和依据摘要。每次 3 节，按 nextOffset 继续；检查 lint 和原始 evidenceId。相同修订/页码不可重复访问。', schema: pageSchema}))),
-    ...selectedResearchBinding(input.frozenToolNames, 'research_wiki_read_section', name =>
-      sectionResult.bind(tool(readSection, {name,
-        description: '按 expectedRevision 分页读一节 Wiki 草稿。paperSources 仅给原文定位；先定位原始对象或知识库命中，再核验，不把草稿存作证据。',
-        schema: sectionSchema}))),
     draftResult.bind(tool(async request => {
       const result = await invoke<WikiPage>('resynthesize', request);
       return draftResult.parse({page: result.page, basisDigest: result.basisDigest, lint: result.lint.slice(0, 10)});
@@ -221,7 +202,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
     }, {name: 'research_wiki_update_sources', description: '把新增或更新论文代次加入指定助手章节，只重新综合这些章节。先读当前 revision/basisDigest 和准确 generationId；保留人工章节及旧修订，结果仍未人工审核。',
       schema: wikiUpdateSourcesSchema.omit({projectId: true})})),
     relationsResult.bind(tool(async request => relationsResult.parse({relations: await invoke('relations', request), scientificApproval: 'unreviewed'}), {name: 'research_wiki_read_relations',
-      metadata: toolDiscovery('wiki', ['evidence', 'relations'], {prerequisites: ['research:research_wiki_read'], consumes: ['wiki.pageId']}),
+      metadata: toolDiscovery('wiki', ['evidence', 'relations'], {prerequisites: ['research:research_wiki_read_content'], consumes: ['wiki.pageId']}),
       description: '读取当前 Wiki 的有来源关系及跨论文条件比较。关系是未审核候选；条件不完整时不得宣称相互矛盾或合并实体。',
       schema: z.object({pageId: id}).strict()})),
     retryResult.bind(tool(async request => {
@@ -247,7 +228,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       const result = await invoke<WikiPage>('draft', request);
       return draftResult.parse({page: result.page, basisDigest: result.basisDigest, lint: result.lint.slice(0, 10)});
     }, {name: 'research_wiki_draft', description: '保存一节助手综合草稿。先读取当前页，用准确 revision/basisDigest 及有效原始 evidenceId；每个事实在正文标明证据。不能覆盖人工章节，不能确认科学支持。',
-      metadata: toolDiscovery('wiki', ['writing'], {prerequisites: ['research:research_wiki_read'],
+      metadata: toolDiscovery('wiki', ['writing'], {prerequisites: ['research:research_wiki_read_content'],
         consumes: ['wiki.pageId', 'wiki.revision', 'wiki.basisDigest', 'evidence.evidenceId']}),
       schema: wikiSaveSchema.omit({projectId: true})}))
   ];

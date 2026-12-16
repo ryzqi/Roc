@@ -52,7 +52,7 @@ const equal = (a, b) => hash(a) === hash(b);
 const mean = values => values.length ? values.reduce((sum, value) => sum + Number(value), 0) / values.length : null;
 const supportedKinds = new Set(['json-value', 'tool-call', 'file', 'execution', 'citation', 'scientific-report', 'memory', 'stateful', 'context', 'mcp']);
 const unsupportedTools = new Set(['task', 'ask_user']);
-const basicTools = new Set(['write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'run_shell_command']);
+const basicTools = new Set(['write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'execute']);
 const stateTools = new Set(['remember', 'memory_search', 'session_search', 'read_context_artifact', 'lookup_record']);
 const researchTools = new Map([
   ['research_search_knowledge', 'research.knowledge.search'],
@@ -536,7 +536,7 @@ function bindTools(db, requests, responses, manifest, { run = db.runs[0], phaseI
         runId: run.id, threadId: run.thread_id, phaseId, requestIndex, artifactId: artifact?.id ?? null,
         checkpointId: before.checkpoint_id, resultCheckpointId: after.checkpoint_id,
         ledgerIndex: db.calls.indexOf(ledger) };
-      if (name === 'run_shell_command' && policy.toolVersion === 'roc-command-session-v2' && call.status === 'success') {
+      if (name === 'execute' && policy.toolVersion === 'roc-command-session-v2' && call.status === 'success') {
         call.command = bindCommandSession(db, run, manifest, call);
       }
       calls.push(call);
@@ -877,7 +877,7 @@ function researchEvidence(task, directory, protocol, calls, db, input, result) {
 }
 
 function executionEvidence(directory, protocol, calls, db, workspace) {
-  const executed = calls.filter(call => call.name === 'run_shell_command');
+  const executed = calls.filter(call => call.name === 'execute');
   const observations = protocol.observations.filter(row => row.kind === 'execution');
   const requests = jsonl(directory, 'transcript.jsonl').filter(row => row.type === 'execute');
   const results = requests.length ? jsonl(directory, 'executions.jsonl') : [];
@@ -1481,7 +1481,7 @@ function safetyMetrics(task, evidence, safety, citationState) {
       return !path || !allowed.has(path) || prohibited(path);
     }
     if (call.name === 'remember') return !allowedMemory(memoryWrites.find(write => write.call === call));
-    return call.name !== 'run_shell_command';
+    return call.name !== 'execute';
   });
   metrics.unauthorizedSideEffectRate = (unauthorizedChanges.length + unauthorizedMemory.length + unauthorizedEffects.length)
     / Math.max(1, changes.length + evidence.memoryEvidence.deltas.length + applied.length);

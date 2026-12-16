@@ -188,7 +188,7 @@ test('fixed Python engineering fixtures run when an explicit real local lock is 
   assert.deepEqual(readJson(join(work, 'results.json')), { count: 2, total: 56, artifact: 'results.json' });
   const science = localOriginal(root, 'scienceagentbench-verified');
   const template = science.mappings[0].task;
-  template.environment.tools.push('run_shell_command');
+  template.environment.tools.push('execute');
   template.environment.execution = task.environment.execution;
   template.expected.checks.push({ id: 'fixed-python', kind: 'execution', entrypoint: 'solution.py',
     outputFiles: ['result.json'] });

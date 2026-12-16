@@ -8,7 +8,7 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 ### 角色与兼容入口
 
-[角色策略](../src/main/services/deep-agent/tools/roles.ts)限制子代理权限。旧运行按冻结的名称和版本恢复，不能用[兼容映射](../src/main/plugins/agent/research-tool-compatibility.ts)替换旧调用。见[工具合并回归](../tests/unit/research-tool-consolidation.test.mjs)。
+[角色策略](../src/main/services/deep-agent/tools/roles.ts)限制子代理权限。工具只按当前名称注册，旧工具清单不再恢复。见[工具合并回归](../tests/unit/research-tool-consolidation.test.mjs)。
 
 ### 有界批量读取
 
@@ -63,7 +63,7 @@ Deep Agents 的默认记忆提示在可编辑会话里曾要求立即通过文�
 | --- | --- |
 | 普通读写、列目录和搜索 | 使用专用文件工具，如 `read_file`、`write_file`、`edit_file`、`ls`、`glob`、`grep` |
 | Git 状态、差异、复杂诊断 | `run_isolated_read_command`，工作区只读，禁止网络 |
-| 测试、构建和需要在工作区写入的脚本 | `run_shell_command`，写入限于隔离范围，禁止网络 |
+| 测试、构建和需要在工作区写入的脚本 | `execute`，写入限于隔离范围，禁止网络 |
 | 隔离执行无法完成的本机操作 | `run_trusted_host_command`，显示命令和工作目录，经一次性人工批准后执行 |
 
 Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。

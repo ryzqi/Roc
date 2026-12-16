@@ -20,10 +20,10 @@ export const RESEARCH_BATCH_READ_TARGETS = Object.freeze({
   literature_status: 'research_literature_status',
   artifact_read: 'research_read_artifact',
   scientific_context: 'research_read_scientific_context',
-  wiki_read_section: 'research_wiki_read_section'
+  wiki_read_section: 'research_wiki_read_content'
 } as const);
 export const RESEARCH_BATCH_READ_TARGET_NAMES = Object.freeze([
-  ...Object.values(RESEARCH_BATCH_READ_TARGETS), 'research_wiki_read_content'
+  ...Object.values(RESEARCH_BATCH_READ_TARGETS)
 ] as const);
 
 /** Only selectors for existing read tools. Run, project and capability names are never model input. */
@@ -85,8 +85,7 @@ export const researchBatchReadOutputSchema = z.object({
     const completedOrLimited = result.status === 'completed' || result.status === 'output_limit';
     const interrupted = result.status === 'timed_out' || result.status === 'cancelled';
     if (result.index !== index || receipt.callId !== `${output.batchId}:${index}` || receipt.status !== result.status ||
-      (receipt.toolName !== RESEARCH_BATCH_READ_TARGETS[result.kind] &&
-        !(result.kind === 'wiki_read_section' && receipt.toolName === 'research_wiki_read_content')) ||
+      receipt.toolName !== RESEARCH_BATCH_READ_TARGETS[result.kind] ||
       (result.status !== 'completed' && result.data !== null) ||
       (completedOrLimited && (receipt.execution !== 'settled' || receipt.outputHash === null || receipt.outputBytes === null)) ||
       ((result.status === 'denied' || result.status === 'skipped') && receipt.execution !== 'not_started') ||
@@ -277,11 +276,7 @@ export function createResearchBatchReadTool(input: ResearchBatchReadFactoryInput
       let stopReason: StopReason | null = null, usedDataBytes = 0;
       for (const [index, operation] of request.operations.entries()) {
         const {kind, ...selectors} = operation;
-        // Preserve exact historical bindings. New manifests explicitly authorize
-        // the consolidated reader, whose section view has the same selectors.
-        const legacyName = RESEARCH_BATCH_READ_TARGETS[kind];
-        const toolName = kind === 'wiki_read_section' && !contracts.has(legacyName) &&
-          contracts.has('research_wiki_read_content') ? 'research_wiki_read_content' : legacyName;
+        const toolName = RESEARCH_BATCH_READ_TARGETS[kind];
         const args = toolName === 'research_wiki_read_content' ? {...selectors, view: 'section' as const} : selectors;
         const target = tools.get(toolName);
         const contract = contracts.get(toolName) ?? null;
@@ -409,7 +404,7 @@ async function waitForRead(signals: readonly AbortSignal[], timeoutMs: number,
   }
 }
 
-function readToolResult(value: unknown): unknown {
+function readToolResult(value: unknown) {
   if (!ToolMessage.isInstance(value)) return value;
   if (value.status === 'error') throw new Error('research_batch_read_child_tool_error');
   let content: unknown = value.content;

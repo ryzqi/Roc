@@ -103,6 +103,10 @@ export class AgentTaskHistoryContract {
         )
         .run(targetThreadId, targetThreadId);
       new AgentRunEventLog(this.agentDb).deleteForRunIds(runIds);
+      for (const runId of runIds) {
+        this.agentDb.prepare('DELETE FROM agent_tool_progress WHERE run_id = ?').run(runId);
+        this.agentDb.prepare("DELETE FROM agent_calls WHERE run_id = ? AND execution_kind = 'chat' AND task_id IS NULL").run(runId);
+      }
       const toolEffects = new AgentToolEffectStore(this.agentDb);
       toolEffects.deleteForThread(targetThreadId);
       toolEffects.deleteForRunIds(runIds);
@@ -215,8 +219,9 @@ export class AgentTaskHistoryContract {
   }
 
   listEventPage(request: TaskMessageHistoryRequest): TaskMessageHistoryPage {
-    const rows = request.cursor === null
-      ? (this.agentDb
+    let rows: PersistedTaskEventRow[];
+    if (request.cursor === null) {
+      rows = (this.agentDb
           .prepare(
             `SELECT sequence, id, thread_id, run_id, type, payload_json, created_at
              FROM agent_events
@@ -224,9 +229,9 @@ export class AgentTaskHistoryContract {
              ORDER BY sequence DESC
              LIMIT ?`
           )
-          .all(request.threadId, request.limit) as PersistedTaskEventRow[]).reverse()
-      : request.cursor.direction === 'before'
-        ? (this.agentDb
+          .all(request.threadId, request.limit) as PersistedTaskEventRow[]).reverse();
+    } else if (request.cursor.direction === 'before') {
+      rows = (this.agentDb
             .prepare(
               `SELECT sequence, id, thread_id, run_id, type, payload_json, created_at
                FROM agent_events
@@ -234,8 +239,9 @@ export class AgentTaskHistoryContract {
                ORDER BY sequence DESC
                LIMIT ?`
             )
-            .all(request.threadId, request.cursor.sequence, request.limit) as PersistedTaskEventRow[]).reverse()
-        : (this.agentDb
+            .all(request.threadId, request.cursor.sequence, request.limit) as PersistedTaskEventRow[]).reverse();
+    } else {
+      rows = (this.agentDb
             .prepare(
               `SELECT sequence, id, thread_id, run_id, type, payload_json, created_at
                FROM agent_events
@@ -244,6 +250,7 @@ export class AgentTaskHistoryContract {
                LIMIT ?`
             )
             .all(request.threadId, request.cursor.sequence, request.limit) as PersistedTaskEventRow[]);
+    }
     return buildTaskMessageHistoryPage(this.agentDb, request, rows.map(mapPersistedTaskEvent));
   }
 

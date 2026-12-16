@@ -26,7 +26,6 @@ import type { WorkflowHint } from '../../../shared/types';
 import { selectToolCards } from './tool-selection-policy';
 import { RESEARCH_TOOL_DESCRIPTORS } from './research-tools';
 import { RESEARCH_RUNTIME_TOOL_DESCRIPTORS } from './research-batch-runtime';
-import { RESEARCH_TOOL_REPLACEMENTS } from './research-tool-compatibility';
 import { selectRuntimeBaseToolDeclarations, type RuntimeBaseToolDeclaration } from '../../services/deep-agent/base-tool-declarations';
 import {FILE_EDIT_TOOL_VERSION} from '../../services/deep-agent/file-edit-tool';
 import {ROC_COMMAND_SESSION_TOOL_VERSION, ROC_COMMAND_TOOL_CONTRACTS} from '../../services/deep-agent/command-tool-contract';
@@ -325,7 +324,7 @@ function createResearchManifestTools(input: {
     return [];
   }
   return [...RESEARCH_TOOL_DESCRIPTORS, ...RESEARCH_RUNTIME_TOOL_DESCRIPTORS]
-    .filter(descriptor => !Object.hasOwn(RESEARCH_TOOL_REPLACEMENTS, descriptor.name)).map((descriptor) => ({
+    .map((descriptor) => ({
     canonicalIdentity: `research:${descriptor.name}`,
     toolVersion: 'roc-research-tool-v1',
     modelVisibleName: descriptor.name,
@@ -411,7 +410,7 @@ function resolveExecutionScopes(card: AgentCapabilityCard): RunCapabilityManifes
 }
 
 function resolveEffectClass(card: AgentCapabilityCard): RunCapabilityEffectClassV1 {
-  if (card.id === 'builtin:run_shell_command' || card.id === 'builtin:run_isolated_read_command') {
+  if (card.id === 'builtin:execute' || card.id === 'builtin:run_isolated_read_command') {
     return 'isolated_execution';
   }
   if (card.id === 'builtin:run_trusted_host_command' || card.id === selfConfigCardId) {

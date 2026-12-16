@@ -297,7 +297,7 @@ test('only the final guard requires and freezes the entire worker and native too
   actual.manifest.toolManifest.tools[0].description = 'different tool description';
   assertDevelopmentInputs(plan, actual);
   assert.throws(() => assertDevelopmentManifest(plan, actual.manifest), /development_final_manifest_changed/u);
-  actual.manifest.toolManifest.tools.push({ modelVisibleName: 'run_shell_command' });
+  actual.manifest.toolManifest.tools.push({ modelVisibleName: 'execute' });
   assert.throws(() => assertDevelopmentManifest(plan, actual.manifest), /development_worker_contract_required/u);
 });
 test('plan serialization rejects tampering, even with a regenerated outer plan hash', () => {

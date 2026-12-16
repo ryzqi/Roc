@@ -220,15 +220,15 @@ test('scientific task uses production write tool, consumed grant and locked Pyth
       events.push(e); appendFileSync(join(path, 'host-events.jsonl'), JSON.stringify(e) + '\n');
     },
     complete: body => {
-      assert.deepEqual(body.tools.map(t => t.function.name).sort(), ['edit_file', 'ls', 'read_file', 'run_shell_command', 'write_file']);
-      calls++; return calls === 1 ? completion(body, 'write_file', { file_path: '/workspace/solution.py', content: 'print(42)\n' }) : calls === 2 ? completion(body, 'run_shell_command', { command: 'python solution.py' }) : completion(body);
+      assert.deepEqual(body.tools.map(t => t.function.name).sort(), ['edit_file', 'execute', 'ls', 'read_file', 'write_file']);
+      calls++; return calls === 1 ? completion(body, 'write_file', { file_path: '/workspace/solution.py', content: 'print(42)\n' }) : calls === 2 ? completion(body, 'execute', { command: 'python solution.py' }) : completion(body);
     },
     execute: async (workspace, signal, limits) => { executions++; assert.equal(readFileSync(join(workspace, 'solution.py'), 'utf8'), 'print(42)\n');
       assert.equal(limits.timeoutMs, null);
       assert.ok(limits.maxBytes > 0 && limits.maxBytes <= 1048576);
       const requested = events.find(e => e.type === 'execution_requested');
       assert.ok(requested?.grantId);
-      assert.equal(requested.toolCallId, 'call-run_shell_command');
+      assert.equal(requested.toolCallId, 'call-execute');
       const db = new Database(join(path, 'worker/agent.sqlite'), { readonly: true, fileMustExist: true });
       try {
         const grant = db.prepare('SELECT * FROM agent_execution_grants WHERE id=?').get(requested.grantId);
@@ -262,13 +262,13 @@ test('scientific task uses production write tool, consumed grant and locked Pyth
   }
   const db = new Database(join(path, 'worker/agent.sqlite'), { readonly: true, fileMustExist: true });
   try {
-    const effect = db.prepare("SELECT * FROM agent_tool_effects WHERE tool_call_id='call-run_shell_command'").get();
+    const effect = db.prepare("SELECT * FROM agent_tool_effects WHERE tool_call_id='call-execute'").get();
     assert.equal(effect.status, 'succeeded');
     const receipt = db.prepare('SELECT * FROM agent_tool_effect_results WHERE operation_id=?').get(effect.operation_id);
     assert.equal(receipt.receipt_hash, hash(JSON.parse(receipt.receipt_json)));
     const checkpoints = db.prepare("SELECT checkpoint_blob FROM langgraph_checkpoints WHERE checkpoint_ns=''").all();
     assert.ok(checkpoints.some(row => JSON.parse(row.checkpoint_blob.toString()).channel_values.messages.some(message => {
-      if (message.kwargs?.tool_call_id !== 'call-run_shell_command') return false;
+      if (message.kwargs?.tool_call_id !== 'call-execute') return false;
       const value = JSON.parse(message.kwargs.content);
       return value.state === 'completed' && value.effectOutcome === 'observed'
         && value.result.exitCode === execution.exitCode && value.result.output === execution.stdout;
@@ -299,7 +299,7 @@ test('scientific host rejects a JSON-serialized execution result without private
     config: fixtureConfig, protectedPaths: [hidden], signal: new AbortController().signal, record: () => {},
     complete: body => { calls++; return calls === 1
       ? completion(body, 'write_file', { file_path: '/workspace/solution.py', content: 'print(42)\n' })
-      : completion(body, 'run_shell_command', { command: 'python solution.py' }); },
+      : completion(body, 'execute', { command: 'python solution.py' }); },
     execute: async (workspace, signal, limits) => {
       executions++; return JSON.parse(JSON.stringify(await executeScience(task, workspace, signal, limits)));
     }
@@ -342,7 +342,7 @@ print(json.dumps({'denied':denied}))
     stage: workspace => stageScience(dataset, task, workspace),
     execute: (workspace, signal, limits) => executeScience(task, workspace, signal, limits),
     complete: body => { calls++; return calls === 1 ? completion(body, 'write_file', { file_path: '/workspace/solution.py', content: script })
-      : calls === 2 ? completion(body, 'run_shell_command', { command: 'python solution.py' }) : completion(body); }
+      : calls === 2 ? completion(body, 'execute', { command: 'python solution.py' }) : completion(body); }
   });
   assert.equal((await gradeScience(dataset, task, result.workspace, path, new AbortController().signal)).metrics.successRate, 1);
   const execution = JSON.parse(readFileSync(join(path, 'executions.jsonl'), 'utf8').trim());

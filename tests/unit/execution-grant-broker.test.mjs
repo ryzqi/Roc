@@ -91,7 +91,7 @@ function binding(fixture, overrides = {}) {
   const profile = overrides.profile ?? 'isolated_read';
   const defaultToolName = {
     isolated_read: 'run_isolated_read_command',
-    isolated_write: 'run_shell_command',
+    isolated_write: 'execute',
     trusted_host: 'run_trusted_host_command'
   }[profile];
   const toolName = overrides.toolName ?? defaultToolName;

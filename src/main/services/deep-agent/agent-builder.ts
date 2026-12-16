@@ -72,8 +72,7 @@ type DeepAgentBuildPolicy = {
   capabilityManifest: RunCapabilityManifestV1;
   /**
    * 运行时注册进 ToolNode 的工具名全集：自定义工具 ∪ deepagents 内置工具。
-   * Plan Mode 的工具过滤只作用于模型可见性（wrapModelCall），不影响 ToolNode 注册，
-   * 因此内置工具在两种模式下都属于绑定集合。
+   * 保留框架名称用于识别越权调用，即使 Plan 模式已排除写工具。
    */
   boundToolNames: readonly string[];
   filesystemPermissions: ReturnType<typeof createRocFilesystemPermissions>;
@@ -149,7 +148,7 @@ function compileInterruptPolicy(
 
 export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<typeof createDeepAgent>; revision: string } {
   ensureRocHarnessProfilesRegistered();
-  const mainTools = createEffectiveToolPolicy(input.snapshot.capabilityManifest, 'main', input.snapshot.mode, input.toolDiscovery);
+  const mainTools = createEffectiveToolPolicy(input.snapshot.capabilityManifest, 'main', input.snapshot.mode, {...input.toolDiscovery, model: input.model});
   const searchTool = mainTools.createSearchTool();
   const runtimeTools = bindResearchBatchReadTool({
     tools: [...input.tools, ...(searchTool ? [searchTool] : [])], policy: mainTools, snapshot: input.snapshot,
@@ -162,7 +161,8 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
   const {subagents, childToolPolicies} = createDeepAgentSubagentSpecs(input, policy, tools);
   const knownToolCandidates = () => [...tools.map(createRescueToolCandidate), ...DEEP_AGENT_BUILT_IN_TOOLS];
   const middleware = resolveMiddlewareStack(
-    {...createMiddlewareStackContext(input, policy, mainTools, knownToolCandidates), childToolPolicies}
+    {...createMiddlewareStackContext(input, policy, mainTools, knownToolCandidates), childToolPolicies,
+      executeTool: tools.find(tool => tool.name === 'execute')}
   );
   const revision = input.usageLedger.freezeRevision(input.snapshot.runId, {
     schemaVersion: 1, implementation: harnessImplementationHash, adapterVersion: 1, frameworkVersions: dependencies, model: input.snapshot.model,
@@ -191,7 +191,7 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
     memory: policy.mode === 'plan' ? [] : input.memorySources,
     skills: input.skillSources,
     subagents,
-    tools,
+    tools: tools.filter(tool => tool.name !== 'execute'),
     permissions: policy.filesystemPermissions,
     interruptOn: policy.interruptOn,
     checkpointer: input.checkpointer,
@@ -246,6 +246,7 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
     { ...GENERAL_PURPOSE_SUBAGENT,
       description: 'Read supplied context and workspace files for a bounded general task.',
       systemPrompt: ROC_GENERAL_PURPOSE_SUBAGENT_PROMPT,
+      // SAFETY: These are client tools filtered to the subagent scope, with names resolved at runtime.
       tools: scopedTools as unknown as SubagentTools, skills: [] },
     ...declarativeSubagents
   ];
@@ -257,7 +258,7 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
     // also remove write names from discovery/dispatch, even with an older write grant.
     const declaredNames = new Set((spec.tools ?? scopedTools).map(tool => typeof tool === 'string' ? tool : tool.name));
     const availableNames = [...new Set([...declaredNames, 'ls', 'read_file', 'glob', 'grep', 'tool_search', RESEARCH_BATCH_READ_TOOL_NAME])]
-      .filter(name => parentPolicy.allowedTools.has(name) && !['write_file', 'edit_file', 'delete', 'execute'].includes(name));
+      .filter(name => parentPolicy.allowedTools.has(name) && !['write_file', 'edit_file', 'delete', 'delete_file', 'execute'].includes(name));
     const toolPolicy = createEffectiveToolPolicy(policy.capabilityManifest, 'subagent', policy.mode, {
       ...input.toolDiscovery, allowedToolNames: availableNames, role: spec.name as ToolRole, roleCatalog
     });
@@ -281,11 +282,11 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
     // tool-call repair and provider caching around the declared Roc policy.
     const childPolicy = {...policy, filesystemPermissions: permissions, boundToolNames: [...toolPolicy.allowedTools]};
     const guardrails = resolveMiddlewareStack(createMiddlewareStackContext(input, childPolicy, toolPolicy, subagentToolCandidates()));
-    const filesystem = createCapabilityFilesystemMiddleware(input.backend, permissions, policy.capabilityManifest, 'subagent');
+    const filesystem = createCapabilityFilesystemMiddleware(input.backend, permissions, policy.capabilityManifest, 'subagent', toolPolicy.allowedTools);
     return {
       ...spec,
       mode: 'isolated' as const,
-      // The manifest constrains these runtime names, which aren't a literal tool tuple.
+      // SAFETY: Child tools are resolved against the role manifest before binding the dynamic tuple.
       tools: childTools as unknown as SubagentTools,
       permissions,
       ...(policy.interruptOn === undefined ? {} : { interruptOn: policy.interruptOn }),

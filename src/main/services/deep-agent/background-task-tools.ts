@@ -108,11 +108,9 @@ const SCHEDULE_TOOL_DESCRIPTION = [
 
 type BackgroundTaskToolDependencies = {
   taskAdapter: BackgroundTaskToolTaskAdapter;
-  schedulerAdapter: BackgroundTaskToolSchedulerAdapter;
   enabledCapabilities?: EnabledCapabilities;
   previewStore: PreviewStore;
   runtimeWorkspacePath: string | null;
-  toolMode?: 'all' | 'change';
 };
 
 type Awaitable<T> = T | Promise<T>;
@@ -125,14 +123,8 @@ type BackgroundTaskToolTaskAdapter = {
   cancelBackgroundTask(taskId: string): Awaitable<{ id: string; threadId: string; status: string }>;
 };
 
-type BackgroundTaskToolSchedulerAdapter = {
-  refreshTask(task: { id: string }): void;
-  registerTask(task: { id: string }): void;
-  unregisterTask(taskId: string): void;
-};
-
 export function createBackgroundTaskTools(input: BackgroundTaskToolDependencies): StringDynamicStructuredTool[] {
-  const creationTools = [
+  return [
     new DynamicStructuredTool<
       typeof proposeToolInputSchema,
       z.infer<typeof proposeToolInputSchema>,
@@ -160,10 +152,7 @@ export function createBackgroundTaskTools(input: BackgroundTaskToolDependencies)
       description: '读取后台任务定义、状态和最近运行信息。',
       schema: readInputSchema,
       func: async (rawInput) => JSON.stringify(await readBackgroundTask(input, rawInput), null, 2)
-    })
-  ];
-  const changeTools = [
-    creationTools[2],
+    }),
     new DynamicStructuredTool<typeof updateInputSchema, z.infer<typeof updateInputSchema>, z.infer<typeof updateInputSchema>, string>({
       name: 'update_background_task',
       description: '修改后台任务；执行前由 HITL 审批。',
@@ -177,10 +166,6 @@ export function createBackgroundTaskTools(input: BackgroundTaskToolDependencies)
       func: async (rawInput) => JSON.stringify(await cancelBackgroundTask(input, rawInput), null, 2)
     })
   ];
-  if (input.toolMode === 'change') {
-    return changeTools;
-  }
-  return creationTools;
 }
 
 async function createBackgroundTaskPreview(input: BackgroundTaskToolDependencies, rawInput: unknown): Promise<Record<string, unknown>> {
@@ -203,7 +188,6 @@ async function scheduleBackgroundTask(input: BackgroundTaskToolDependencies, raw
     });
   }
   const task = await input.taskAdapter.createBackgroundTask(stored.request);
-  input.schedulerAdapter.registerTask(task);
   return {
     ok: true,
     taskId: task.id,
@@ -231,7 +215,6 @@ async function updateBackgroundTask(input: BackgroundTaskToolDependencies, rawIn
   const request = updateInputSchema.parse(rawInput);
   validatePatch(request.patch);
   const task = await input.taskAdapter.updateBackgroundTask(toUpdateRequest(request));
-  input.schedulerAdapter.refreshTask(task);
   return {
     ok: true,
     taskId: task.id,
@@ -243,7 +226,6 @@ async function updateBackgroundTask(input: BackgroundTaskToolDependencies, rawIn
 async function cancelBackgroundTask(input: BackgroundTaskToolDependencies, rawInput: unknown): Promise<Record<string, unknown>> {
   const request = cancelInputSchema.parse(rawInput);
   const task = await input.taskAdapter.cancelBackgroundTask(request.taskId);
-  input.schedulerAdapter.unregisterTask(task.id);
   return {
     ok: true,
     taskId: task.id,

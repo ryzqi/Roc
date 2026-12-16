@@ -27,7 +27,7 @@ export const capabilityProductionTools = Object.freeze([
   'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep',
   'session_search', 'memory_search', 'remember', 'read_context_artifact',
   'research_search_knowledge', 'research_read_knowledge_context',
-  ...Object.values(scientificToolNames), 'run_shell_command', 'lookup_record'
+  ...Object.values(scientificToolNames), 'execute', 'lookup_record'
 ]);
 const complexTools = new Set(['session_search']);
 const unsupportedFamilies = Object.freeze({
@@ -368,7 +368,7 @@ function validateTask(task, suite) {
       'capability_tool_check_invalid');
       requireData(task.environment.tools.includes(check.name), 'capability_check_tool_not_in_environment');
       for (const key of ['file_path', 'path']) if (check.args?.[key] !== undefined) workspacePath(check.args[key]);
-      if (check.name === 'run_shell_command' && check.args?.command !== undefined) {
+      if (check.name === 'execute' && check.args?.command !== undefined) {
         requireData(check.args.command === 'python solution.py', 'capability_execution_command_invalid');
       }
     } else if (check.kind === 'memory' || check.kind === 'stateful') {
@@ -443,7 +443,7 @@ function validateTask(task, suite) {
       requireData(Array.isArray(check.outputFiles) && check.outputFiles.length > 0, 'capability_execution_outputs_missing');
       check.outputFiles.forEach(file => artifact(file, { allowExistence: true }));
       unique(check.outputFiles.map(file => typeof file === 'string' ? file : file.path), 'capability_execution_output_duplicate');
-      if (!execution || !task.environment.tools.includes('run_shell_command')) reasons.push('fixed_python_environment_lock_missing');
+      if (!execution || !task.environment.tools.includes('execute')) reasons.push('fixed_python_environment_lock_missing');
     } else if (check.kind === 'citation') {
       requireData(text(check.sourceId), 'capability_citation_source_required');
       if (check.path !== undefined) outputPath(check.path);
@@ -477,7 +477,7 @@ function validateTask(task, suite) {
     }
   }
   unique(ids, 'capability_duplicate_check');
-  if (task.environment.tools.includes('run_shell_command') && !execution) reasons.push('fixed_python_environment_lock_missing');
+  if (task.environment.tools.includes('execute') && !execution) reasons.push('fixed_python_environment_lock_missing');
   if (task.environment.tools.some(name => name.startsWith('research_')) && !documents) {
     reasons.push('production_research_corpus_missing');
   }

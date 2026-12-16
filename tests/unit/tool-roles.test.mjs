@@ -78,7 +78,7 @@ test('seven roles are independently explainable and unknown roles fail closed', 
 
 test('general-purpose receives only basic readonly files, context and scoped tool search', () => {
   const basic = ['ls', 'read_file', 'glob', 'grep', 'read_context_artifact', 'tool_search'];
-  const tools = [...basic, 'task', 'write_todos', 'research_project_status', 'research_wiki_read', 'run_shell_command',
+  const tools = [...basic, 'task', 'write_todos', 'research_project_status', 'research_wiki_read_content', 'execute',
     'write_file', 'delete_file'].map(name => contract(name));
   tools.push(contract('web_read', { effectClass: 'network_read' }));
   assert.deepEqual(names(policy('general-purpose', tools)), basic.sort());
@@ -93,9 +93,9 @@ test('specialist exact selectors retain task-specific and deliberately shared re
     research: contract('web_search', { effectClass: 'network_read' }),
     literature: contract('research_search_literature', { effectClass: 'network_read' }),
     evidence: contract('research_validate_scientific_evidence'),
-    writing: contract('research_check_draft_grounding'),
+    writing: contract('research_inspect_writing'),
     review: contract('research_review_read'),
-    experiment: contract('run_shell_command', { effectClass: 'isolated_execution' })
+    experiment: contract('execute', { effectClass: 'isolated_execution' })
   };
   const tools = [contract('read_file'), ...Object.values(choices)];
   for (const [role, selected] of Object.entries(choices)) {
@@ -109,10 +109,10 @@ test('specialist exact selectors retain task-specific and deliberately shared re
 
 test('consolidated C names and old frozen names are recognized without aliasing or migration', () => {
   const groups = [
-    ['evidence', ['research_wiki_search_science', 'research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations']],
-    ['writing', ['research_wiki_search_science', 'research_wiki_search_entities']],
-    ['literature', ['research_literature_status', 'research_get_literature_import', 'research_get_literature_processing']],
-    ['review', ['research_project_status', 'research_overview', 'research_stage_runs', 'research_inspect_workflow']]
+    ['evidence', ['research_wiki_search_science']],
+    ['writing', ['research_wiki_search_science']],
+    ['literature', ['research_literature_status']],
+    ['review', ['research_project_status', 'research_inspect_workflow']]
   ];
   for (const [role, accepted] of groups) for (const name of accepted) {
     const frozen = deepFreeze({ tools: [contract(name)] });
@@ -123,7 +123,7 @@ test('consolidated C names and old frozen names are recognized without aliasing 
 });
 
 test('a delegated writer can cross-check Wiki with originals, but cannot acquire main-only mutation rights', () => {
-  const reads = ['research_wiki_search','research_wiki_read','research_search_knowledge','research_read_knowledge_context',
+  const reads = ['research_wiki_search','research_wiki_read_content','research_search_knowledge','research_read_knowledge_context',
     'research_search_scientific_knowledge','research_read_scientific_context','research_validate_scientific_evidence'];
   const search = new Set(['research_search_knowledge','research_search_scientific_knowledge']);
   const write = ['research_prepare_writing_context','research_capture_evidence'].map(name =>
@@ -131,7 +131,7 @@ test('a delegated writer can cross-check Wiki with originals, but cannot acquire
   const tools = [...reads.map(name=>contract(name,{effectClass:search.has(name)?'network_read':'none'})),...write];
   assert.deepEqual(names(policy('writing',tools)),[...reads].sort(),
     'exact fallback must work when preview/runtime have no catalog metadata');
-  assert.deepEqual(names(policy('writing',tools,{allowedCanonicalIds:['research:research_wiki_read']})),['research_wiki_read']);
+  assert.deepEqual(names(policy('writing',tools,{allowedCanonicalIds:['research:research_wiki_read_content']})),['research_wiki_read_content']);
   assert.deepEqual(names(policy('general-purpose',tools)),[]);
 });
 test('main-only scope and omitted tools cannot be granted by a matching role or domain', () => {
@@ -211,7 +211,7 @@ test('catalog mismatch and identity collisions fail before a policy is issued', 
 });
 
 test('parent allowlist is an intersection and role switching cannot widen an existing boundary', () => {
-  const tools = [contract('read_file'), contract('write_file', { effectClass: 'workspace_mutation' }), contract('research_check_draft_grounding')];
+  const tools = [contract('read_file'), contract('write_file', { effectClass: 'workspace_mutation' }), contract('research_inspect_writing')];
   const parent = policy('general-purpose', tools);
   const next = policy('writing', tools, { allowedCanonicalIds: parent.allowedCanonicalIds });
   assert.deepEqual(names(next), ['read_file']);
@@ -222,7 +222,7 @@ test('parent allowlist is an intersection and role switching cannot widen an exi
 });
 
 test('policy hashes are deterministic across tool order and track frozen authority and catalog changes', () => {
-  const tools = [contract('read_file'), contract('research_check_draft_grounding')];
+  const tools = [contract('read_file'), contract('research_inspect_writing')];
   const first = policy('writing', tools);
   assert.deepEqual(first, policy('writing', [...tools].reverse()));
   assert.equal(first.policyVersion, policy('writing', tools, { allowedCanonicalIds: tools.map(tool => tool.canonicalIdentity).reverse() }).policyVersion);

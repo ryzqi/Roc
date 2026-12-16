@@ -48,7 +48,7 @@ async function fixture(t) {
   const workspace = join(directory, runId); await mkdir(workspace);
   const path = await realpath(workspace), identity = await stat(path);
   const owner = {runId, threadId, executionPath: 'main', manifestHash: 'a'.repeat(64), workspacePath: path, workspaceDev: String(identity.dev), workspaceIno: String(identity.ino)};
-  const manifest = {manifestHash: owner.manifestHash, tools: [policy('run_shell_command', 'isolated_execution'), policy('read_command'), policy('cancel_command', 'external_call'), policy('other', 'workspace_mutation')]};
+  const manifest = {manifestHash: owner.manifestHash, tools: [policy('execute', 'isolated_execution'), policy('read_command'), policy('cancel_command', 'external_call'), policy('other', 'workspace_mutation')]};
   const effects = new api.AgentToolEffectStore(db), sessions = new api.CommandSessionStore(db), controller = new AbortController();
   const options = {owner, executionPath: () => 'main', manifest, effects, sessions, signal: controller.signal};
   const manager = new api.CommandSessions(options);
@@ -62,7 +62,7 @@ async function fixture(t) {
   return {db, options, manager, invoke, observations, controller, owner, effects, sessions};
 }
 function start(f, completion, overrides = {}) {
-  return f.invoke('run_shell_command', () => f.manager.start({command: 'printf done', toolCallId: 'call-1', profile: 'isolated_write', wait: 'started',
+  return f.invoke('execute', () => f.manager.start({command: 'printf done', toolCallId: 'call-1', profile: 'isolated_write', wait: 'started',
     prepare: async () => async () => completion.promise, ...overrides}));
 }
 function result(f) {return {command: 'printf done', cwd: f.owner.workspacePath, output: 'done', exitCode: 0, usedRtk: false};}
@@ -153,13 +153,13 @@ test('not-started settlement requires the exact unstarted operation and rolls ba
   const f = await fixture(t);
   const begin = id => {
     const operation = f.effects.beginOperation({runId: f.owner.runId, threadId: f.owner.threadId,
-      executionPath: 'main/command-session', checkpointId: id, toolCallId: id, toolName: 'run_shell_command',
-      canonicalToolIdentity: 'builtin:run_shell_command:command_execution', toolVersion: 'roc-command-session-v2',
+      executionPath: 'main/command-session', checkpointId: id, toolCallId: id, toolName: 'execute',
+      canonicalToolIdentity: 'builtin:execute:command_execution', toolVersion: 'roc-command-session-v2',
       args: {command: 'printf done', cwd: f.owner.workspacePath, profile: 'isolated_write'},
       effectClass: 'isolated_execution', reconcileStrategy: 'manual_confirmation'});
     const lease = operation.lease;
     const session = f.sessions.create(f.owner, {toolCallId: id, operationId: lease.operationId, inputHash: 'a'.repeat(64),
-      toolName: 'run_shell_command', profile: 'isolated_write'});
+      toolName: 'execute', profile: 'isolated_write'});
     return {lease, session};
   };
   const first = begin('reserved');
@@ -191,7 +191,7 @@ test('session owner, original frozen profile and workspace inode are checked for
   const sibling = new api.CommandSessions({...f.options, executionPath: () => 'subagent/sibling'});
   await assert.rejects(sibling.read({sessionId: session.sessionId, wait: false}), /owner_mismatch/);
   await assert.rejects(sibling.cancel({sessionId: session.sessionId}), /owner_mismatch/);
-  const denied = new api.CommandSessions({...f.options, manifest: {...f.options.manifest, tools: f.options.manifest.tools.filter(tool => tool.modelVisibleName !== 'run_shell_command')}});
+  const denied = new api.CommandSessions({...f.options, manifest: {...f.options.manifest, tools: f.options.manifest.tools.filter(tool => tool.modelVisibleName !== 'execute')}});
   await assert.rejects(denied.cancel({sessionId: session.sessionId}), /profile_not_authorized/);
   await rename(f.owner.workspacePath, `${f.owner.workspacePath}-old`); await mkdir(f.owner.workspacePath);
   await assert.rejects(f.manager.read({sessionId: session.sessionId, wait: false}), /workspace_changed/);
@@ -200,7 +200,7 @@ test('session owner, original frozen profile and workspace inode are checked for
 test('startup marks unfinished sessions unknown and never adopts a PID or reexecutes the call', async t => {
   const f = await fixture(t);
   const hash = api.hashToolInput({command: 'printf done', cwd: f.owner.workspacePath, profile: 'isolated_write'});
-  const session = f.sessions.create(f.owner, {toolCallId: 'call-1', operationId: 'interrupted', inputHash: hash, toolName: 'run_shell_command', profile: 'isolated_write'});
+  const session = f.sessions.create(f.owner, {toolCallId: 'call-1', operationId: 'interrupted', inputHash: hash, toolName: 'execute', profile: 'isolated_write'});
   assert.equal(f.sessions.reconcileStartup(), 1);
   const restored = new api.CommandSessions({...f.options, sessions: new api.CommandSessionStore(f.db)});
   let dispatched = false;
@@ -218,11 +218,30 @@ test('failed finalization is reconciliation-required, never successful completio
   assert.equal(f.db.prepare('SELECT status FROM agent_tool_effects').pluck().get(), 'unknown');
 });
 
-test('old command schema rejects wait; v2 keeps one start tool per permission profile without a timeout field', async () => {
-  const options = {name: 'run_shell_command', profile: 'isolated_write', description: 'fixture'};
+test('native execute isolates concurrent command receipts and rejects direct writes', async () => {
+  const calls = [];
+  const execute = api.createRocCommandTool({executeAgentCommand: async input => {
+    calls.push(input);
+    return {sessionId: input.toolCallId, profile: input.profile, state: 'running',
+      effectOutcome: 'pending', cancellationRequested: false};
+  }}, {name: 'execute', profile: 'isolated_write', description: 'fixture'});
+  const invoke = (id, command) => execute.invoke({type: 'tool_call', name: 'execute', id,
+    args: {command, cwd: id, wait: 'started'}}, {toolCallId: id});
+  const results = await Promise.all(['one', 'two'].map(id => invoke(id, 'printf ok')));
+  assert.deepEqual(results.map(message => JSON.parse(message.content).sessionId), ['one', 'two']);
+  await assert.rejects(invoke('denied', 'rm file.txt'));
+  assert.equal(calls.length, 2);
+  for (const call of calls) {
+    assert.equal(call.toolCallId, call.cwd);
+    assert.equal(call.wait, 'started');
+    assert.equal(call.profile, 'isolated_write');
+  }
+});
+
+test('command sessions support wait without a timeout field', () => {
+  const options = {name: 'execute', profile: 'isolated_write', description: 'fixture'};
   const adapter = {executeAgentCommand: async input => input};
-  const legacy = api.createRocCommandTool(adapter, options), current = api.createRocCommandTool(adapter, {...options, toolVersion: 'roc-command-session-v2'});
-  assert.equal(legacy.schema.safeParse({command: 'printf ok', wait: 'started'}).success, false);
+  const current = api.createRocCommandTool(adapter, options);
   assert.equal(current.schema.parse({command: 'printf ok'}).wait, 'completion');
   assert.equal(current.schema.safeParse({command: 'printf ok', timeout: 1}).success, false);
   assert.equal(current.schema.parse({command: 'printf ok', wait: 'started'}).wait, 'started');
@@ -270,16 +289,16 @@ test('prepared execution scope derives main and child owners from trusted runtim
 
 test('outer launch receipt is replayable while separate command effect remains in progress', async t => {
   const f = await fixture(t), completion = deferred(); t.after(() => completion.resolve(result(f)));
-  const manifest = {...f.options.manifest, tools: f.options.manifest.tools.map(tool => tool.modelVisibleName === 'run_shell_command'
+  const manifest = {...f.options.manifest, tools: f.options.manifest.tools.map(tool => tool.modelVisibleName === 'execute'
     ? {...tool, idempotencyStrategy: 'tool_call', reconcileStrategy: 'manual_confirmation'} : tool)};
   const idempotency = api.createToolEffectIdempotencyMiddleware({runId: f.owner.runId, threadId: f.owner.threadId, store: f.effects, capabilityManifest: manifest});
-  const request = {toolCall: {name: 'run_shell_command', id: 'launch-call', args: {command: 'printf done', wait: 'started'}},
+  const request = {toolCall: {name: 'execute', id: 'launch-call', args: {command: 'printf done', wait: 'started'}},
     runtime: {configurable: {checkpoint_ns: 'tools:launch', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'}}};
   let dispatched = 0;
-  const launch = await f.invoke('run_shell_command', () => idempotency.wrapToolCall(request, async () => {
+  const launch = await f.invoke('execute', () => idempotency.wrapToolCall(request, async () => {
     const session = await f.manager.start({command: 'printf done', toolCallId: 'launch-call', profile: 'isolated_write', wait: 'started',
       prepare: async () => async () => {dispatched++; return completion.promise;}});
-    return new ToolMessage({tool_call_id: 'launch-call', name: 'run_shell_command', content: JSON.stringify(session)});
+    return new ToolMessage({tool_call_id: 'launch-call', name: 'execute', content: JSON.stringify(session)});
   }));
   const rows = f.db.prepare('SELECT execution_path,status,receipt_json FROM agent_tool_effects ORDER BY execution_path').all();
   assert.equal(rows.find(row => row.execution_path === 'main').status, 'succeeded');
@@ -300,16 +319,16 @@ test('an unstarted command settles the launch without an unknown effect and repl
     queueMicrotask(() => f.controller.abort(new Error('cancel-before-dispatch')));
     return session;
   };
-  const manifest = {...f.options.manifest, tools: f.options.manifest.tools.map(tool => tool.modelVisibleName === 'run_shell_command'
+  const manifest = {...f.options.manifest, tools: f.options.manifest.tools.map(tool => tool.modelVisibleName === 'execute'
     ? {...tool, idempotencyStrategy: 'tool_call', reconcileStrategy: 'manual_confirmation'} : tool)};
   const idempotency = api.createToolEffectIdempotencyMiddleware({runId: f.owner.runId, threadId: f.owner.threadId,
     store: f.effects, capabilityManifest: manifest});
-  const request = {toolCall: {name: 'run_shell_command', id: 'launch-call', args: {command: 'printf done', wait: 'started'}},
+  const request = {toolCall: {name: 'execute', id: 'launch-call', args: {command: 'printf done', wait: 'started'}},
     runtime: {configurable: {checkpoint_ns: 'tools:launch', checkpoint_map: {'': 'checkpoint'}, ls_agent_type: 'root'}}};
-  const launch = await f.invoke('run_shell_command', () => idempotency.wrapToolCall(request, async () => {
+  const launch = await f.invoke('execute', () => idempotency.wrapToolCall(request, async () => {
     const session = await f.manager.start({command: 'printf done', toolCallId: 'launch-call', profile: 'isolated_write', wait: 'started',
       prepare: async () => async () => assert.fail('cancelled reservation cannot dispatch')});
-    return new ToolMessage({tool_call_id: 'launch-call', name: 'run_shell_command', content: JSON.stringify(session)});
+    return new ToolMessage({tool_call_id: 'launch-call', name: 'execute', content: JSON.stringify(session)});
   }));
   assert.equal(JSON.parse(launch.content).state, 'not_started');
   assert.deepEqual(f.effects.readUnresolvedOperations(f.owner.runId, f.owner.threadId), []);

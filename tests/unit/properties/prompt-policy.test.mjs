@@ -16,10 +16,10 @@ await build({entryPoints: ['src/main/services/deep-agent/context/prompt-blocks.t
 const {buildPromptBlocks} = await import(pathToFileURL(join(directory, 'api.mjs')).href);
 const base = {mode: 'run', enabledCapabilities: {mcpServers: [], skills: []}, workspacePath: null,
   workflowHint: null, tools: [], memorySources: [], explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'};
-const names = ['research_add_literature', 'research_get_literature_import', 'research_get_literature_processing',
+const names = ['research_add_literature', 'research_literature_status',
   'research_retry_literature_processing', 'research_cancel_literature_processing', 'research_search_scientific_knowledge',
   'research_read_scientific_context', 'research_validate_scientific_evidence', 'research_prepare_writing_context',
-  'research_check_draft_grounding', 'research_wiki_search'];
+  'research_inspect_writing', 'research_wiki_search'];
 
 property(['65fe263'], 'partial research manifests mention only authorized tools while preserving import and evidence boundaries',
   [fc.subarray(names), fc.boolean(), fc.boolean()], (allowedToolNames, plan, project) => {

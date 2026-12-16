@@ -13,7 +13,7 @@ function missingExecutable(text: string): string | undefined {
 // Match explicit shell diagnostics so different compound commands can report
 // the same missing executable without treating their entire output as equal.
 export function commandBlocker(tool: string | undefined, content: unknown) {
-  if ((tool !== 'run_shell_command' && tool !== 'run_isolated_read_command') || typeof content !== 'string') return null;
+  if ((tool !== 'execute' && tool !== 'run_isolated_read_command') || typeof content !== 'string') return null;
   let receipt: unknown;
   try {
     receipt = JSON.parse(content);

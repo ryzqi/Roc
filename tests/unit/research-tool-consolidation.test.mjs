@@ -16,7 +16,6 @@ before(async () => {
   await build({stdin: {contents: `
     export {createResearchTools, RESEARCH_TOOL_DESCRIPTORS} from './src/main/plugins/agent/research-tools';
     export {createWikiTools} from './src/main/plugins/agent/wiki-tools';
-    export {currentResearchToolName, RESEARCH_TOOL_REPLACEMENTS} from './src/main/plugins/agent/research-tool-compatibility';
     export {literatureContext} from './src/main/services/literature-context';
     export {scientificKnowledgeSearchSchema} from './src/shared/schemas/research-scientific-knowledge-search';
     export {z} from 'zod';
@@ -28,8 +27,8 @@ before(async () => {
 after(async () => {if (directory) await rm(directory, {recursive: true, force: true});});
 
 const H = 'a'.repeat(64), time = '2026-12-08T00:00:00.000Z';
-const longError = 'Provider failed: ' + 'complete diagnostic\n'.repeat(700);
-function connect(respond = () => assert.fail('unexpected capability'), {controller = new AbortController(), frozenToolNames} = {}) {
+const longError = `Provider failed: ${'complete diagnostic\n'.repeat(700)}`;
+function connect(respond = () => assert.fail('unexpected capability'), {controller = new AbortController()} = {}) {
   const calls = [], capabilities = {invoke: async (name, request, signal) => {
     let context;
     if (name.startsWith('research.library.')) context = api.literatureContext();
@@ -37,7 +36,7 @@ function connect(respond = () => assert.fail('unexpected capability'), {controll
     return await respond(name, request, signal);
   }};
   const tools = api.createResearchTools({capabilities, projectId: 'project', threadId: 'thread', runId: 'conversation-run',
-    signal: controller.signal, frozenToolNames, dispatchStage: () => assert.fail('unexpected stage dispatch'),
+    signal: controller.signal, dispatchStage: () => assert.fail('unexpected stage dispatch'),
     dispatchReviewQuery: () => assert.fail('unexpected review dispatch')});
   return {calls, tools, controller, get: name => {
     const value = tools.find(candidate => candidate.name === name);
@@ -99,7 +98,7 @@ test('catalog exemplars are executable and their actual results satisfy declared
   }
 });
 
-test('consolidated and legacy names remain registered with their original permission boundaries', () => {
+test('only consolidated names register with their original permission boundaries', () => {
   const c = connect(), names = c.tools.map(tool => tool.name);
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual([...names].sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
@@ -110,17 +109,13 @@ test('consolidated and legacy names remain registered with their original permis
     ['research_inspect_writing', ['research_check_draft_grounding', 'research_review_writing_impact'], ['main', 'subagent']],
     ['research_wiki_read_content', ['research_wiki_read', 'research_wiki_read_section'], ['main', 'subagent']]
   ]) {
-    for (const name of [canonical, ...aliases]) {
+    for (const name of [canonical]) {
       assert.ok(names.includes(name));
       const descriptor = api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === name);
       assert.equal(descriptor.effectClass, 'none');
       assert.deepEqual(descriptor.executionScopes, scopes);
     }
-    for (const alias of aliases) {
-      assert.equal(api.currentResearchToolName(alias, new Set([canonical])), canonical);
-      assert.equal(api.currentResearchToolName(alias, new Set([canonical, alias])), alias, 'historical authority keeps its exact tool');
-      assert.equal(api.currentResearchToolName(alias, new Set()), alias, 'missing replacements cannot grant authority');
-    }
+    for (const alias of aliases) assert.ok(!names.includes(alias));
     const schema = api.z.toJSONSchema(c.get(canonical).schema, {io: 'input'});
     assert.equal(schema.type, 'object'); assert.equal(schema.additionalProperties, false);
   }
@@ -131,27 +126,9 @@ test('consolidated and legacy names remain registered with their original permis
   }
 });
 
-test('current tool construction skips all historical bindings; saved names keep their exact contract and order', () => {
-  const all = connect().tools;
-  const historical = Object.keys(api.RESEARCH_TOOL_REPLACEMENTS);
-  assert.equal(historical.length, 11);
-  const modern = all.filter(tool => !historical.includes(tool.name));
-  const current = connect(undefined, {frozenToolNames: new Set(modern.map(tool => tool.name))});
-  assert.deepEqual(current.tools.map(tool => tool.name), modern.map(tool => tool.name));
-  for (const name of historical) {
-    const restored = connect(undefined, {frozenToolNames: new Set([...modern.map(tool => tool.name), name])}).tools;
-    assert.deepEqual(restored.map(tool => tool.name),
-      all.filter(tool => !historical.includes(tool.name) || tool.name === name).map(tool => tool.name));
-    const exact = restored.find(tool => tool.name === name), original = all.find(tool => tool.name === name);
-    assert.equal(exact.description, original.description);
-    assert.deepEqual(exact.metadata, original.metadata);
-    assert.deepEqual(api.z.toJSONSchema(exact.schema, {io: 'input'}), api.z.toJSONSchema(original.schema, {io: 'input'}));
-  }
-});
-
-test('scientific search forwards the complete real contracts and returns the same result as every legacy alias', async () => {
+test('scientific search forwards the complete real contracts for all three kinds', async () => {
   const common = {query: ' Original ', documentIds: ['document'], basisDigest: H, offset: 3, limit: 4};
-  for (const [kind, alias, filters] of [
+  for (const [kind, , filters] of [
     ['entity', 'entities', {entityTypes: ['Method', 'Algorithm']}],
     ['fact', 'facts', {factTypes: ['experimental_result'], methodId: 'method', datasetId: 'dataset', metricId: 'metric',
       baselineId: 'baseline', datasetVersion: 'v1', split: 'test'}],
@@ -159,10 +136,7 @@ test('scientific search forwards the complete real contracts and returns the sam
   ]) {
     const c = connect(() => searchResult(kind)), input = {...common, ...filters};
     const unified = await c.get('research_wiki_search_science').invoke({kind, ...input});
-    const legacy = await c.get(`research_wiki_search_${alias}`).invoke(input);
-    assert.deepEqual(unified, legacy);
     assert.deepEqual(c.calls[0].request, api.scientificKnowledgeSearchSchema.parse({kind, ...input, projectId: 'project'}));
-    assert.deepEqual(c.calls[0].request, c.calls[1].request);
     assert.equal(c.calls[0].name, 'research.wiki.knowledge.search');
     assert.equal(c.calls[0].signal, c.controller.signal);
     assert.equal(unified.nextOffset, 7); assert.equal(unified.basisDigest, H);
@@ -199,8 +173,7 @@ test('unified science ToolCalls preserve published entities, facts, relations, e
         return f.service.search(request, signal);
       }}});
     const unified = tools.find(tool => tool.name === 'research_wiki_search_science');
-    for (const [kind, alias] of [['entity', 'entities'], ['fact', 'facts'], ['relation', 'relations']]) {
-      const legacy = tools.find(tool => tool.name === `research_wiki_search_${alias}`);
+    for (const kind of ['entity', 'fact', 'relation']) {
       let offset = 0, basisDigest;
       const hits = [];
       do {
@@ -210,7 +183,6 @@ test('unified science ToolCalls preserve published entities, facts, relations, e
           name: unified.name, args: {kind, ...fields}});
         const result = JSON.parse(message.content);
         await assertDeclaredOutput(unified, result);
-        assert.deepEqual(result, await legacy.invoke(fields));
         assert.deepEqual(result.hits, expected.hits);
         assert.equal(result.basisDigest, expected.basisDigest);
         assert.equal(result.nextOffset, expected.nextOffset);
@@ -256,14 +228,12 @@ test('project summary reuses the overview and retains failures from every stage 
     assert.equal(name, 'research.artifacts.count'); return 0;
   });
   const before = Date.now(), status = await c.get('research_project_status').invoke({view: 'summary'});
-  const legacy = await c.get('research_overview').invoke({});
-  assert.deepEqual(status.data, legacy);
   assert.equal(status.data.project.status, 'active'); assert.equal(status.data.stageStatus, 'failed');
   assert.deepEqual(status.failures.map(item => item.error), snapshot().stages.map(stage => stage.lastError));
   assert.equal(status.data.lastError, `writing: ${longError}`);
   assert.equal(status.data.lastEvent.message, longError);
   assert.equal(status.verification, 'workflow_state'); assert.ok(Date.parse(status.readAt) >= before);
-  assert.deepEqual(requests(c.calls.slice(0, 3)), requests(c.calls.slice(3)));
+  assert.equal(c.calls.length, 3);
   assert.ok(c.calls.every(call => call.signal === c.controller.signal));
 });
 
@@ -277,8 +247,7 @@ test('run lookup preserves runId, errors and receipt time; list pages expose the
   });
   const read = c.get('research_project_status');
   const single = await read.invoke({view: 'runs', runId: 'run-204'});
-  const legacy = await c.get('research_stage_runs').invoke({runId: 'run-204'});
-  assert.deepEqual(single.data, {...legacy, projectId: 'project', createdAt: time, parentRunId: null, retryOfRunId: 'run-prior', inputArtifactIds: ['notes']});
+  assert.equal(single.data.runId, 'run-204');
   assert.equal(single.data.handoff, undefined, 'historical runs do not claim observed reads');
   assert.equal(single.verification, 'stored_receipt'); assert.equal(single.data.error, longError);
   await assertDeclaredOutput(read, single);
@@ -292,7 +261,7 @@ test('run lookup preserves runId, errors and receipt time; list pages expose the
   assert.deepEqual(ids, runs.slice(0, 200).map(run => run.id));
   assert.equal(page.data.historyLimitReached, true);
   assert.match(page.limitations.join(' '), /不证明更早历史不存在/);
-  assert.deepEqual(c.calls.slice(2).map(call => call.request.limit), [51, 101, 151, 200]);
+  assert.deepEqual(c.calls.slice(1).map(call => call.request.limit), [51, 101, 151, 200]);
   const empty = await connect(() => []).get('research_project_status').invoke({view: 'runs'});
   assert.deepEqual(empty.data.runs, []); assert.equal(empty.data.nextOffset, null); assert.equal(empty.data.historyLimitReached, false);
 });

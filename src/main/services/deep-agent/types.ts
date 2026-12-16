@@ -16,7 +16,7 @@ export type AgentExecuteAdapter = {
     cwd?: string;
     toolCallId: string;
     profile: ExecutionGrantProfile;
-    wait?: 'completion' | 'started';
+    wait: 'completion' | 'started';
   }): Promise<CommandSessionResult | CommandSessionView>;
   readCommandSession?(input: {sessionId: string; wait: boolean}): Promise<CommandSessionView>;
   cancelCommandSession?(input: {sessionId: string}): Promise<CommandSessionView>;

@@ -8,7 +8,6 @@ import { mentionsExact, normalizeSearchText } from './discovery/text';
 import { createTrustedRuntimeFacts, planDynamicTools, planToolDependencies, type ToolRuntimeObservation,
   type PlannedToolExposure, type DynamicToolPlan, type ToolPlanningContext } from './planning';
 import {observeToolResult as decodeToolResultHandles, type ToolResultContract} from './definitions/result-contract';
-import {currentResearchToolName} from '../../../plugins/agent/research-tool-compatibility';
 
 const MAX_SEARCH_CANDIDATES = 32;
 const searchSchema = z.object({
@@ -18,14 +17,16 @@ const searchSchema = z.object({
 }).strict();
 // File inspection stays reachable even when the task vocabulary has no retrieval match.
 // Catalog candidates already intersect the frozen host and role authority.
-const CORE_TOOLS = new Set(['tool_search', 'ask_user', 'write_todos', 'read_file', 'ls', 'glob', 'grep']);
+export const CORE_TOOLS: ReadonlySet<string> = new Set(['tool_search', 'ask_user', 'write_todos', 'read_file', 'ls', 'glob', 'grep']);
 const coreToolRanks = new Map([...CORE_TOOLS].map((name, rank) => [name, rank]));
 
 /** Keep a byte-stable navigation prefix when optional schemas arrive or leave. */
 export function orderModelToolList<T extends {name: string}>(tools: readonly T[]): T[] {
-  return [...tools].sort((a, b) =>
-    (coreToolRanks.get(a.name) ?? CORE_TOOLS.size) - (coreToolRanks.get(b.name) ?? CORE_TOOLS.size) ||
-    (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return [...tools].sort((a, b) => {
+    const rank = (coreToolRanks.get(a.name) ?? CORE_TOOLS.size) - (coreToolRanks.get(b.name) ?? CORE_TOOLS.size);
+    if (rank || a.name === b.name) return rank;
+    return a.name < b.name ? -1 : 1;
+  });
 }
 
 // These large, mutating schemas need deliberate discovery. Semantic similarities
@@ -85,11 +86,12 @@ export function createDynamicToolMenu(input: {
       const loaded = loadout.ids.includes(card.id);
       const rejected = loadout.budgetRejected.get(card.id);
       const missing = loadout.dependencyBlocked.has(card.id);
-      const selection = loaded ? undefined : rejected === 'closure_too_large'
-        ? 'This tool and its required dependencies exceed the schema budget even alone. Use a narrower authorized tool.'
-        : rejected === 'working_set_full' || DEFERRED_TOOLS.has(card.name) && !missing
-          ? `Search again with exactly "${card.name}" to load this schema, only if needed for the user's task.`
-          : undefined;
+      let selection: string | undefined;
+      if (!loaded && rejected === 'closure_too_large') {
+        selection = 'This tool and its required dependencies exceed the schema budget even alone. Use a narrower authorized tool.';
+      } else if (!loaded && (rejected === 'working_set_full' || DEFERRED_TOOLS.has(card.name) && !missing)) {
+        selection = `Search again with exactly "${card.name}" to load this schema, only if needed for the user's task.`;
+      }
       const minimal = {id: card.id, name: card.name, domain: card.domain, loaded,
         ...(selection === undefined ? {} : {selection})};
       const details = {...minimal, description: card.description, source: card.provenance, parameters: card.parameterSummary,
@@ -156,8 +158,7 @@ export function createDynamicToolMenu(input: {
           admitsSearch(byId.get(id), receipt.query, receipt.currentTurn))
       }, receipt.roots, schemaBytes).roots;
       const failed = latestFailedTool(messages);
-      const repairedName = failed && currentResearchToolName(failed, new Set(current.descriptors.map(t => t.name)));
-      const repaired = repairedName && current.descriptors.find(t => t.name === repairedName);
+      const repaired = failed && current.descriptors.find(t => t.name === failed);
       const requested = [...new Set([...explicit, ...replay, ...[...usedTools].filter(id => !deferred.has(id)),
         ...(repaired && !deferred.has(repaired.id) ? [repaired.id] : [])])]
         .filter(id => current.descriptors.some(t => t.id === id));

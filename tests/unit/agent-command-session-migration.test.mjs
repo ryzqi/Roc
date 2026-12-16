@@ -23,7 +23,7 @@ function fixture(schema = historical) {
   db.prepare("INSERT INTO agent_runs (id,thread_id,run_number,user_input,status,started_at,enabled_capabilities_json) VALUES ('run','thread',1,'preserve','running','now','{}')").run();
   db.prepare(`INSERT INTO agent_execution_grants (id,schema_version,run_id,thread_id,tool_call_id,tool_name,subject,profile,
     workspace_path,workspace_dev,workspace_ino,cwd,command_hash,resource_scope_hash,manifest_hash,network_policy,max_duration_ms,max_output_bytes,status,created_at,expires_at)
-    VALUES ('grant',1,'run','thread','call','run_shell_command','roc-agent','isolated_write','/workspace','1','2','/workspace',?,?,?,'deny',120000,1024,'consumed','now','later')`)
+    VALUES ('grant',1,'run','thread','call','execute','roc-agent','isolated_write','/workspace','1','2','/workspace',?,?,?,'deny',120000,1024,'consumed','now','later')`)
     .run('a'.repeat(64), 'b'.repeat(64), 'c'.repeat(64));
   return {root, path, db, dispose: () => {if (db.open) db.close(); rmSync(root, {recursive: true, force: true});}};
 }
@@ -43,7 +43,7 @@ test('known v25 agent migration preserves history and grants, verifies backup, a
       assert.equal(current.prepare("SELECT name FROM sqlite_master WHERE name='agent_command_sessions'").pluck().get(), 'agent_command_sessions');
       current.prepare(`INSERT INTO agent_command_sessions (id,run_id,thread_id,execution_path,tool_call_id,operation_id,input_hash,
         tool_name,profile,workspace_path,workspace_dev,workspace_ino,manifest_hash,status,created_at,updated_at)
-        VALUES ('unstarted','run','thread','main','call','operation',?,'run_shell_command','isolated_write','/workspace','1','2',?,'not_started','now','now')`)
+        VALUES ('unstarted','run','thread','main','call','operation',?,'execute','isolated_write','/workspace','1','2',?,'not_started','now','now')`)
         .run('d'.repeat(64), 'c'.repeat(64));
       assert.equal(current.prepare('SELECT status FROM agent_command_sessions').pluck().get(), 'not_started');
       assert.deepEqual(current.pragma('foreign_key_check'), []);

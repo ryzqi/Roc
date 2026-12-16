@@ -21,7 +21,7 @@ before(async () => {
 after(async () => {if (directory) await rm(directory, {recursive: true, force: true});});
 
 const names = {search: 'research_search_literature', read: 'research_read_literature_search', add: 'research_add_literature',
-  get: 'research_get_literature_import', cancel: 'research_cancel_literature_import'};
+  cancel: 'research_cancel_literature_import'};
 const job = (overrides = {}) => ({id: 'job-a', projectId: 'project-a', libraryItemId: 'item-a', title: 'Synthetic paper',
   generation: 'generation-a', stage: 'resolve', status: 'queued', attempts: 0, nextRetryAt: null,
   documentId: null, receipt: null, errorCode: null, updatedAt: '2026-11-19T00:00:00.000Z', ...overrides});
@@ -64,10 +64,11 @@ test('add defaults to fulltext_auto, returns metadata receipt promptly and prese
 });
 
 test('metadata get/cancel keep original counts and scope the completed status to metadata', async () => {
-  const value = receipt(), f = setup(value);
-  for (const [name, input, capability] of [[names.get, {requestId: 'request-a'}, 'research.library.getImportOperation'],
+  const value = receipt({acquisitionBatchId: undefined}), f = setup(value);
+  for (const [name, input, capability] of [['research_literature_status', {metadataImport: {requestId: 'request-a'}}, 'research.library.getImportOperation'],
     [names.cancel, {operationId: 'metadata-a'}, 'research.library.cancelImportOperation']]) {
-    const output = await f.get(name).invoke(input);
+    const response = await f.get(name).invoke(input);
+    const output = response.metadataImport ?? response;
     assert.deepEqual(output.counts, value.counts);
     assert.equal(output.statusScope, 'metadata_import');
     assert.equal(output.metadataImported, 3);
@@ -79,8 +80,8 @@ test('metadata get/cancel keep original counts and scope the completed status to
 test('processing query carries filters/pagination and trusted project, even across conversation ownership', async () => {
   const value = {jobs: [job({status: 'blocked', stage: 'index', errorCode: 'embedding_unconfigured'})], total: 21, nextOffset: 20};
   const f = setup(value);
-  const result = await f.get(api.literatureProcessingToolNames.get).invoke({operationId: 'batch-a', libraryItemId: 'item-a', offset: 0, limit: 20});
-  assert.deepEqual(result, value);
+  const result = await f.get('research_literature_status').invoke({processing: {operationId: 'batch-a', libraryItemId: 'item-a', offset: 0, limit: 20}});
+  assert.deepEqual(result.processing, {...value, offset: 0, limit: 20, statusScope: 'fulltext_processing'});
   assert.deepEqual(f.calls[0].args, ['research.library.listAcquisition', {
     operationId: 'batch-a', libraryItemId: 'item-a', offset: 0, limit: 20, projectId: 'project-a'
   }]);
@@ -88,7 +89,7 @@ test('processing query carries filters/pagination and trusted project, even acro
   // The read has no runId/owner filter: project durable jobs survive the creating chat.
   assert.equal('runId' in f.calls[0].args[1], false);
   const global = setup({jobs: [job({projectId: null})], total: 1, nextOffset: null});
-  await global.get(api.literatureProcessingToolNames.get).invoke({destination: 'library_only'});
+  await global.get('research_literature_status').invoke({processing: {destination: 'library_only'}});
   assert.deepEqual(global.calls[0].args[1], {destination: 'library_only', offset: 0, limit: 20, projectId: 'project-a'});
 });
 
@@ -105,17 +106,17 @@ test('retry/cancel pass the exact generation once and return authoritative state
 test('strict model inputs cannot forge project/context, select replacement PDFs or omit the generation fence', async () => {
   const f = setup({jobs: [], total: 0, nextOffset: null});
   for (const tool of f.tools.filter(tool => Object.values(api.literatureProcessingToolNames).includes(tool.name))) {
-    const input = tool.name === api.literatureProcessingToolNames.get ? {} : {jobId: 'job-a', generation: 'generation-a'};
+    const input = tool.name === 'research_literature_status' ? {} : {jobId: 'job-a', generation: 'generation-a'};
     for (const forbidden of ['projectId', 'owner', 'runId', 'signal', 'replacementDocumentId']) await assert.rejects(tool.invoke({...input, [forbidden]: 'forged'}));
   }
   await assert.rejects(f.get(api.literatureProcessingToolNames.retry).invoke({jobId: 'job-a'}));
-  await assert.rejects(f.get(api.literatureProcessingToolNames.get).invoke({limit: 51}));
+  await assert.rejects(f.get('research_literature_status').invoke({limit: 51}));
   assert.equal(f.calls.length, 0);
 });
 
 test('aborted or revoked calls cannot invoke capabilities; generation conflicts and malformed outputs stay errors', async () => {
   const aborted = setup(); aborted.controller.abort(new Error('stopped'));
-  await assert.rejects(aborted.get(api.literatureProcessingToolNames.get).invoke({}), /stopped/u);
+  await assert.rejects(aborted.get('research_literature_status').invoke({}), /stopped/u);
   assert.equal(aborted.calls.length, 0);
   const revoked = setup(undefined, {assertActive: () => {throw new Error('revoked');}});
   await assert.rejects(revoked.get(api.literatureProcessingToolNames.cancel).invoke({jobId: 'job-a', generation: 'generation-a'}), /revoked/u);
@@ -124,7 +125,7 @@ test('aborted or revoked calls cannot invoke capabilities; generation conflicts 
   await assert.rejects(conflict.get(api.literatureProcessingToolNames.retry).invoke({jobId: 'job-a', generation: 'generation-a'}), /generation_conflict/u);
   assert.equal(conflict.calls.length, 1, 'never blindly replay a stale generation');
   const invalid = setup({jobs: [job({stage: 'invented'})], total: 1, nextOffset: null});
-  await assert.rejects(invalid.get(api.literatureProcessingToolNames.get).invoke({}));
+  await assert.rejects(invalid.get('research_literature_status').invoke({}));
 });
 
 test('main tool assembly and frozen manifest mount all three tools main-only with exact effects', () => {

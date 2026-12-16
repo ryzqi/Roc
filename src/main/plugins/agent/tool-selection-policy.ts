@@ -26,7 +26,7 @@ export function selectToolCards(context: ToolSelectionContext): AgentCapabilityC
   const reservedToolNames = new Set([...RESERVED_MCP_TOOL_NAMES, ...(context.reservedToolNames ?? [])]);
 
   if (context.mode !== 'plan' && (context.shellAllowedCommands === undefined || context.shellAllowedCommands.length > 0)) {
-    cards.push(createRunShellCommandCard());
+    cards.push(createExecuteCard());
     cards.push(createIsolatedReadCommandCard());
   }
   if (context.mode !== 'plan' && context.trustedHostAvailable) {
@@ -54,9 +54,9 @@ export function selectToolCards(context: ToolSelectionContext): AgentCapabilityC
   return cards;
 }
 
-function createRunShellCommandCard(): AgentCapabilityCard {
+function createExecuteCard(): AgentCapabilityCard {
   return {
-    id: 'builtin:run_shell_command',
+    id: 'builtin:execute',
     name: ROC_COMMAND_TOOL_CONTRACTS.isolated_write.name,
     capabilityType: 'terminal_tool',
     description: ROC_COMMAND_TOOL_CONTRACTS.isolated_write.cardDescription,
@@ -66,7 +66,7 @@ function createRunShellCommandCard(): AgentCapabilityCard {
     sideEffects: ['isolated_code_execution', 'workspace_mutation'],
     requiresApproval: false,
     supportsLongTermGrant: false,
-    revokeGrantHint: 'run_shell_command 的每次执行都使用短时单次工作区隔离授权。',
+    revokeGrantHint: 'execute 的每次执行都使用短时单次工作区隔离授权。',
     riskLevel: 'critical',
     auditCategory: 'agent_execute',
     untrustedContext: false

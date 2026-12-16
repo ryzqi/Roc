@@ -32,7 +32,7 @@ const reserved = [
   ...builtins, 'ask_user', 'session_search', 'memory_search', 'remember', 'read_context_artifact', 'read_command', 'cancel_command',
   'resolve_background_task_time', 'propose_background_task', 'schedule_background_task',
   'read_background_task', 'update_background_task', 'cancel_background_task',
-  'run_shell_command', 'run_isolated_read_command', 'run_trusted_host_command',
+  'run_isolated_read_command', 'run_trusted_host_command',
   'web_search', 'web_read', 'delete_file', 'roc_self_config', 'execute'
 ];
 const input = (overrides = {}) => ({
@@ -43,7 +43,7 @@ const input = (overrides = {}) => ({
 const runtimeTools = manifest => manifest.tools.filter(tool => api.BASE_TOOL_DECLARATIONS.some(declaration =>
   ['runtime', 'framework'].includes(declaration.registration) && declaration.name === tool.modelVisibleName));
 
-test('base declarations preserve framework identity, legacy imports and forbidden execute registration', () => {
+test('base declarations preserve framework identity, legacy imports and brokered execute registration', () => {
   const names = api.BASE_TOOL_DECLARATIONS.map(tool => tool.name);
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual(new Set(names), new Set([...reserved, 'tool_search']));
@@ -78,14 +78,14 @@ test('Plan Mode preserves blocked names and rejects execution before dispatch wh
     'write_file', 'edit_file', 'delete_file', 'remember',
     'research_wiki_create', 'research_wiki_draft', 'research_wiki_resynthesize', 'research_wiki_update_sources',
     'research_wiki_retry_paper', 'research_request_paper_deep_knowledge', 'research_prepare_writing_context',
-    'run_shell_command', 'run_isolated_read_command', 'run_trusted_host_command', 'read_command', 'cancel_command', 'execute',
+    'run_isolated_read_command', 'run_trusted_host_command', 'read_command', 'cancel_command', 'execute',
     'propose_background_task', 'schedule_background_task', 'update_background_task', 'cancel_background_task'
   ];
   assert.deepEqual(new Set(api.PLAN_MODE_BLOCKED_TOOL_NAMES), new Set(blocked));
   const reads = ['read_file', 'ls', 'glob', 'grep', 'write_todos', 'task', 'ask_user', 'memory_search',
     'session_search', 'read_context_artifact', 'read_background_task', 'resolve_background_task_time',
-    'web_search', 'web_read', 'research_wiki_read', 'research_read_paper_deep_knowledge',
-    'research_check_draft_grounding', 'research_review_writing_impact', 'fixture_lookup'];
+    'web_search', 'web_read', 'research_wiki_read_content', 'research_read_paper_deep_knowledge',
+    'research_inspect_writing', 'fixture_lookup'];
   const tools = [...blocked, ...reads].map(name => ({ name }));
   assert.deepEqual(api.filterPlanModeModelTools(tools).map(tool => tool.name), reads);
   const guard = api.createRocPlanRuntimeToolGuardMiddleware();
@@ -139,7 +139,7 @@ test('runtime manifests preserve base order, scopes and effects across modes and
       assert.equal(tool.toolVersion, tool.modelVisibleName === 'edit_file' ? 'roc-file-edit-v2'
         : ['read_command', 'cancel_command'].includes(tool.modelVisibleName) ? 'roc-command-session-v2' : 'roc-runtime-tool-v1');
     }
-    assert.equal(manifest.tools.some(tool => tool.modelVisibleName === 'execute'), false);
+    assert.equal(manifest.tools.some(tool => tool.modelVisibleName === 'execute'), mode !== 'plan');
     const child = api.createEffectiveToolPolicy(manifest, 'subagent', mode === 'plan' ? 'plan' : 'run');
     assert.deepEqual([...child.allowedTools].filter(name => tools.some(tool => tool.modelVisibleName === name)),
       mode === 'plan'

@@ -31,8 +31,20 @@ async function fixture(name, content) {
   const backend = new api.AtomicFilesystemBackend({rootDir: root, virtualMode: true});
   const routed = {edit: (path, ...args) => backend.edit(path.replace('/workspace/', '/'), ...args),
     editTransaction: (path, ...args) => backend.editTransaction(path.replace('/workspace/', '/'), ...args)};
-  return {root, backend, routed, tool: api.createFileEditTool(routed, {canWrite: true}), read: () => readFile(join(root, 'draft.md'), 'utf8')};
+  const tool = api.createCapabilityFilesystemMiddleware(routed, api.createRocFilesystemPermissions(), {
+    tools: [{modelVisibleName: 'edit_file', executionScopes: ['main'], toolVersion: api.FILE_EDIT_TOOL_VERSION}]
+  }, 'main').tools.find(candidate => candidate.name === 'edit_file');
+  return {root, backend, routed, tool, read: () => readFile(join(root, 'draft.md'), 'utf8')};
 }
+
+test('single replacements use the native edit callable and retain structured occurrence counts', async () => {
+  const f = await fixture('native-single', 'one one');
+  const args = {file_path: '/workspace/draft.md', old_string: 'one', new_string: 'two', replace_all: true};
+  assert.deepEqual(await f.tool.invoke(args), {path: args.file_path, occurrences: 2});
+  assert.equal(await f.read(), 'two two');
+  await assert.rejects(f.tool.invoke(args));
+  assert.equal(await f.read(), 'two two');
+});
 
 function effectFixture(runtime) {
   const db = new Database(':memory:');
@@ -65,7 +77,7 @@ for (const scenario of ['stale-version', 'second-missing', 'ambiguous']) {
       const result = JSON.parse(rejected.content);
       assert.equal(result.state, 'rejected');
       assert.equal(result.effectOutcome, 'not_applied');
-      assert.match(result.error, scenario === 'stale-version' ? /version_conflict/ : scenario === 'second-missing' ? /not_found:1/ : /ambiguous:1/);
+      assert.match(result.error, {'stale-version': /version_conflict/, 'second-missing': /not_found:1/, ambiguous: /ambiguous:1/}[scenario]);
       assert.equal(await f.read(), original);
       assert.deepEqual(effects.db.prepare('SELECT tool_call_id, status, receipt_json FROM agent_tool_effects').all(),
         [{tool_call_id: 'rejected', status: 'succeeded', receipt_json: null}]);

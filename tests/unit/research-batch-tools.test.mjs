@@ -115,7 +115,7 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
   assert.equal(result.results[0].data.processing.nextOffset, 2);
   assert.equal(result.results[1].data.markdown, 'cd');
   assert.equal(result.results[1].data.nextMarkdownOffset, 4);
-  assert.deepEqual(result.results[2].data, section);
+  assert.deepEqual(result.results[2].data, {view: 'section', data: section});
   assert.deepEqual(real.calls.map(value => value.name), ['research.library.getImportOperation',
     'research.library.listAcquisition', 'research.artifacts.get', 'research.artifacts.content', 'research.wiki.section']);
   assert.deepEqual(real.calls[1].request, {projectId: 'project', destination: 'current_project',
@@ -132,7 +132,7 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
   assert.equal(next.results[0].data.nextMarkdownOffset, null);
 });
 
-test('Wiki section batches bind the authorized consolidated reader and preserve exact legacy bindings', async () => {
+test('Wiki section batches bind the authorized consolidated reader', async () => {
   const section = {page: {id: 'wiki', projectId: 'project', title: 'Wiki', kind: 'topic', revision: 7, updatedAt: time, job: null}, basisDigest: H,
     section: {id: 'section', title: 'Section', body: 'Original derived text', evidenceIds: [], claimIds: [], links: [],
       owner: 'assistant', status: 'current', dependencies: []}, nextOffset: null};
@@ -141,31 +141,31 @@ test('Wiki section batches bind the authorized consolidated reader and preserve 
     assert.deepEqual(request, {projectId: 'project', pageId: 'wiki', sectionId: 'section', expectedRevision: 7, offset: 0, maxChars: 3000});
     return section;
   });
-  const canonical = real.get('research_wiki_read_content'), legacy = real.get('research_wiki_read_section');
+  const canonical = real.get('research_wiki_read_content');
   const operation = {kind: 'wiki_read_section', pageId: 'wiki', sectionId: 'section', expectedRevision: 7};
-  for (const authorizedTools of [[canonical], [canonical, legacy]]) {
+  {
+    const authorizedTools = [canonical];
     const {batch, recorder} = fixture({authorizedTools});
     const result = await batch.invoke({operations: [operation]});
     assert.equal(result.status, 'completed', JSON.stringify(result));
     assert.deepEqual(api.researchBatchReadOutputSchema.parse(result), result);
-    const toolName = authorizedTools.length === 1 ? canonical.name : legacy.name;
-    assert.deepEqual(result.results[0].data, toolName === canonical.name ? {view: 'section', data: section} : section);
+    const toolName = canonical.name;
+    assert.deepEqual(result.results[0].data, {view: 'section', data: section});
     const args = {pageId: 'wiki', sectionId: 'section', expectedRevision: 7, offset: 0, maxChars: 3000,
-      ...(toolName === canonical.name ? {view: 'section'} : {})};
+      view: 'section'};
     assert.equal(result.results[0].receipt.toolName, toolName);
     assert.equal(recorder.starts[0].inputHash, api.hashToolInput({name: toolName, args}));
   }
   for (const overrides of [
     {authorizedTools: [canonical], contracts: []},
     {authorizedTools: [], contracts: [contractFor(canonical.name)]},
-    {authorizedTools: [canonical], contracts: [contractFor(legacy.name), contractFor(canonical.name)]}
   ]) {
     const {batch} = fixture(overrides);
     const result = await batch.invoke({operations: [operation]});
     assert.equal(result.results[0].status, 'denied');
     assert.equal(result.results[0].receipt.execution, 'not_started');
   }
-  assert.equal(real.calls.length, 2);
+  assert.equal(real.calls.length, 1);
 });
 
 test('strict union rejects arbitrary tools, cross-kind fields, identity overrides and invalid nested selectors before dispatch', async () => {

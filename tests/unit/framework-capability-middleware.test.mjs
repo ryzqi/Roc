@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
+import { ChatAnthropic } from '@langchain/anthropic';
+import { tool } from 'langchain';
+import { z } from 'zod';
 import { ChatOpenAI } from '@langchain/openai';
 import { getEncoding } from 'js-tiktoken';
 import { createDeepAgent, createMemoryMiddleware, getHarnessProfile } from 'deepagents';
@@ -13,9 +16,9 @@ const root = testArtifacts('framework-capability');
 const packages = JSON.parse(readFileSync('package.json', 'utf8'));
 const options = { platform: 'node', tempDir: root,
   external: [...Object.keys(packages.dependencies), ...Object.keys(packages.devDependencies)] };
-const { createCapabilityFilesystemMiddleware, createCapabilityMemoryMiddleware, createCapabilityTodoMiddleware } = await importTypeScriptModule(
+const { createNativeWorkspaceDelete, createCapabilityFilesystemMiddleware, createCapabilityMemoryMiddleware, createCapabilityTodoMiddleware } = await importTypeScriptModule(
   'src/main/services/deep-agent/framework-capability-middleware.ts', options);
-const { createEffectiveToolPolicy, createRocToolExposureMiddleware } = await importTypeScriptModule(
+const { createEffectiveToolPolicy, createRocToolExposureMiddleware, createProviderDiscoveryMiddleware } = await importTypeScriptModule(
   'src/main/services/deep-agent/model-tool-exposure.ts', options);
 const { resolveMiddlewareStack, readMiddlewareName } = await importTypeScriptModule(
   'src/main/services/deep-agent/middleware-stack.ts', options);
@@ -90,6 +93,62 @@ test('capability-aware memory refreshes each invocation rather than reusing prio
   assert.equal(reads, 2);
 });
 
+test('native tool search reaches the official SDK payload with only authorized tools', async () => {
+  const grants = manifest([['tool_search', ['main']], ['read_file', ['main']], ['web_read', ['main']]]);
+  const make = name => tool(async () => 'ok', {name, description: name, schema: z.object({path: z.string()})});
+  for (const anthropic of [false, true]) {
+    const requests = [];
+    const fetch = async (url, init) => {
+      assert.match(String(url), anthropic ? /\/messages$/u : /\/responses$/u);
+      requests.push(JSON.parse(init.body));
+      const body = anthropic
+        ? {id: 'msg_1', type: 'message', role: 'assistant', content: [{type: 'text', text: 'done'}],
+          stop_reason: 'end_turn', usage: {input_tokens: 1, output_tokens: 1}}
+        : {id: 'resp_1', object: 'response', status: 'completed', output: [
+          {type: 'message', id: 'msg_1', role: 'assistant', content: [{type: 'output_text', text: 'done', annotations: []}]}]};
+      return Response.json(body);
+    };
+    const common = {apiKey: 'offline', streaming: false, maxRetries: 0};
+    const model = anthropic
+      ? new ChatAnthropic({...common, model: 'claude-sonnet-4-6', anthropicApiUrl: 'https://api.anthropic.com', clientOptions: {fetch}})
+      : new ChatOpenAI({...common, model: 'gpt-5.4', configuration: {baseURL: 'https://api.openai.com/v1', fetch}});
+    const policy = createEffectiveToolPolicy(grants, 'main', 'run', {model});
+    assert.equal(policy.providerSearch, true);
+    assert.equal(policy.createSearchTool(), undefined);
+    const agent = createDeepAgent({model, tools: ['web_read', 'delete_file'].map(make),
+      middleware: [createRocToolExposureMiddleware(policy), createProviderDiscoveryMiddleware()]});
+    await agent.invoke({messages: [new HumanMessage('test')]});
+    assert.equal(requests.length, 1);
+    const [payload] = requests;
+    assert.equal(payload.tools.length, 3);
+    assert.equal(payload.tools.find(t => t.name === 'web_read')?.defer_loading, true);
+    assert.equal(payload.tools.find(t => t.name === 'read_file')?.defer_loading, undefined);
+    assert.ok(payload.tools.some(t => t.type === (anthropic ? 'tool_search_tool_bm25_20251119' : 'tool_search')));
+    assert.ok(!payload.tools.some(t => t.name === 'delete_file' || t.name === 'tool_search'));
+    const research = {...grants, tools: [...grants.tools, {...grants.tools[2], canonicalIdentity: 'research:read'}]};
+    assert.ok(createEffectiveToolPolicy(research, 'main', 'run', {model}).createSearchTool());
+  }
+  const gateway = new ChatOpenAI({model: 'gpt-5.4', apiKey: 'offline', configuration: {baseURL: 'https://gateway.invalid/v1'}});
+  assert.ok(createEffectiveToolPolicy(grants, 'main', 'run', {model: gateway}).createSearchTool());
+});
+
+test('native delete preserves recovery receipts, validates routes and propagates file service rejection', async () => {
+  const calls = [];
+  const remove = createNativeWorkspaceDelete(async path => {
+    calls.push(path);
+    if (path === 'not-empty') throw new Error('delete_file_target_not_empty');
+    return {path, recoveryPoint: {id: path}};
+  });
+  for (const path of ['/memory/private', '/skills/abc', '/workspace/', '/workspace/../outside', 'relative']) {
+    await assert.rejects(remove(path));
+  }
+  assert.deepEqual(calls, []);
+  assert.deepEqual(await Promise.all(['a', 'b'].map(path => remove(`/workspace/${path}`))),
+    ['a', 'b'].map(path => ({path, recoveryPoint: {id: path}})));
+  await assert.rejects(remove('/workspace/not-empty'), /delete_file_target_not_empty/);
+  assert.deepEqual(calls, ['a', 'b', 'not-empty']);
+});
+
 test('filesystem registration follows execution scope and exact-file guidance preserves tool schemas', () => {
   const scoped = manifest([['ls', ['main']], ['read_file', ['main', 'subagent']],
     ['write_file', ['main']], ['edit_file', ['main']]]);
@@ -151,7 +210,7 @@ test('filesystem rejects same-round mutations before dispatch and accepts separa
       const retry = { ...second, id: 'retry' };
       await invoke(retry, [turn, rejection, new AIMessage({ content: '', tool_calls: [retry] })]);
       assert.deepEqual(dispatched, ['first', 'retry']);
-      const separate = { ...second, id: 'separate', args: { ...second.args, file_path: file_path + '.other' } };
+      const separate = { ...second, id: 'separate', args: { ...second.args, file_path: `${file_path}.other` } };
       await invoke(separate, [new AIMessage({ content: '', tool_calls: [first, separate] })]);
       assert.deepEqual(dispatched, ['first', 'retry', 'separate']);
     }
@@ -234,7 +293,7 @@ test('disabled todo overrides model-profile additions in the real graph with a f
       model, backend, systemPrompt: 'Retain this user-provided system text.',
       middleware: [
         createCapabilityFilesystemMiddleware(backend, [], readonly, 'main'),
-        ...(override ? [createCapabilityTodoMiddleware(readonly, 'main')] : []),
+        ...(override ? [createCapabilityTodoMiddleware(new Set(readonly.tools.map(tool => tool.modelVisibleName)))] : []),
         createRocToolExposureMiddleware(createEffectiveToolPolicy(readonly, 'main', 'run'))
       ]
     });

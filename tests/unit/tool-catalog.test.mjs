@@ -437,9 +437,9 @@ test('real research factories normalize successfully and expose evidence-backed 
   for (const domain of ['literature', 'wiki', 'evidence', 'writing', 'stage', 'review']) assert.ok(domains.has(domain));
   const card = name => api.getToolDescriptor(catalog, `research:research_${name}`);
   for (const [name, prior] of [
-    ['read_literature_search', 'search_literature'], ['wiki_read', 'wiki_search'], ['wiki_read_section', 'wiki_read'],
-    ['validate_scientific_evidence', 'read_scientific_context'], ['check_draft_grounding', 'read_artifact'],
-    ['cancel_stage_run', 'stage_runs'], ['review_cancel_query', 'review_get_query']
+    ['read_literature_search', 'search_literature'], ['wiki_read_content', 'wiki_search'],
+    ['validate_scientific_evidence', 'read_scientific_context'], ['inspect_writing', 'read_artifact'],
+    ['cancel_stage_run', 'project_status'], ['review_cancel_query', 'review_get_query']
   ]) assert.ok(card(name).prerequisites.includes(`research:research_${prior}`));
   assert.deepEqual(card('add_literature').prerequisites, []);
   const consolidated = new Set(['research_wiki_search_science', 'research_project_status', 'research_inspect_workflow', 'research_literature_status']);
@@ -458,8 +458,8 @@ test('real research factories normalize successfully and expose evidence-backed 
     assert.equal(card(name).outputContract.status, 'declared');
     assert.equal(card(name).discoverySource, 'runtime.metadata.toolCatalog');
   }
-  const selected = api.createToolCatalog(manifest([policies.find(p => p.modelVisibleName === 'research_wiki_read')]),
-    [runtimeTools.find(t => t.name === 'research_wiki_read')]);
+  const selected = api.createToolCatalog(manifest([policies.find(p => p.modelVisibleName === 'research_wiki_read_content')]),
+    [runtimeTools.find(t => t.name === 'research_wiki_read_content')]);
   assert.equal(selected.cards.length, 1);
   assert.throws(() => api.validateToolDependencyGraph(selected), /tool_catalog_dependency_unknown/);
 });

@@ -19,7 +19,10 @@ const replacement = z.object({
 }).strict();
 
 /** One edit entry point: legacy exact replacement or an atomic list of replacements in one workspace file. */
-export function createFileEditTool(backend: RocCompositeBackend, authority: {canWrite: boolean}) {
+export function createFileEditTool(backend: RocCompositeBackend, authority: {
+  canWrite: boolean;
+  replace: (input: {file_path: string; old_string: string; new_string: string; replace_all?: boolean}) => Promise<unknown>;
+}) {
   return editResult.bind(tool(async input => {
     if (!authority.canWrite) throw new Error('edit_file_permission_denied');
     const validation = validateRocFileToolPath(input.file_path);
@@ -36,9 +39,8 @@ export function createFileEditTool(backend: RocCompositeBackend, authority: {can
       return editResult.parse({path: input.file_path, occurrences: result.occurrences,
         previousVersion: result.previousVersion, version: result.version, changes: result.changes});
     }
-    const result = await backend.edit(input.file_path, input.old_string!, input.new_string!, input.replace_all);
-    if (result.error !== undefined) throw new Error(result.error);
-    return editResult.parse({path: input.file_path, occurrences: result.occurrences});
+    const occurrences = await authority.replace({file_path: input.file_path, ...edits[0]});
+    return editResult.parse({path: input.file_path, occurrences});
   }, {
     name: 'edit_file',
     description: 'Edit exact text in a file. Use old_string/new_string for one replacement, or edits for sequential replacements published atomically in one /workspace/ file. Read current text first. A missing or ambiguous match rejects the whole edits list. A rejected/not_applied result means no edit was published; read current text and correct the input before trying again. expected_version optionally requires the 64-character SHA-256 from a previous edit transaction; omit it when unavailable. Memory supports single replacement only. After success read back or run a focused check.',
@@ -47,8 +49,8 @@ export function createFileEditTool(backend: RocCompositeBackend, authority: {can
       replace_all: z.boolean().optional(), edits: z.array(replacement).min(1).optional(),
       expected_version: z.string().regex(/^[a-f0-9]{64}$/u).optional().describe('Optional full 64-character lowercase SHA-256 from a prior edit transaction result. Omit when unavailable; do not use the short read_file version or invent a hash. Rejects a changed file.')
     }).strict().superRefine((input, context) => {
-      if (input.edits !== undefined ? input.old_string !== undefined || input.new_string !== undefined || input.replace_all !== undefined
-        : input.old_string === undefined || input.new_string === undefined) {
+      if (input.edits === undefined ? input.old_string === undefined || input.new_string === undefined
+        : input.old_string !== undefined || input.new_string !== undefined || input.replace_all !== undefined) {
         context.addIssue({code: 'custom', message: 'Supply either edits or old_string/new_string, never both.'});
       }
     })

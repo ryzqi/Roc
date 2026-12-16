@@ -5,7 +5,6 @@ import { isRecord, readToolDiscovery } from './discovery';
 import { compareCatalogStrings, copyCatalogJson, freezeCatalogValue, hashCatalogValue,
   NORMALIZED_TOOL_SCHEMA_VERSION, normalizeCatalogToolSchema } from './schema';
 import type { RuntimeCatalogTool, ToolCard, ToolCatalog, ToolCatalogSnapshot, ToolDescriptor, ToolOutputContract } from './types';
-import { currentResearchToolName } from '../../../../plugins/agent/research-tool-compatibility';
 
 export type * from './types';
 export { NORMALIZED_TOOL_SCHEMA_VERSION, normalizeCatalogToolSchema } from './schema';
@@ -71,9 +70,7 @@ export function createToolCatalog(manifest: Pick<RunCapabilityManifestV1, 'tools
       ...authority, id: policy.canonicalIdentity, name: runtime.name, description: runtime.description,
       normalizedSchemaVersion: schema.normalizedSchemaVersion, inputSchema: schema.schema,
       schemaHash: schema.hash, schemaVersion: schema.version, outputContract,
-      ...discovery,
-      prerequisites: [...new Set(discovery.prerequisites.map(id => id.startsWith('research:')
-        ? `research:${currentResearchToolName(id.slice('research:'.length), modelNames)}` : id))]
+      ...discovery
     };
     descriptors.push(freezeCatalogValue({ ...descriptor, descriptorVersion: `tool-descriptor-v1:${hashCatalogValue(descriptor)}` }));
   }

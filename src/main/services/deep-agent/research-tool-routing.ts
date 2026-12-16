@@ -1,6 +1,5 @@
 import { HumanMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
 import type { RunCapabilityManifestV1 } from '../../../shared/types';
-import { currentResearchToolName } from '../../plugins/agent/research-tool-compatibility';
 
 // Keep fixed, narrowly authorized manifests (including evaluation tasks) on their declared schema.
 const PROJECT_TOOL_ANCHORS = [
@@ -12,25 +11,23 @@ const DISCOVERY = [
   'research_search_literature', 'research_search_literature_plan', 'research_read_literature_search'
 ];
 const EVIDENCE = [
-  'research_overview', 'research_list_artifacts', 'research_read_artifact',
+  'research_project_status', 'research_list_artifacts', 'research_read_artifact',
   'research_search_knowledge', 'research_read_knowledge_context', 'research_search_scientific_knowledge',
   'research_read_scientific_context', 'research_validate_scientific_evidence', 'research_wiki_search',
-  'research_wiki_read', 'research_wiki_read_section', 'research_list_evidence'
+  'research_wiki_read_content', 'research_list_evidence'
 ];
 export const RESEARCH_TOOL_ROUTES = {
   answer: [],
   discovery: DISCOVERY,
-  import: [...DISCOVERY, 'research_add_literature', 'research_get_literature_import',
-    'research_get_literature_processing', 'research_cancel_literature_import',
+  import: [...DISCOVERY, 'research_add_literature', 'research_literature_status', 'research_cancel_literature_import',
     'research_retry_literature_processing', 'research_cancel_literature_processing'],
   evidence: EVIDENCE,
   writing: [...EVIDENCE, ...DISCOVERY, 'research_prepare_writing_context',
-    'research_check_draft_grounding', 'research_check_references', 'research_capture_evidence',
-    'research_review_writing_impact', 'research_lint_manuscript', 'research_lint_tex'],
-  stage: ['research_overview', 'research_run_stage', 'research_stage_runs', 'research_cancel_stage_run',
+    'research_inspect_writing', 'research_check_references', 'research_capture_evidence',
+    'research_lint_manuscript', 'research_lint_tex'],
+  stage: ['research_project_status', 'research_run_stage', 'research_cancel_stage_run',
     'research_approve_gate', 'research_list_artifacts', 'research_read_artifact', 'research_inspect_workflow'],
-  wiki: [...EVIDENCE, 'research_wiki_search_entities', 'research_wiki_search_facts',
-    'research_wiki_search_relations', 'research_wiki_read_relations', 'research_wiki_follow'],
+  wiki: [...EVIDENCE, 'research_wiki_search_science', 'research_wiki_read_relations', 'research_wiki_follow'],
   review: [...EVIDENCE, 'research_review_read', 'research_review_execute_query',
     'research_review_get_query', 'research_review_cancel_query',
     'research_review_suggest_title', 'research_review_suggest_fulltext']
@@ -53,8 +50,8 @@ const CONTEXT_REFERENCE = /上述|这些|那些|之前|刚才|上次|附件|这[
 
 // Until tool_search is available, offer navigation and evidence reading for an unknown task.
 // Discovery changes visibility only; the frozen manifest remains the authority.
-const FALLBACK = ['research_overview', 'research_list_artifacts', 'research_read_artifact',
-  'research_wiki_search', 'research_wiki_read', 'research_wiki_read_section',
+const FALLBACK = ['research_project_status', 'research_list_artifacts', 'research_read_artifact',
+  'research_wiki_search', 'research_wiki_read_content',
   'research_search_scientific_knowledge', 'research_read_scientific_context', 'research_validate_scientific_evidence'];
 
 export function classifyRoutingFailure(message: ToolMessage): 'arguments' | 'permission' | 'execution' {
@@ -80,7 +77,7 @@ function selectTaskTools(text: string, projectTools: ReadonlySet<string>): Set<s
     if (projectTools.has(name)) { selected.add(name); recognized = true; }
   }
   if (!recognized) for (const name of FALLBACK) selected.add(name);
-  return new Set([...selected].map(name => currentResearchToolName(name, projectTools)));
+  return selected;
 }
 
 export function createResearchToolRouter(manifest: RunCapabilityManifestV1) {
@@ -111,8 +108,8 @@ export function createResearchToolRouter(manifest: RunCapabilityManifestV1) {
       if (message.status === 'error' && classifyRoutingFailure(message) !== 'execution') continue;
       // Successful handles or execution failures can require related reads/status/cancel paths.
       const family = Object.values(RESEARCH_TOOL_ROUTES).find(names => names.some(name =>
-        currentResearchToolName(name, projectTools) === message.name));
-      for (const name of family ?? []) selected.add(currentResearchToolName(name, projectTools));
+        name === message.name));
+      for (const name of family ?? []) selected.add(name);
     }
     return new Set(manifest.tools.filter(tool =>
       tool.executionScopes.includes('main') && (!projectTools.has(tool.modelVisibleName) || selected.has(tool.modelVisibleName))

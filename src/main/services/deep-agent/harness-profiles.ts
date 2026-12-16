@@ -8,8 +8,7 @@ export function ensureRocHarnessProfilesRegistered(): void {
     return;
   }
   const profile = createHarnessProfile({
-    excludedMiddleware: ['SummarizationMiddleware'],
-    excludedTools: ['execute']
+    excludedMiddleware: ['SummarizationMiddleware']
   });
   registerHarnessProfile('anthropic', profile);
   registerHarnessProfile('openai', profile);

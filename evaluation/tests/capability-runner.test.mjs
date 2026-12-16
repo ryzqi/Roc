@@ -14,7 +14,7 @@ function task(id, session = false) {
   return { id, family: 'file-report', difficulty: 'hard', clusterId: `label-${id}`, split: 'fixture',
     visible: { prompt, files: { 'records.json': '[{"value":7}]' }, outputContract: '{"total":number}' },
     expected: { checks: [{ id: 'answer', kind: 'json-value', path: ['total'], value: 7 }] },
-    environment: { tools: ['read_file', 'write_file', 'run_shell_command'],
+    environment: { tools: ['read_file', 'write_file', 'execute'],
       ...(session ? { session: { schemaVersion: 1, turns: [
         { id: 'first', prompt, thread: 'new' },
         { id: 'second', prompt: 'Use the previous records and return the answer.', thread: 'continue' }

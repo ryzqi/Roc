@@ -49,16 +49,8 @@ export const researchCapabilityToolNames: Readonly<Record<string, string>> = {
 };
 
 // Existing stage runs keep their exact names, schemas, and capability scope.
-const historicalTools: ReadonlyMap<string, string> = new Map([
-  ['read_source_migrations', 'research.sourceMigrations.list'],
-  ['read_source_replacements', 'research.sourceReplacements.list'],
-  ['check_draft_grounding', 'research.writing.checkGrounding'],
-  ['review_writing_impact', 'research.writing.reviewImpact']
-]);
-
 export function stageToolCapabilities(name: string): readonly string[] {
-  const legacy = historicalTools.get(name);
-  return legacy !== undefined ? [legacy] : Object.keys(researchCapabilityToolNames).filter(
+  return Object.keys(researchCapabilityToolNames).filter(
     capability => researchCapabilityToolNames[capability] === name
   );
 }

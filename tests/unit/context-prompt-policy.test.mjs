@@ -28,7 +28,7 @@ const base = {
   runId: 'context-policy-run', threadId: 'context-policy-thread',
   explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: null, taskContract: contract
 };
-const unavailable = ['ask_user', 'memory_search', 'session_search', 'remember', 'write_file', 'edit_file', 'run_shell_command', 'roc_self_config'];
+const unavailable = ['ask_user', 'memory_search', 'session_search', 'remember', 'write_file', 'edit_file', 'execute', 'roc_self_config'];
 
 test('context policy includes framework tools from the manifest and excludes unauthorized custom guidance', () => {
   const harness = assembleContextHarness({
@@ -49,11 +49,11 @@ test('context policy includes framework tools from the manifest and excludes una
 test('plan context keeps its read-only response contract while filtering manifest-authorized write tools', () => {
   const harness = assembleContextHarness({
     ...base, mode: 'plan',
-    allowedToolNames: [...base.allowedToolNames, 'ask_user', 'memory_search', 'remember', 'write_file', 'edit_file', 'run_shell_command'],
+    allowedToolNames: [...base.allowedToolNames, 'ask_user', 'memory_search', 'remember', 'write_file', 'edit_file', 'execute'],
     baseTools: [{ name: 'ask_user', description: 'Ask for a missing decision.' }]
   });
   assert.deepEqual(harness.tools.map(tool => tool.name).sort(), ['ask_user', 'memory_search']);
-  for (const name of ['remember', 'write_file', 'edit_file', 'run_shell_command']) {
+  for (const name of ['remember', 'write_file', 'edit_file', 'execute']) {
     assert.equal(harness.systemPrompt.includes(name), false, name);
   }
   assert.match(harness.systemPrompt, /<proposed_plan>/);
@@ -121,30 +121,30 @@ test('context prefixes stay deterministic under tool ordering and keep request t
 });
 
 test('tool declarations retain full descriptions without duplicating them in the prompt index', () => {
-  const descriptor = {name: 'research_overview', description: 'unique-tool-contract '.repeat(100)};
+  const descriptor = {name: 'research_project_status', description: 'unique-tool-contract '.repeat(100)};
   const harness = assembleContextHarness({
     ...base, researchProjectId: 'project-1', baseTools: [descriptor], allowedToolNames: [descriptor.name]
   });
   assert.equal(harness.tools[0].description, descriptor.description);
   assert.equal(harness.systemPrompt.includes('unique-tool-contract'), false);
-  assert.doesNotMatch(harness.systemPrompt, /research_overview|Available Tools:/);
+  assert.doesNotMatch(harness.systemPrompt, /research_project_status|Available Tools:/);
   assert.match(harness.systemPrompt, /exposed tool schemas as the source of truth/);
 });
 
 test('research guidance references only available tools across partial capabilities and plan mode', () => {
-  const names = ['research_overview', 'research_run_stage', 'research_approve_gate', 'research_stage_runs',
+  const names = ['research_project_status', 'research_run_stage', 'research_approve_gate', 'research_project_status',
     'research_read_artifact', 'research_lint_manuscript', 'research_search_literature', 'research_search_knowledge',
-    'research_add_literature', 'research_read_literature_search', 'research_get_literature_import',
-    'research_cancel_literature_import', 'research_get_literature_processing',
+    'research_add_literature', 'research_read_literature_search', 'research_literature_status',
+    'research_cancel_literature_import', 'research_literature_status',
     'research_retry_literature_processing', 'research_cancel_literature_processing',
     'research_search_scientific_knowledge', 'research_read_scientific_context',
     'research_validate_scientific_evidence', 'research_prepare_writing_context',
-    'research_check_draft_grounding', 'research_wiki_search',
+    'research_inspect_writing', 'research_wiki_search',
     'research_list_evidence', 'research_capture_evidence',
-    'read_file', 'write_file', 'edit_file', 'run_shell_command'];
+    'read_file', 'write_file', 'edit_file', 'execute'];
   for (const allowedToolNames of [[], ...names.map(name => [name]), names]) {
     const harness = assembleContextHarness({...base, researchProjectId: 'project-1', allowedToolNames});
-    const mentioned = new Set(harness.systemPrompt.match(/\b(?:research_[a-z_]+|read_file|write_file|edit_file|run_shell_command)\b/g) ?? []);
+    const mentioned = new Set(harness.systemPrompt.match(/\b(?:research_[a-z_]+|read_file|write_file|edit_file|execute)\b/g) ?? []);
     assert.ok([...mentioned].every(name => allowedToolNames.includes(name)));
     assert.ok([...mentioned].every(name => name === 'read_file'));
     assert.match(harness.systemPrompt, /不要编造来源、evidenceId、页码、运行或验证结果/);
@@ -152,15 +152,15 @@ test('research guidance references only available tools across partial capabilit
   }
   // Production manifest compilation omits research tools in Plan Mode.
   const plan = assembleContextHarness({...base, mode: 'plan', researchProjectId: 'project-1',
-    allowedToolNames: ['read_file', 'write_file', 'edit_file', 'run_shell_command']});
+    allowedToolNames: ['read_file', 'write_file', 'edit_file', 'execute']});
   assert.equal(plan.systemPrompt.includes('BLOCK:research:'), false);
-  for (const name of ['research_run_stage', 'research_approve_gate', 'research_add_literature', 'write_file', 'run_shell_command']) {
+  for (const name of ['research_run_stage', 'research_approve_gate', 'research_add_literature', 'write_file', 'execute']) {
     assert.equal(plan.systemPrompt.includes(name), false, name);
   }
 });
 
 test('research policy preserves trust, evidence and approval boundaries without duplicating available tool contracts', () => {
-  const names = ['research_add_literature', 'research_get_literature_processing', 'research_validate_scientific_evidence'];
+  const names = ['research_add_literature', 'research_literature_status', 'research_validate_scientific_evidence'];
   const blocks = buildPromptBlocks({...base, researchProjectId: 'project-a', tools: [], allowedToolNames: names});
   const guidance = blocks.find(block => block.type === 'research').content;
   assert.match(guidance, /只有用户要求导入或已授权的检索阶段才入库/);

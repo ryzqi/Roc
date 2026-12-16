@@ -18,8 +18,8 @@ export const fulltextMarkers = ['quartzfalconproof731', 'cobaltbadgerproof419'];
 export const fulltextToolNames = {
   plan: 'research_search_literature_plan',
   search: 'research_search_literature', read: 'research_read_literature_search', add: 'research_add_literature',
-  get: 'research_get_literature_import', cancel: 'research_cancel_literature_import',
-  progress: 'research_get_literature_processing', retry: 'research_retry_literature_processing', cancelProcessing: 'research_cancel_literature_processing'
+  cancel: 'research_cancel_literature_import',
+  status: 'research_literature_status', retry: 'research_retry_literature_processing', cancelProcessing: 'research_cancel_literature_processing'
 };
 const runtimeImports = `
 import {createHash} from 'node:crypto';
@@ -234,7 +234,7 @@ async function createRuntimeFixture(root, options = {}) {
   const scope = {owner: 'thread:synthetic-fulltext', projectId: project.id};
   const tools = new Map([...createLiteratureTools(registry, scope, {
     search: 'research_search_literature', read: 'research_read_literature_search', add: 'research_add_literature',
-    get: 'research_get_literature_import', cancel: 'research_cancel_literature_import'
+    cancel: 'research_cancel_literature_import'
   }), ...createLiteratureProcessingTools(registry, scope)].map(item => [item.name, item]));
   cleanup.push(async () => {await repo.knowledgeJobs.shutdown(); await repo.paperCards.shutdown(); await repo.wiki.shutdown();});
   repo.wiki.configureSearch(embeddings); repo.wiki.start();
@@ -348,7 +348,7 @@ export async function exerciseFulltextAcceptance(invoke) {
   assert(search.candidates.every(item => item.record.publishedYear >= 2024 && item.record.publishedYear <= 2026), 'out-of-range candidate escaped year filtering');
   pass('Agent rolling-date plan reaches provider filters and local year fallback without importing papers');
   const entry = candidate => ({kind: 'candidate', searchId: search.searchId, candidateId: candidate.candidateId});
-  const waitImport = async result => until(() => invoke(fulltextToolNames.get, {operationId: result.operationId}), item => !['queued', 'running'].includes(item.status), 'metadata import');
+  const waitImport = async result => until(async () => (await invoke(fulltextToolNames.status, {metadataImport: {operationId: result.operationId}})).metadataImport, item => !['queued', 'running'].includes(item.status), 'metadata import');
   const first = await waitImport(await invoke(fulltextToolNames.add, {requestId: 'p5-metadata-only', ingestionPolicy: 'metadata_only', entries: [entry(search.candidates[0])]}));
   assert.equal(first.status, 'completed');
   assert.equal(first.statusScope, 'metadata_import');
@@ -361,7 +361,7 @@ export async function exerciseFulltextAcceptance(invoke) {
   assert.equal(imported.status, 'completed'); assert.equal(imported.counts.created, 2); assert.equal(imported.counts.alreadyPresent, 1);
   assert.equal(imported.statusScope, 'metadata_import'); assert.equal(imported.metadataImported, 3);
   assert.equal(imported.processingQueued, 3);
-  const progress = await until(() => invoke(fulltextToolNames.progress, {operationId: imported.acquisitionBatchId, limit: 50}), state => state.total === 3 && state.jobs.length === 3 && state.jobs.every(job =>
+  const progress = await until(async () => (await invoke(fulltextToolNames.status, {processing: {operationId: imported.acquisitionBatchId, limit: 50}})).processing, state => state.total === 3 && state.jobs.length === 3 && state.jobs.every(job =>
     ['unavailable', 'ready', 'blocked', 'failed'].includes(job.status)), 'automatic acquisition via processing tool');
   assert.equal(progress.nextOffset, null);
   snapshot = await invoke('fixture.inspect');
@@ -407,7 +407,7 @@ export async function exerciseFulltextAcceptance(invoke) {
   assert.equal(after.items.length, 3); assert.equal(after.jobs.length, 3); assert.equal(after.counters.downloads, 2); assert.equal(after.counters.parses, 2);
   assert.deepEqual(after.foreignKeys, []); assert(after.integrity.every(row => row.integrity_check === 'ok'));
   assert.deepEqual(after.unexpectedRequests, []);
-  for (const name of [fulltextToolNames.plan, fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.get, fulltextToolNames.progress]) assert(after.toolCalls.includes(name), `actual Agent tool was not exercised: ${name}`);
+  for (const name of [fulltextToolNames.plan, fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.status]) assert(after.toolCalls.includes(name), `actual Agent tool was not exercised: ${name}`);
   for (const name of Object.values(fulltextToolNames)) assert(after.toolNames.includes(name), `Agent tool was not mounted: ${name}`);
   pass('idempotent import retains SQLite integrity without unexpected provider traffic');
   const automaticWiki = after.jobs.filter(job => job.documentId).every(job => job.status === 'ready');

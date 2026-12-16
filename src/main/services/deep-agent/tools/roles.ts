@@ -74,14 +74,12 @@ function domain(id: string, domains: readonly string[], explanation: string): To
 }
 const basicRead = named('basic_read', 'builtin', ['ls', 'read_file', 'glob', 'grep', 'read_context_artifact', 'tool_search'], ['none'],
   'Read supplied context, workspace files and this role\'s allowed tool cards; excludes delegation, todo writes, shell, network and research tools.');
-const projectRead = named('project_context', 'research', ['research_project_status', 'research_overview',
-  'research_stage_runs', 'research_inspect_workflow', 'research_list_artifacts', 'research_read_artifact', 'research_batch_read'], ['none'],
-  'Inspect project status and artifacts. Exact legacy names remain usable only when present in the frozen manifest.');
+const projectRead = named('project_context', 'research', ['research_project_status', 'research_inspect_workflow', 'research_list_artifacts', 'research_read_artifact', 'research_batch_read'], ['none'],
+  'Inspect project status and artifacts.');
 const fileWrite = named('workspace_authoring', 'builtin', ['write_file', 'edit_file'], ['workspace_mutation'],
   'Author workspace files only when the frozen manifest and parent policy already permit subagent writes.');
-const wikiReads = ['research_wiki_search', 'research_wiki_search_science', 'research_wiki_search_entities',
-  'research_wiki_search_facts', 'research_wiki_search_relations', 'research_wiki_read', 'research_wiki_read_relations',
-  'research_wiki_follow', 'research_wiki_read_section', 'research_wiki_read_content', 'research_wiki_lint', 'research_compare_claims'];
+const wikiReads = ['research_wiki_search', 'research_wiki_search_science', 'research_wiki_read_relations',
+  'research_wiki_follow', 'research_wiki_read_content', 'research_wiki_lint', 'research_compare_claims'];
 const evidenceReads = ['research_search_knowledge', 'research_read_knowledge_context', 'research_search_scientific_knowledge',
   'research_read_scientific_context', 'research_validate_scientific_evidence', 'research_list_evidence'];
 
@@ -96,21 +94,19 @@ const definitionInputs: readonly Omit<ToolRoleDefinition, 'definitionVersion'>[]
   { role: 'literature', purpose: 'Discover literature and inspect or manage authorized imports.', rules: [basicRead, projectRead,
     domain('literature_read', ['literature'], 'Read tools in the exact literature domain.'),
     named('literature_read_names', 'research', ['research_search_literature_plan', 'research_search_literature',
-      'research_read_literature_search', 'research_literature_status', 'research_get_literature_import',
-      'research_get_literature_processing'], readEffects, 'Current and legacy literature discovery/status names.'),
+      'research_read_literature_search', 'research_literature_status'], readEffects, 'Inspect literature searches and processing status.'),
     named('literature_import', 'research', ['research_add_literature', 'research_cancel_literature_import',
       'research_retry_literature_processing', 'research_cancel_literature_processing'], ['external_call'],
       'Import/cancel/retry only if this run already authorizes the exact operation in subagent scope.')] },
   { role: 'evidence', purpose: 'Retrieve, inspect and validate scientific evidence.', rules: [basicRead, projectRead,
     domain('evidence_read', ['evidence'], 'Read tools in the exact evidence domain.'),
     named('evidence_read_names', 'research', [...evidenceReads, ...wikiReads], readEffects,
-      'Inspect knowledge and Wiki evidence, including consolidated and legacy scientific search.'),
+      'Inspect knowledge and Wiki evidence.'),
     named('evidence_capture', 'research', ['research_capture_evidence'], ['external_call'],
       'Capture evidence only under an existing subagent authorization.')] },
   { role: 'writing', purpose: 'Use Wiki guidance and original evidence for writing; author only authorized files.', rules: [basicRead, projectRead,
     domain('writing_read', ['writing', 'wiki'], 'Read tools in the exact writing or wiki domain.'),
-    named('writing_read_names', 'research', [...wikiReads, ...evidenceReads, 'research_check_draft_grounding',
-      'research_review_writing_impact', 'research_inspect_writing', 'research_lint_manuscript', 'research_lint_tex', 'research_check_references'], readEffects,
+    named('writing_read_names', 'research', [...wikiReads, ...evidenceReads, 'research_inspect_writing', 'research_lint_manuscript', 'research_lint_tex', 'research_check_references'], readEffects,
       'Cross-check Wiki guidance with knowledge search, original scientific objects and grounding reports.'), fileWrite,
     named('writing_prepare', 'research', ['research_prepare_writing_context', 'research_wiki_create', 'research_wiki_draft',
       'research_wiki_resynthesize', 'research_wiki_update_sources'], ['external_call'],
@@ -126,7 +122,7 @@ const definitionInputs: readonly Omit<ToolRoleDefinition, 'definitionVersion'>[]
     domain('experiment_read', ['experiment'], 'Read tools in the exact experiment domain.'),
     named('experiment_results', 'research', ['research_derive_results'], ['none'], 'Inspect and derive results from existing experiment receipts.'),
     named('experiment_figures', 'research', ['research_prepare_result_figure'], ['workspace_mutation'], 'Prepare result figures only with an existing subagent grant.'),
-    fileWrite, named('isolated_experiment', 'builtin', ['run_shell_command', 'run_isolated_read_command'], ['isolated_execution'],
+    fileWrite, named('isolated_experiment', 'builtin', ['execute', 'run_isolated_read_command'], ['isolated_execution'],
       'Use existing isolated command tools for experiments, including Python scripts; host execution is excluded.'),
     named('experiment_command_read', 'builtin', ['read_command'], ['none'], 'Read a command session owned by this run and agent.'),
     named('experiment_command_cancel', 'builtin', ['cancel_command'], ['external_call'],

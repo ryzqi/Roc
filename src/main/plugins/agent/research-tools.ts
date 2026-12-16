@@ -1,6 +1,5 @@
 import {artifactPageSchema, evidencePageSchema, artifactCountSchema} from '../research/research-read-pages';
 import {splitsSurrogatePair} from '../../../shared/utf16';
-import {selectedResearchBinding} from './research-tool-compatibility';
 import {createWritingTools, WRITING_TOOL_DESCRIPTORS} from './writing-tools';
 import {createPaperDeepTools, PAPER_DEEP_TOOL_DESCRIPTORS} from './paper-deep-tools';
 import {createWikiTools, WIKI_TOOL_DESCRIPTORS} from './wiki-tools';
@@ -84,7 +83,6 @@ export const RESEARCH_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
   { name: scientificToolNames.context, scope: 'memory', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: scientificToolNames.validate, scope: 'memory', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_project_status', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
-  { name: 'research_overview', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_list_artifacts', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_read_artifact', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_lint_manuscript', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
@@ -92,17 +90,14 @@ export const RESEARCH_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
   { name: 'research_render_diagram', scope: 'workspace', effectClass: 'workspace_mutation', riskLevel: 'medium', executionScopes: ['main'] },
   { name: 'research_lint_tex', scope: 'workspace', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_list_evidence', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
-  { name: 'research_stage_runs', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_search_knowledge', scope: 'memory', effectClass: 'network_read', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_read_knowledge_context', scope: 'memory', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_search_literature', scope: 'network', effectClass: 'network_read', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_search_literature_plan', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: readScopes },
   { name: 'research_read_literature_search', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main'] },
   { name: 'research_add_literature', scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main'] },
-  { name: 'research_get_literature_import', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main'] },
   { name: 'research_literature_status', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main'] },
   { name: 'research_cancel_literature_import', scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main'] },
-  { name: literatureProcessingToolNames.get, scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main'] },
   { name: literatureProcessingToolNames.retry, scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main'] },
   { name: literatureProcessingToolNames.cancel, scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main'] },
   { name: 'research_capture_evidence', scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main'] },
@@ -157,9 +152,6 @@ const evidenceListResult = defineToolResult(evidenceListResultSchema, {
   handles: result => result.evidence.length ? ['evidence.evidenceId'] : []
 });
 const stageRunResult = defineToolResult(runSummarySchema, {handles: () => ['stage.runId']});
-const stageRunsResult = defineToolResult(z.union([runSummarySchema, z.strictObject({runs: z.array(runSummarySchema)})]), {
-  handles: result => 'runId' in result || result.runs.length ? ['stage.runId'] : []
-});
 const knowledgeSearchResult = defineToolResult(knowledgeSearchResultViewSchema, {
   handles: result => result.hits.length ? ['knowledge.chunkId', 'knowledge.indexedVersion', 'knowledge.documentId'] : []
 });
@@ -176,8 +168,6 @@ export function createResearchTools(input: {
   signal: AbortSignal;
   dispatchStage: (request: import('../../../shared/types').ResearchStageRunStartRequest) => Promise<ResearchStageRun>;
   dispatchReviewQuery: DispatchReviewQuery;
-  /** Omit only when building the complete inventory or testing historical implementations. */
-  frozenToolNames?: ReadonlySet<string>;
 }): StructuredToolInterface[] {
   const projectId = input.projectId;
   const invoke = async <TOutput>(name: string, request: unknown): Promise<TOutput> => {
@@ -366,22 +356,13 @@ export function createResearchTools(input: {
       name: 'research_project_status', schema: statusSchema,
       metadata: {modelMetadataSource: 'roc', toolCatalog: {
         domain: 'stage', taskTags: ['overview', 'status'],
-        aliases: ['项目状态', '阶段状态', 'research_overview', 'research_stage_runs'],
+        aliases: ['项目状态', '阶段状态'],
         produces: ['stage.runId', 'artifact.artifactId', 'writing.contextId'], exemplars: [
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'summary'}},
         {source: 'tests/unit/research-tool-consolidation.test.mjs: catalog exemplars', input: {view: 'runs', offset: 0, limit: 10}}
       ]}},
       description: '只读项目状态。summary 查阶段、闸门与失败；runs 按 runId 读固定输入和回执，或分页读最近最多 200 次。handoff.reads 仅记录已完整返回的必读材料，缺回执不能推断已读。stored_receipt 不验证当前文件。'
     })),
-    ...selectedResearchBinding(input.frozenToolNames, 'research_overview', name => overviewResult.bind(tool(async () => {
-      const {project, snapshot, artifactCount} = await overview();
-      return summarizeOverview(project, snapshot, artifactCount);
-    }, {
-      name,
-      metadata: toolDiscovery('stage', ['overview']),
-      description: '读取当前研究项目的目标、当前阶段、阶段状态、人工闸门、工件数量和下一步建议。任何阶段操作前先看这里。',
-      schema: z.object({}).strict()
-    }))),
     artifactListResult.bind(tool(async ({stage, offset = 0, limit = 30}) => {
       const {total, items} = artifactPageSchema.parse(await invoke('research.artifacts.listPage',
         {projectId, ...(stage === undefined ? {} : {stage}), offset, limit}));
@@ -521,18 +502,6 @@ export function createResearchTools(input: {
         limit: z.number().int().min(1).max(60).optional().describe('Maximum evidence entries per page, 1–60. Default 60; use a smaller page when only locating a few sources.')
       }).strict()
     })),
-    ...selectedResearchBinding(input.frozenToolNames, 'research_stage_runs', name => stageRunsResult.bind(tool(async ({ runId, limit }) => {
-      if (runId !== undefined) {
-        return summarizeRun(await getRun(runId));
-      }
-      const runs = await listRuns(limit ?? 10);
-      return stageRunsResult.parse({ runs: runs.map(summarizeRun) });
-    }, {
-      name,
-      metadata: toolDiscovery('stage', ['status'], {produces: ['stage.runId']}),
-      description: '查看阶段运行状态。传 runId 看单次；不传则列出最近若干次。启动阶段运行后用这个跟进。',
-      schema: z.object({ runId: z.string().trim().min(1).optional(), limit: z.number().int().min(1).max(50).optional() }).strict()
-    }))),
     knowledgeSearchResult.bind(tool(async ({ query, limit, documentId }) => {
       const result = await invoke<ResearchKnowledgeSearchResult>(
         'research.knowledge.search',
@@ -556,10 +525,10 @@ export function createResearchTools(input: {
     ...createLiteratureTools(input.capabilities, { owner: `thread:${input.threadId ?? projectId}`, projectId,
       runId: input.runId, signal: input.signal }, {
       search: 'research_search_literature', read: 'research_read_literature_search', add: 'research_add_literature',
-      get: 'research_get_literature_import', cancel: 'research_cancel_literature_import'
-    }, input.frozenToolNames),
+      cancel: 'research_cancel_literature_import'
+    }),
     ...createLiteratureProcessingTools(input.capabilities, {owner: `thread:${input.threadId ?? projectId}`, projectId,
-      runId: input.runId, signal: input.signal}, input.frozenToolNames),
+      runId: input.runId, signal: input.signal}),
     captureEvidenceResult.bind(tool(async request => {
       const evidence = await invoke<ResearchEvidence>('research.evidence.capture', { ...request, projectId });
       return captureEvidenceResult.parse({ ...evidence, excerpt: clip(evidence.excerpt, 4000) });
@@ -583,14 +552,14 @@ export function createResearchTools(input: {
       });
     }, {
       name: 'research_run_stage',
-      metadata: toolDiscovery('stage', ['execution'], {prerequisites: ['research:research_overview'],
+      metadata: toolDiscovery('stage', ['execution'], {prerequisites: ['research:research_project_status'],
         aliases: ['启动当前阶段', '启动阶段运行', 'start research stage'], produces: ['stage.runId']}),
       description: '启动当前阶段的后台运行，返回 runId 和状态，不等待完成。stage 仅锁定当前阶段，不可跳阶段；已有活动运行时查询它而非重复提交。',
       schema: z.object({ stage: researchStageSchema.optional(), instruction: z.string().trim().min(1).max(10000).optional() }).strict()
     })),
     stageRunResult.bind(tool(async ({ runId }) => summarizeRun(await invoke<ResearchStageRun>('research.workflow.cancelRun', { projectId, runId })), {
       name: 'research_cancel_stage_run',
-      metadata: toolDiscovery('stage', ['cancel'], {prerequisites: ['research:research_stage_runs'], consumes: ['stage.runId']}),
+      metadata: toolDiscovery('stage', ['cancel'], {prerequisites: ['research:research_project_status'], consumes: ['stage.runId']}),
       description: '按 runId 取消排队或运行中的阶段任务，不回滚已提交产物。返回实际状态。',
       schema: z.object({ runId: z.string().trim().min(1) }).strict()
     })),
@@ -598,7 +567,7 @@ export function createResearchTools(input: {
     // 这里不用 manifest 的 approvalPolicy，否则 approvalPolicy 会先拦一次工具调用，语义变成"是否允许调用这个工具"。
     gateResult.bind(new DynamicStructuredTool({
       name: GATE_TOOL_NAME,
-      metadata: toolDiscovery('stage', ['gate'], {prerequisites: ['research:research_overview']}),
+      metadata: toolDiscovery('stage', ['gate'], {prerequisites: ['research:research_project_status']}),
       description: '当前阶段为 waiting_approval 时，请用户审核所列工件版本。批准推进；退回重做本阶段；审稿阶段另可要求修订正文。工具不替用户决定。',
       schema: z.object({ note: z.string().trim().max(2000).optional() }),
       func: async ({note}, _runManager, config) => {

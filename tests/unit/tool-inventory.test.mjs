@@ -26,7 +26,7 @@ test('real factory inventory covers schema modes, every configured child and com
   const api = runtime.api;
   assert.deepEqual(new Set(report.scenarios.map(s => s.mode)), new Set(api.chatRunModeSchema.options));
   assert.deepEqual(new Set(report.scenarios.map(s => s.runtimeMode)), new Set(api.runExecutionModeSchema.options));
-  const definitions = [...api.BASE_TOOL_DECLARATIONS.filter(t => t.registration !== 'blocked_framework'),
+  const definitions = [...api.BASE_TOOL_DECLARATIONS,
     ...api.RESEARCH_TOOL_DESCRIPTORS, ...api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS];
   assertRegistryIntegrity('baseline', definitions, report.catalog.filter(t => t.source === 'builtin'));
   for (const s of report.scenarios) {
@@ -61,7 +61,7 @@ test('integrity rejects missing, extra and duplicate definitions or implementati
 
 test('inventory distinguishes declared outputs and trusted local decoders from unknown framework outputs', () => {
   const required = new Set([...runtime.api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name),
-    'edit_file', 'run_isolated_read_command', 'run_shell_command', 'run_trusted_host_command', 'read_command', 'cancel_command']);
+    'edit_file', 'run_isolated_read_command', 'execute', 'run_trusted_host_command', 'read_command', 'cancel_command']);
   for (const entry of report.catalog) {
     const result = entry.outputContract;
     if (required.has(entry.name)) {
@@ -77,26 +77,15 @@ test('inventory distinguishes declared outputs and trusted local decoders from u
   assert.equal(report.catalog.find(tool => tool.source === 'mcp').outputContract.localDecoderBound, false);
 });
 
-test('new runs select consolidated entries while frozen historical names still bind original implementations', async () => {
+test('research inventory registers only current tools', () => {
   const a = runtime.api;
   const mcp = createMcpFixture(a);
   const s = inventoryScenarios(a.chatRunModeSchema.options).find(s => s.id === 'chat/research');
   const current = compileScenario(a, s, mcp);
-  for (const [legacy, replacement] of Object.entries(a.RESEARCH_TOOL_REPLACEMENTS)) {
-    assert.ok(!current.tools.some(tool => tool.modelVisibleName === legacy), legacy);
-    const contract = current.tools.find(tool => tool.modelVisibleName === replacement);
-    assert.ok(contract, replacement);
-    const historical = { ...current, tools: [{ ...contract,
-      canonicalIdentity: `research:${legacy}`, modelVisibleName: legacy }] };
-    const result = await a.createExecutorTools(executorInput(s, historical, () => []));
-    const oldTool = result.runTools.find(tool => tool.name === legacy);
-    assert.ok(oldTool, legacy);
-    assert.ok(!result.runTools.some(tool => tool.name === replacement));
-    const entry = report.catalog.find(tool => tool.name === legacy);
-    assert.equal(entry.compatibilityOnly, true);
-    assert.equal(entry.registered, false);
-    assert.equal(entry.authorized, false);
-    assert.equal(entry.modelVisible, false);
+  for (const name of ['research_project_status', 'research_wiki_read_content', 'research_literature_status',
+    'research_inspect_writing', 'research_wiki_search_science']) {
+    assert.equal(current.tools.filter(tool => tool.modelVisibleName === name).length, 1);
+    assert.equal(report.catalog.filter(tool => tool.name === name).length, 1);
   }
 });
 
@@ -107,13 +96,13 @@ test('context and background factory candidates have declarations before manifes
     a.createSessionSearchTool({ runtimeWorkspacePath: null, search: offlineOnly }),
     a.createContextArtifactReadTool({ artifactStore: {}, threadId: 'inventory', workspaceHash: null })];
   const deps = { enabledCapabilities: { mcpServers: [], skills: [] }, previewStore: {},
-    runtimeWorkspacePath: null, taskAdapter: {}, schedulerAdapter: {} };
-  const all = a.createBackgroundTaskTools({ ...deps, toolMode: 'all' });
-  const change = a.createBackgroundTaskTools({ ...deps, toolMode: 'change' });
-  assertUniqueNames('background all', all);
-  assertUniqueNames('background change', change);
-  // run-harness deliberately deduplicates the read tool shared by these modes.
-  const background = [...new Map([...all, ...change, a.createResolveBackgroundTaskTimeTool()].map(t => [t.name, t])).values()];
+    runtimeWorkspacePath: null, taskAdapter: {} };
+  const background = [...a.createBackgroundTaskTools(deps), a.createResolveBackgroundTaskTimeTool()];
+  assertUniqueNames('background', background);
+  assert.deepEqual(background.map(tool => tool.name), [
+    'propose_background_task', 'schedule_background_task', 'read_background_task',
+    'update_background_task', 'cancel_background_task', 'resolve_background_task_time'
+  ]);
   for (const tool of [...context, ...background]) {
     assert.equal(a.BASE_TOOL_DECLARATIONS.filter(d => d.name === tool.name).length, 1, tool.name);
     assert.ok(report.catalog.some(t => t.name === tool.name), tool.name);
@@ -146,16 +135,20 @@ test('Plan authorization, registration, visibility and filesystem permissions re
   }
   assert.equal(state('plan/minimal', 'remember').authorized, true);
   assert.equal(state('plan/minimal', 'remember').registered, false);
-  assert.equal(state('plan/minimal', 'write_file').registered, true);
+  for (const s of report.scenarios.filter(item => item.runtimeMode === 'plan')) {
+    for (const a of s.agents) {
+      assert.ok(!a.tools.some(t => ['write_file', 'edit_file', 'delete_file'].includes(t.name) && t.registered));
+    }
+  }
   assert.equal(state('plan/minimal', 'write_file').modelVisible, false);
   assert.ok(agent('chat/full', 'general-purpose').filesystemPermissions.length > 0);
-  assert.ok(report.disabledFramework.some(t => t.name === 'execute' && !t.registered));
+  assert.ok(!report.disabledFramework.some(t => t.name === 'execute'));
 });
 
 test('conditional availability records unsupported adapters and MCP compiler rejections separately', () => {
-  assert.equal(state('chat/shell-adapter-unavailable', 'run_shell_command').authorized, true);
-  assert.equal(state('chat/shell-adapter-unavailable', 'run_shell_command').registered, false);
-  assert.equal(state('chat/shell-isolated', 'run_shell_command').registered, true);
+  assert.equal(state('chat/shell-adapter-unavailable', 'execute').authorized, true);
+  assert.equal(state('chat/shell-adapter-unavailable', 'execute').registered, false);
+  assert.equal(state('chat/shell-isolated', 'execute').registered, true);
   assert.equal(state('chat/shell-isolated', 'run_trusted_host_command'), undefined);
   assert.equal(state('chat/full', 'roc_self_config').registered, true);
   assert.equal(state('chat/background-create', 'schedule_background_task').registered, true);

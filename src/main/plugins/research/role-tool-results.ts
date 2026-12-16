@@ -33,8 +33,6 @@ const environment = researchPythonEnvironmentSnapshotSchema.shape;
 /** Exact model-facing projections; pagination content stays text with its original byte/offset semantics. */
 export const roleResults = {
   writingContext: defineToolResult(writingContextResultSchema),
-  writingGrounding: defineToolResult(writingGroundingResultSchema),
-  writingImpact: defineToolResult(writingImpactResultSchema),
   writingInspection: defineToolResult(z.discriminatedUnion('check', [
     z.strictObject({check: z.literal('grounding'), result: writingGroundingResultSchema}),
     z.strictObject({check: z.literal('impact'), result: writingImpactResultSchema})

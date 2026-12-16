@@ -1,5 +1,4 @@
 import type { createDeepAgent } from 'deepagents';
-import { createMiddleware } from 'langchain';
 
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode, RunExecutionSnapshot } from '../../../shared/types';
@@ -27,6 +26,7 @@ import {
 import { createRocFilesystemPathPolicyMiddleware } from './filesystem-path-policy';
 import {
   createRocPlanRuntimeToolGuardMiddleware,
+  createProviderDiscoveryMiddleware,
   createRocToolExposureMiddleware,
   type EffectiveToolPolicy
 } from './model-tool-exposure';
@@ -77,6 +77,7 @@ export type MiddlewareStackPolicy = {
 };
 
 export type MiddlewareStackContext = {
+  executeTool?: import('@langchain/core/tools').ClientTool;
   usageLedger: RunUsageLedger;
   modelConfig: RunModelConfig;
   usageObserver: RunUsageObserver;
@@ -126,7 +127,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
   {
     name: 'FilesystemMiddleware', scopes: ['main'], modes: ALL_MODES,
     create: context => createCapabilityFilesystemMiddleware(context.backend, context.policy.filesystemPermissions,
-      context.policy.capabilityManifest, 'main')
+      context.policy.capabilityManifest, 'main', context.toolPolicy.allowedTools, context.executeTool)
   },
   {
     name: 'MemoryMiddleware', scopes: ['main'], modes: ['run', 'task'],
@@ -154,9 +155,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     name: 'todoListMiddleware',
     scopes: ALL_SCOPES,
     modes: ALL_MODES,
-    create: context => context.toolPolicy.allowedTools.has('write_todos')
-      ? createCapabilityTodoMiddleware(context.policy.capabilityManifest, context.executionScope)
-      : createMiddleware({name: 'todoListMiddleware'})
+    create: context => createCapabilityTodoMiddleware(context.toolPolicy.allowedTools)
   },
   {
     // main scope 收 run 级 hook 事件，subagent scope 只收 tool 级：子代理不产生 run 生命周期。
@@ -307,6 +306,10 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
       context.toolPolicy,
       context.childToolPolicies
     )
+  },
+  {
+    name: 'ProviderToolSearch', scopes: ['main'], modes: ALL_MODES,
+    create: context => context.toolPolicy.providerSearch ? createProviderDiscoveryMiddleware() : null
   },
   {
     name: 'toolErrorMiddleware',

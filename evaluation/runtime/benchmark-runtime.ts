@@ -16,7 +16,7 @@ export function benchmarkMode(kind: BenchmarkKind, toolNames?: readonly string[]
     if (!isCapabilityBenchmark(kind) || !['task', 'chat'].includes(runMode)) throw new Error('benchmark_run_mode_invalid');
     return runMode;
   }
-  return kind === 'scienceagentbench' || isCapabilityBenchmark(kind) && toolNames?.includes('run_shell_command') === true ? 'task' : 'chat';
+  return kind === 'scienceagentbench' || isCapabilityBenchmark(kind) && toolNames?.includes('execute') === true ? 'task' : 'chat';
 }
 export function benchmarkManifest(kind: BenchmarkKind, toolNames?: readonly string[], runMode?: 'task' | 'chat',
   mcp?: CapabilityMcpEnvironment): RunCapabilityManifestV1 {
@@ -36,10 +36,10 @@ export function benchmarkManifest(kind: BenchmarkKind, toolNames?: readonly stri
     'research_search_scientific_knowledge', 'research_read_scientific_context',
     'research_validate_scientific_evidence',
     ...(mcp === undefined ? [] : [capabilityMcpToolName]),
-    ...(mode === 'task' ? ['run_shell_command'] : [])
+    ...(mode === 'task' ? ['execute'] : [])
   ] : kind === 'qasper' ? ['ls', 'read_file'] : kind === 'rag-paper-qa'
     ? ['research_search_knowledge', 'research_read_knowledge_context']
-    : ['ls', 'read_file', 'write_file', 'edit_file', 'run_shell_command']);
+    : ['ls', 'read_file', 'write_file', 'edit_file', 'execute']);
   if (toolNames && (!capability && !toolNames.length || new Set(toolNames).size !== toolNames.length || toolNames.some(name => !available.has(name)))) {
     throw new Error('benchmark_tool_subset_invalid');
   }

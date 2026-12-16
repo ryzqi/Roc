@@ -124,7 +124,7 @@ const manifestBase = {
 const manifest = benchmark === undefined ? { ...manifestBase, manifestHash: createRunCapabilityManifestHash(manifestBase) }
   : benchmarkManifest(benchmark, input.benchmarkToolNames, input.benchmarkRunMode, mcp);
 const supportsResearch = manifest.tools.some(tool => tool.modelVisibleName.startsWith('research_'));
-const supportsExecution = manifest.tools.some(tool => tool.modelVisibleName === 'run_shell_command');
+const supportsExecution = manifest.tools.some(tool => tool.modelVisibleName === 'execute');
 const mode = benchmark === undefined ? 'chat' : benchmarkMode(benchmark, input.benchmarkToolNames, input.benchmarkRunMode);
 const capabilities = new CapabilityRegistry();
 const mcpRuntime = initializeCapabilityMcp({ environment: mcp, capabilities, root: realpathSync(root) });

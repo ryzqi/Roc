@@ -20,7 +20,6 @@ export async function loadInventoryRuntime() {
           from './src/main/plugins/agent/run-capability-manifest';
         export { createResearchTools, RESEARCH_TOOL_DESCRIPTORS } from './src/main/plugins/agent/research-tools';
         export { RESEARCH_RUNTIME_TOOL_DESCRIPTORS } from './src/main/plugins/agent/research-batch-runtime';
-        export { RESEARCH_TOOL_REPLACEMENTS } from './src/main/plugins/agent/research-tool-compatibility';
         export { BASE_TOOL_DECLARATIONS } from './src/main/services/deep-agent/base-tool-declarations';
         export { assembleContextHarness } from './src/main/services/deep-agent/context/context-assembler';
         export { createMemorySearchTool, createRememberTool } from './src/main/services/deep-agent/context/memory-tools';
@@ -54,10 +53,11 @@ export async function loadInventoryRuntime() {
       plugins: [{ name: 'inventory-private-seams', setup(builder) {
         builder.onLoad({ filter: /[\\/](run-harness|agent-builder|role-tools)\.ts$/ }, async ({ path }) => ({
           loader: 'ts', resolveDir: resolve(path, '..'),
-          contents: await readFile(path, 'utf8') + (path.endsWith('run-harness.ts')
-            ? '\nexport { createExecutorTools };\n'
-            : path.endsWith('role-tools.ts') ? '\nexport { workerEffectClasses };\n'
-            : '\nexport { compileDeepAgentBuildPolicy, createDeepAgentSubagentSpecs };\n')
+          contents: await readFile(path, 'utf8') + (() => {
+            if (path.endsWith('run-harness.ts')) return '\nexport { createExecutorTools };\n';
+            if (path.endsWith('role-tools.ts')) return '\nexport { workerEffectClasses };\n';
+            return '\nexport { compileDeepAgentBuildPolicy, createDeepAgentSubagentSpecs };\n';
+          })()
         }));
       } }]
     });

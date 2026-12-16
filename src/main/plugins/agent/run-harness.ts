@@ -38,7 +38,7 @@ import { createBackgroundTaskTools } from '../../services/deep-agent/background-
 import { createResolveBackgroundTaskTimeTool } from '../../services/deep-agent/background-task-time-tool';
 import { createBackend } from '../../services/deep-agent/backend';
 import { createAskUserTool } from '../../services/deep-agent/ask-user-tool';
-import { toWorkspaceRelativePath } from '../../services/deep-agent/filesystem-tool-contract';
+import { createNativeWorkspaceDelete } from '../../services/deep-agent/framework-capability-middleware';
 import { createRocCommandSessionTools, createRocCommandTool } from '../../services/deep-agent/command-tool';
 import { requirePreparedToolExecutionPath } from '../../services/deep-agent/prepared-tool-effect';
 import { CommandSessions } from '../../services/deep-agent/command-sessions';
@@ -484,8 +484,7 @@ async function createExecutorTools(input: {
     ? []
     : shellProfiles
         .filter(({ name }) => manifestToolNames.has(name))
-        .map((profile) => createRocCommandTool(input.shellExecutionAdapter!, {...profile,
-          toolVersion: input.capabilityManifest.tools.find(tool => tool.modelVisibleName === profile.name)?.toolVersion}));
+        .map((profile) => createRocCommandTool(input.shellExecutionAdapter!, profile));
   const commandSessionTools = input.shellExecutionAdapter === undefined ? []
     : createRocCommandSessionTools(input.shellExecutionAdapter).filter(tool => manifestToolNames.has(tool.name));
   const selfConfigTools = manifestToolNames.has('roc_self_config')
@@ -530,7 +529,6 @@ export function createManifestAuthorizedResearchTools(input: {
   const projectId = input.researchProjectId;
   const manifestToolNames = new Set(input.capabilityManifest.tools.map((tool) => tool.modelVisibleName));
   return createResearchTools({
-    frozenToolNames: manifestToolNames,
     capabilities: input.capabilities,
     projectId,
     threadId: input.threadId,
@@ -583,35 +581,18 @@ function createManifestAuthorizedBackgroundTaskTools(input: {
     cancelBackgroundTask: async (taskId: string) =>
       await input.capabilities.invoke<{ id: string }, BackgroundTask>('task.background.cancel', { id: taskId })
   };
-  const schedulerAdapter = {
-    refreshTask: () => {},
-    registerTask: () => {},
-    unregisterTask: () => {}
-  };
   const toolDependencies = {
     enabledCapabilities: input.enabledCapabilities,
     previewStore,
     runtimeWorkspacePath: input.runtimeWorkspacePath,
-    taskAdapter,
-    schedulerAdapter
+    taskAdapter
   };
   const candidates: ClientTool[] = [
     createResolveBackgroundTaskTimeTool(),
-    ...createBackgroundTaskTools({ ...toolDependencies, toolMode: 'all' }),
-    ...createBackgroundTaskTools({ ...toolDependencies, toolMode: 'change' })
+    ...createBackgroundTaskTools(toolDependencies)
   ];
-  const manifestToolNames = new Set(input.capabilityManifest.tools.map((tool) => tool.modelVisibleName));
-  const seenToolNames = new Set<string>();
-  return candidates.filter((tool) => {
-    if (!manifestToolNames.has(tool.name)) {
-      return false;
-    }
-    if (seenToolNames.has(tool.name)) {
-      return false;
-    }
-    seenToolNames.add(tool.name);
-    return true;
-  });
+  const manifestToolNames = new Set(input.capabilityManifest.tools.map(tool => tool.modelVisibleName));
+  return candidates.filter(tool => manifestToolNames.has(tool.name));
 }
 
 async function loadSelectedMcpTools(
@@ -804,25 +785,16 @@ async function confirmSelfConfigDryRun(
 }
 
 function createDeleteFileTool(capabilities: RocCapabilityRegistry): StringDynamicStructuredTool {
-  const schema = z.object({
-    file_path: z.string().trim().min(1)
-  });
+  let remove: ReturnType<typeof createNativeWorkspaceDelete> | undefined;
+  const schema = z.object({ file_path: z.string().trim().min(1) });
   return new DynamicStructuredTool<typeof schema, { file_path: string }, { file_path: string }, string>({
     name: 'delete_file',
     description: '删除 /workspace/... 下的文件或空目录；先写恢复点，仅在确需删除时使用。',
     schema,
-    func: async (request) => {
-      const relativePath = toWorkspaceRelativePath(request.file_path);
-      if (!relativePath.ok) {
-        throw new Error(relativePath.error);
-      }
-      return JSON.stringify(
-        await capabilities.invoke<{ relativePath: string }, FileDeleteResult>('files.delete', {
-          relativePath: relativePath.relativePath
-        }),
-        null,
-        2
-      );
+    func: async request => {
+      remove ??= createNativeWorkspaceDelete(relativePath =>
+        capabilities.invoke<{ relativePath: string }, FileDeleteResult>('files.delete', { relativePath }));
+      return JSON.stringify(await remove(request.file_path), null, 2);
     }
   });
 }
@@ -955,11 +927,8 @@ function createShellExecutionAdapter(input: {
           };
         };
       };
-      if (wait !== undefined) {
-        if (sessions === undefined) throw new Error('command_session_workspace_identity_missing');
-        return sessions.start({command, cwd, toolCallId, profile, wait, prepare});
-      }
-      return (await prepare())(input.abortSignal);
+      if (sessions === undefined) throw new Error('command_session_workspace_identity_missing');
+      return sessions.start({command, cwd, toolCallId, profile, wait, prepare});
     }
   };
 }

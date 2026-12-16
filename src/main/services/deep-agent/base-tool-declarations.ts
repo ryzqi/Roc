@@ -13,7 +13,7 @@ export type RuntimeBaseToolDeclaration = {
 
 export type BaseToolDeclaration = RuntimeBaseToolDeclaration | {
   readonly name: string;
-  readonly registration: 'card' | 'blocked_framework';
+  readonly registration: 'card';
   readonly planModeBlocked: boolean;
 };
 
@@ -76,22 +76,13 @@ export const BASE_TOOL_DECLARATIONS = [
   { name: 'web_read', registration: 'card', planModeBlocked: false },
   { name: 'delete_file', registration: 'card', planModeBlocked: true },
   { name: 'roc_self_config', registration: 'card', planModeBlocked: false },
-  { name: 'execute', registration: 'blocked_framework', planModeBlocked: true }
 ] as const satisfies readonly BaseToolDeclaration[];
 
-/**
- * Roc-visible built-in DeepAgents tool allowlist.
- *
- * Deep Agents can also expose a native `execute` filesystem tool, but Roc must not expose it:
- * filesystem permissions do not constrain shell commands. Roc shell access is provided through
- * the three brokered command tools: `run_shell_command`, `run_isolated_read_command`, and
- * `run_trusted_host_command`.
- */
+// execute is supplied by the broker-backed command card, not the workspace filesystem.
 export const DEEP_AGENT_BUILT_IN_TOOLS = Object.freeze(BASE_TOOL_DECLARATIONS
   .filter(tool => tool.registration === 'framework').map(tool => tool.name));
 
-export const DEEP_AGENT_RESERVED_TOOL_NAMES: ReadonlySet<string> = new Set(BASE_TOOL_DECLARATIONS
-  .filter(tool => tool.registration === 'framework' || tool.registration === 'blocked_framework').map(tool => tool.name));
+export const DEEP_AGENT_RESERVED_TOOL_NAMES: ReadonlySet<string> = new Set([...DEEP_AGENT_BUILT_IN_TOOLS, 'execute']);
 
 export const RESERVED_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(BASE_TOOL_DECLARATIONS.map(tool => tool.name));
 

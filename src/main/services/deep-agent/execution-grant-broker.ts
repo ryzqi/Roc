@@ -78,9 +78,9 @@ export type ConsumedExecutionGrant = Readonly<{
 }>;
 
 const grantProfiles = {
-  isolated_read: { toolName: ROC_COMMAND_TOOL_CONTRACTS.isolated_read.name, effectClass: 'isolated_execution', network: 'deny', maxOutputBytes: 1024 * 1024 },
-  isolated_write: { toolName: ROC_COMMAND_TOOL_CONTRACTS.isolated_write.name, effectClass: 'isolated_execution', network: 'deny', maxOutputBytes: 1024 * 1024 },
-  trusted_host: { toolName: ROC_COMMAND_TOOL_CONTRACTS.trusted_host.name, effectClass: 'host_execution', network: 'inherit', maxOutputBytes: 64 * 1024 }
+  isolated_read: { effectClass: 'isolated_execution', network: 'deny', maxOutputBytes: 1024 * 1024 },
+  isolated_write: { effectClass: 'isolated_execution', network: 'deny', maxOutputBytes: 1024 * 1024 },
+  trusted_host: { effectClass: 'host_execution', network: 'inherit', maxOutputBytes: 64 * 1024 }
 } as const;
 const maxDurationMs = 120_000;
 const approvalLifetimeMs = 30_000;
@@ -636,7 +636,7 @@ function validateManifest(binding: ExecutionGrantBinding, profile: ExecutionGran
   }
   const expected = grantProfiles[profile];
   const tool = binding.manifest.tools.find((entry) => entry.modelVisibleName === binding.toolName);
-  if (binding.toolName !== expected.toolName || tool === undefined || !tool.executionScopes.includes('main') || tool.effectClass !== expected.effectClass) {
+  if (binding.toolName !== ROC_COMMAND_TOOL_CONTRACTS[profile].name || tool === undefined || !tool.executionScopes.includes('main') || tool.effectClass !== expected.effectClass) {
     throw new Error('execution_grant_manifest_tool_denied');
   }
   if (profile === 'trusted_host' && (tool.approvalPolicy.kind !== 'native_dialog' || tool.executionScopes.length !== 1)) {

@@ -6,15 +6,6 @@
     "authorship": "Separately authored task scenarios and assertions; no strategy outputs used as labels.",
     "independence": "Disjoint prompt hashes and scenario clusters checked mechanically; not a claim of human review or model-training independence.",
     "modelRuns": false,
-    "contractCompatibility": {
-      "source": "src/main/plugins/agent/research-tool-compatibility.ts",
-      "sourceCommit": "c6c617bb26b5100e443caab4b3074fa40c9cd919",
-      "reason": "Allow production-consolidated entry points as equivalent exposure labels; prompts and assertions unchanged. This does not certify operation arguments or task success.",
-      "replacements": {
-        "research_get_literature_processing": "research_literature_status",
-        "research_get_literature_import": "research_literature_status"
-      }
-    },
     "roleAssignmentMigration": {
       "taskId": "hold-child-knowledge",
       "from": "general-purpose",
@@ -24,15 +15,6 @@
       "sourceState": "working-tree E integration",
       "previousDocumentSha256": "ae39cfa8e5d3f3a24583987678928d3d337fa174121d34cfbce0d76538c2692b",
       "reason": "The production evidence role owns scientific context reads; general-purpose now permits only basic reads. Only the host role assignment and its assertion changed; prompt, expected tools, cluster and task history are retained."
-    },
-    "consolidatedContractMigration": {
-      "source": "src/main/plugins/agent/research-tool-compatibility.ts",
-      "sourceSha256": "af1f2f973bfb5e113cb5e393a86321b906e2deb86ffba19db746fab174660cbe",
-      "previousDocumentSha256": "2f85f343ada07343f076955ce813eefa03d7b694d81f2125a3648bad8fd57081",
-      "replacements": {
-        "research_check_draft_grounding": "research_inspect_writing"
-      },
-      "reason": "Allow consolidated names as equivalent availability labels while preserving old aliases, prompts, histories and assertions. Operation arguments and outcomes still require independent verification."
     }
   },
   "tasks": [
@@ -262,7 +244,6 @@
           {
             "required": [
               [
-                "research_check_draft_grounding",
                 "research_inspect_writing"
               ]
             ],
@@ -280,7 +261,6 @@
             {
               "round": 1,
               "tools": [
-                "research_check_draft_grounding",
                 "research_inspect_writing"
               ]
             }
@@ -292,7 +272,6 @@
               "research_prepare_writing_context"
             ],
             [
-              "research_check_draft_grounding",
               "research_inspect_writing"
             ]
           ],
@@ -400,7 +379,6 @@
           {
             "required": [
               [
-                "research_get_literature_processing",
                 "research_literature_status"
               ]
             ],
@@ -411,7 +389,6 @@
         "toolChoice": {
           "steps": [
             [
-              "research_get_literature_processing",
               "research_literature_status"
             ]
           ],
@@ -713,7 +690,6 @@
           {
             "required": [
               [
-                "research_get_literature_import",
                 "research_literature_status"
               ]
             ],
@@ -724,7 +700,6 @@
         "toolChoice": {
           "steps": [
             [
-              "research_get_literature_import",
               "research_literature_status"
             ]
           ],

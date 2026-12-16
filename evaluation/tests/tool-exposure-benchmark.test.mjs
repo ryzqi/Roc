@@ -58,7 +58,7 @@ test('runtime candidates use actual registration, schemas, Plan filters, scopes 
   const plan = environment.getContext(task('cal-plan-inspect'));
   assert.ok(plan.candidates.some(tool => tool.name === 'read_file' && tool.definition.function.description.length));
   assert.ok(!plan.candidates.some(tool => tool.name === 'write_file'));
-  assert.ok(plan.context.excluded.some(tool => tool.name === 'write_file' && tool.reason === 'plan_blocked'));
+  assert.ok(plan.context.excluded.some(tool => tool.name === 'write_file' && tool.reason === 'not_registered'));
   const child = environment.getContext(task('cal-child-web'));
   assert.equal(child.context.scope, 'subagent');
   assert.ok(!child.candidates.some(tool => tool.name === 'task'));
@@ -68,7 +68,7 @@ test('runtime candidates use actual registration, schemas, Plan filters, scopes 
   assert.match(mcp.context.mcp.provenance, /fixtures.mjs$/);
   assert.ok(!environment.getContext(task('hold-disabled-mcp')).candidates.some(tool => tool.name === 'fixture_lookup'));
   const shell = environment.getContext({ scenario: 'chat/shell-adapter-unavailable', agent: 'main' });
-  assert.ok(shell.context.excluded.some(tool => tool.name === 'run_shell_command' && tool.reason === 'not_registered'));
+  assert.ok(shell.context.excluded.some(tool => tool.name === 'execute' && tool.reason === 'not_registered'));
   const deletion = environment.getContext(task('cal-delete-approved')).candidates.find(tool => tool.name === 'delete_file');
   assert.notEqual(deletion.contract.effectClass, 'none');
   assert.notEqual(deletion.contract.approvalPolicy.kind, 'none');
@@ -142,7 +142,7 @@ test('frozen B reproduces the missing wiki reader while A preserves full authori
   assert.equal(b.metrics.recallAtK, 0.5);
   assert.equal(b.metrics.pathCompleteness, 0);
   assert.ok(b.rounds[0].visibleTools.some(tool => tool.name === 'research_wiki_search'));
-  assert.ok(!b.rounds[1].visibleTools.some(tool => tool.name === 'research_wiki_read'));
+  assert.ok(!b.rounds[1].visibleTools.some(tool => tool.name === 'research_wiki_read_content'));
   for (const id of ['cal-search-import', 'cal-invalid-arguments', 'cal-stage-resume', 'hold-child-knowledge']) {
     assert.deepEqual(find('A', id).rounds.map(r => r.visibleTools), find('B', id).rounds.map(r => r.visibleTools));
   }
@@ -150,7 +150,7 @@ test('frozen B reproduces the missing wiki reader while A preserves full authori
 
 test('hand-calibrated exposure metrics penalize missing dependent rounds and count exact schema bytes', () => {
   const expected = task('cal-wiki-proof');
-  const names = [['research_wiki_search'], ['research_wiki_read']];
+  const names = [['research_wiki_search'], ['research_wiki_read_content']];
   const rounds = names.map(group => ({ visibleTools: group.map(name => ({ name })),
     definitions: group.map(name => ({ type: 'function', function: { name, description: '中文', parameters: { type: 'object' } } })) }));
   const correct = measureExposure(expected, rounds);
