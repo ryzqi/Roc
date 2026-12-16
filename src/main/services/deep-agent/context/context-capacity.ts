@@ -240,7 +240,7 @@ function conservativeTextEstimate(text: string): number {
   return Math.min(bytes, Math.ceil(tokens));
 }
 
-export function normalizeToolSchema(schema: unknown): unknown {
+export function normalizeToolSchema<T>(schema: T): T | ReturnType<typeof toJsonSchema> {
   // Framework tools such as write_todos can supply Zod 3 schemas.
   return isInteropZodSchema(schema) || isStandardJsonSchema(schema) ? toJsonSchema(schema) : schema;
 }

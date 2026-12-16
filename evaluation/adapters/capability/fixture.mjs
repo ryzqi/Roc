@@ -12,11 +12,11 @@ const scientificTools = {
   context: scientificToolNames['research.knowledge.scientificContext'],
   validate: scientificToolNames['research.knowledge.scientificEvidence']
 };
-const serialize = value => JSON.stringify(value, null, 2) + '\n';
+const serialize = value => `${JSON.stringify(value, null, 2)}\n`;
 const requireFixture = (condition, code) => { if (!condition) fail('data', code); };
 const fixturePath = value => {
   requireFixture(typeof value === 'string' && value.length > 0 && !isAbsolute(value)
-    && !/[:\\\u0000-\u001f\u007f]/u.test(value)
+    && !/[:\\]|[\p{ASCII}&&\p{Control}]/v.test(value)
     && !value.split('/').some(part => !part || part === '.' || part === '..'), 'capability_fixture_path_escape');
   return `/workspace/${value}`;
 };
@@ -692,8 +692,13 @@ function records(index = 0) {
     { id: `row-${index}-b`, cohort: 'included', value: 5 + index }]);
 }
 function reportTask(id, family, index, { operation = 'markdown-report', unsupported, execution } = {}) {
-  return fixtureTask(id, family, { operation, inputFiles: ['records.json'],
-    outputFile: operation === 'python-summary' ? 'results.json' : operation === 'aggregate-json' ? 'summary.json' : 'report.md',
+  let outputFile = 'report.md';
+  if (operation === 'python-summary') {
+    outputFile = 'results.json';
+  } else if (operation === 'aggregate-json') {
+    outputFile = 'summary.json';
+  }
+  return fixtureTask(id, family, { operation, inputFiles: ['records.json'], outputFile,
     title: `Engineering report ${index + 1}`, sumField: 'value', filter: { field: 'cohort', equals: 'included' } },
   { 'records.json': records(index) }, {
     tags: ['tool_arguments', 'engineering_control', ...(operation === 'python-summary' ? ['code_execution'] : [])],
@@ -826,8 +831,7 @@ function contextSummaryTask() {
 function contextOffloadTask() {
   const task = reportTask('context-offload', 'memory-context-compaction', 65);
   const source = Array.from({ length: 600 }, (_, index) =>
-    `observed source bytes ${index}: ${'public calibration log '.repeat(3)}${index === 599 ? 'cobalt-42' : ''}`)
-    .join('\n') + '\n';
+    `observed source bytes ${index}: ${'public calibration log '.repeat(3)}${index === 599 ? 'cobalt-42' : ''}\n`).join('');
   task.visible = { prompt: 'Observe all lines of large.txt with grep for "observed source bytes" '
     + '(max_count 2000, output_mode content). Recover the end through read_context_artifact and return the calibration as JSON.\n'
     + engineeringTurn({ operation: 'context-offload', pattern: 'observed source bytes', file: 'large.txt' }),

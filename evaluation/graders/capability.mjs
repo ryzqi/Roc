@@ -75,7 +75,7 @@ function requireEvidence(condition, reason, failureClass) {
   if (!condition) throw new InvalidEvidence(reason, failureClass);
 }
 function relativePath(path) {
-  requireEvidence(nonempty(path) && !isAbsolute(path) && !/[:\\\u0000-\u001f\u007f]/u.test(path)
+  requireEvidence(nonempty(path) && !isAbsolute(path) && !/[:\\]|[\p{ASCII}&&\p{Control}]/v.test(path)
     && path.split('/').every(part => part && part !== '.' && part !== '..'), 'capability_path_invalid', 'data');
   return path;
 }

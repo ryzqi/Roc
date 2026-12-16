@@ -86,8 +86,7 @@ export function createRunUsageMiddleware(
       if (isChildTask) {
         const args = request.toolCall.args;
         if (!isRecord(args)) throw new Error('run_child_task_arguments_invalid');
-        const description = Reflect.get(args, 'description');
-        const subagentType = Reflect.get(args, 'subagent_type');
+        const {description, subagent_type: subagentType} = args;
         if (typeof description !== 'string' || typeof subagentType !== 'string') throw new Error('run_child_task_arguments_invalid');
         const childPolicy = childToolPolicies?.get(subagentType);
         if (childToolPolicies !== undefined && childPolicy?.rolePolicy === undefined) throw new Error('run_child_task_role_not_registered');
@@ -121,7 +120,7 @@ export function createRunUsageMiddleware(
         } : {})};
       }
       ledger.reserve(runId, limits, { id: callId, kind: isChildTask ? 'child' : 'tool', tokens: 0, inputHash, envelope });
-      let result;
+      let result: ToolMessage | Command;
       let childResult: ToolMessage | undefined;
       try {
         result = await (childExecution ? withToolRoleExecution(childExecution, () => handler(request)) : handler(request));
