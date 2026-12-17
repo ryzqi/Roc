@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { taskContractSchema } from './task-acceptance';
-import { frozenExecutionInputsSchema, executionNodeBindingSchema, executionOriginSchema } from './execution';
+import { frozenExecutionInputsSchema, executionNodeBindingSchema, executionOriginSchema, toolProtocolVersionSchema } from './execution';
 
 import { mcpServerConfigSchema, mcpToolContractSchema } from './ipc-mcp-skills';
 import { hitlDecisionTypeSchema } from './hitl';
@@ -79,7 +79,7 @@ export const agentSubagentPreviewSchema = z
 export const runCapabilityManifestToolSchema = z
   .object({
     canonicalIdentity: z.string(),
-    toolVersion: z.string().trim().min(1).optional(),
+    toolVersion: z.string().trim().min(1),
     mcpContract: mcpToolContractSchema.optional(),
     modelVisibleName: z.string(),
     provenance: z.discriminatedUnion('kind', [
@@ -231,6 +231,7 @@ export const workspaceFileIdentitySchema = z
 
 export const runExecutionSnapshotSchema = z.object({
   schemaVersion: z.literal(11),
+  toolProtocolVersion: toolProtocolVersionSchema,
   ...runExecutionSnapshotShape,
   nodeBinding: executionNodeBindingSchema,
   origin: executionOriginSchema,

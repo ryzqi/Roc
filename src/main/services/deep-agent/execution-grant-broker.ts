@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { TOOL_PROTOCOL_VERSION } from '../../../shared/schemas/execution';
 import { realpathSync, statSync } from 'node:fs';
 import { isAbsolute, relative, resolve } from 'node:path';
 import type { Database as DatabaseConnection } from 'better-sqlite3';
@@ -14,31 +15,35 @@ import { researchDispatchRequestHash } from '../research-dispatch-context';
 import { researchReviewSearchStartSchema, type ResearchReviewSearchStart } from '../../../shared/schemas/research-review-search';
 import { reviewSearchDispatchRequestHash } from '../research-review-dispatch-context';
 
-export type ConsumedResearchDispatchGrant = Readonly<{
+const researchDispatchTools = {'stage.start': 'research_run_stage', 'review.search.start': 'research_review_execute_query'} as const;
+type ResearchDispatchOperation = keyof typeof researchDispatchTools;
+type ResearchDispatchTool = typeof researchDispatchTools[ResearchDispatchOperation];
+type ResearchOperationGrant<Operation extends ResearchDispatchOperation> = Readonly<{
+  toolProtocolVersion: typeof TOOL_PROTOCOL_VERSION;
+  operation: Operation;
   grantId: string; runId: string; threadId: string; projectId: string;
   requestHash: string; manifestHash: string;
 }>;
+export type ConsumedResearchDispatchGrant = ResearchOperationGrant<'stage.start'>;
 const researchDispatchTokens = new WeakSet<object>();
 export function assertResearchDispatchGrant(value: ConsumedResearchDispatchGrant): void {
   if (!researchDispatchTokens.has(value)) throw new Error('research_dispatch_grant_untrusted');
 }
-export type ConsumedReviewSearchDispatchGrant = Readonly<{
-  grantId: string; runId: string; threadId: string; projectId: string;
-  requestHash: string; manifestHash: string;
-}>;
+export type ConsumedReviewSearchDispatchGrant = ResearchOperationGrant<'review.search.start'>;
 const reviewSearchDispatchTokens = new WeakSet<object>();
 export function assertReviewSearchDispatchGrant(value: ConsumedReviewSearchDispatchGrant): void {
   if (!reviewSearchDispatchTokens.has(value)) throw new Error('research_review_dispatch_grant_untrusted');
 }
-type ResearchDispatchTool = 'research_run_stage' | 'research_review_execute_query';
+const reviewSearchOwnerTools = {'review.search.get': 'research_review_get_query', 'review.search.cancel': 'research_review_cancel_query'} as const;
 export type ConsumedReviewSearchOwner = Readonly<{
+  toolProtocolVersion: typeof TOOL_PROTOCOL_VERSION;
+  operation: keyof typeof reviewSearchOwnerTools;
   runId: string; threadId: string; projectId: string; manifestHash: string;
-  toolName: 'research_review_get_query' | 'research_review_cancel_query';
 }>;
 const reviewSearchOwnerTokens = new WeakSet<object>();
-export function assertReviewSearchOwner(value: ConsumedReviewSearchOwner, toolName?: ConsumedReviewSearchOwner['toolName']): void {
+export function assertReviewSearchOwner(value: ConsumedReviewSearchOwner, operation?: ConsumedReviewSearchOwner['operation']): void {
   if (!reviewSearchOwnerTokens.has(value)) throw new Error('research_review_owner_untrusted');
-  if (toolName !== undefined && value.toolName !== toolName) throw new Error('research_review_owner_tool_mismatch');
+  if (operation !== undefined && value.operation !== operation) throw new Error('research_review_owner_operation_mismatch');
 }
 
 export type ExecutionGrantProfile = 'isolated_read' | 'isolated_write' | 'trusted_host';
@@ -97,6 +102,7 @@ export class ExecutionGrantBroker {
 
   /** A stage grant comes from the durable task association, never from model context. */
   authorizeResearchStage(run: ResearchStageRun): Readonly<{runId: string; taskId: string; manifestHash: string; toolNames: readonly string[]}> {
+    if (run.executionSnapshot?.toolProtocolVersion !== TOOL_PROTOCOL_VERSION) throw new Error('research_stage_protocol_unsupported');
     const row = this.db.prepare(`SELECT e.snapshot_json execution_json,t.snapshot_json task_json,
       e.task_id,e.project_id,t.status FROM research_task_executions e
       JOIN research_tasks t ON t.id=e.task_id WHERE e.kind='stage' AND e.execution_id=?`).get(run.id) as {
@@ -108,7 +114,7 @@ export class ExecutionGrantBroker {
     if (execution.executionId !== run.id || execution.kind !== 'stage' || execution.taskId !== run.taskId ||
         task.id !== run.taskId || row.task_id !== run.taskId || execution.projectId !== run.projectId ||
         task.projectId !== run.projectId || row.project_id !== run.projectId || task.status !== 'active' || row.status !== 'active' ||
-        execution.associationState !== 'confirmed' || execution.nodeBinding.kind !== 'dag' ||
+        execution.toolProtocolVersion !== TOOL_PROTOCOL_VERSION || execution.associationState !== 'confirmed' || execution.nodeBinding.kind !== 'dag' ||
         execution.frozenInputs === null || run.executionSnapshot === null ||
         JSON.stringify(execution.nodeBinding) !== JSON.stringify(run.executionSnapshot.nodeBinding) ||
         JSON.stringify(execution.frozenInputs) !== JSON.stringify(run.executionSnapshot.frozenInputs)) {
@@ -121,78 +127,82 @@ export class ExecutionGrantBroker {
 
   issueResearchDispatch(input: { runId: string; threadId: string; manifest: RunCapabilityManifestV1; request: ResearchStageRunStartRequest }): string {
     return this.issueResearchToolDispatch({...input, projectId: input.request.projectId,
-      requestHash: researchDispatchRequestHash(input.request), toolName: 'research_run_stage'});
+      requestHash: researchDispatchRequestHash(input.request), operation: 'stage.start'});
   }
 
   issueReviewSearchDispatch(input: { runId: string; threadId: string; manifest: RunCapabilityManifestV1; request: ResearchReviewSearchStart }): string {
     const request = researchReviewSearchStartSchema.parse(input.request);
     return this.issueResearchToolDispatch({...input, projectId: request.projectId,
-      requestHash: reviewSearchDispatchRequestHash(request), toolName: 'research_review_execute_query'});
+      requestHash: reviewSearchDispatchRequestHash(request), operation: 'review.search.start'});
   }
 
   private issueResearchToolDispatch(input: {
     runId: string; threadId: string; manifest: RunCapabilityManifestV1;
-    projectId: string; requestHash: string; toolName: ResearchDispatchTool
+    projectId: string; requestHash: string; operation: ResearchDispatchOperation
   }): string {
     return this.db.transaction(() => {
-      this.assertResearchRun(input.runId, input.threadId, input.projectId, input.manifest.manifestHash, input.toolName);
-      const tool = input.manifest.tools.find((entry) => entry.modelVisibleName === input.toolName);
+      const toolName = researchDispatchTools[input.operation];
+      this.assertResearchRun(input.runId, input.threadId, input.projectId, input.manifest.manifestHash, toolName);
+      const tool = input.manifest.tools.find((entry) => entry.modelVisibleName === toolName);
       if (tool === undefined || !tool.executionScopes.includes('main')) throw new Error('research_dispatch_capability_denied');
       const id = randomUUID();
       const now = this.now();
-      this.db.prepare(`INSERT INTO agent_research_dispatch_grants
-        (id,run_id,thread_id,project_id,request_hash,manifest_hash,tool_name,state,created_at,expires_at)
-        VALUES (?,?,?,?,?,?,?,'issued',?,?)`).run(id, input.runId, input.threadId, input.projectId,
-          input.requestHash, input.manifest.manifestHash, input.toolName,
+      this.db.prepare(`INSERT INTO agent_operation_grants
+        (id,tool_protocol_version,operation,run_id,thread_id,project_id,actor_kind,actor_id,
+          request_hash,manifest_hash,state,created_at,expires_at)
+        VALUES (?,?,?,?,?,?,'agent',?,?,?,'issued',?,?)`).run(id, TOOL_PROTOCOL_VERSION, input.operation,
+          input.runId, input.threadId, input.projectId, input.runId, input.requestHash, input.manifest.manifestHash,
           now.toISOString(), new Date(now.getTime() + grantLifetimeMs).toISOString());
       return id;
     }).immediate();
   }
 
   consumeResearchDispatch(reference: string, request: ResearchStageRunStartRequest): ConsumedResearchDispatchGrant {
-    const token = this.consumeResearchToolDispatch(reference, request.projectId, researchDispatchRequestHash(request), 'research_run_stage');
+    const token = this.consumeResearchToolDispatch(reference, request.projectId, researchDispatchRequestHash(request), 'stage.start');
     researchDispatchTokens.add(token);
     return token;
   }
 
   consumeReviewSearchDispatch(reference: string, input: ResearchReviewSearchStart): ConsumedReviewSearchDispatchGrant {
     const request = researchReviewSearchStartSchema.parse(input);
-    const token = this.consumeResearchToolDispatch(reference, request.projectId, reviewSearchDispatchRequestHash(request), 'research_review_execute_query');
+    const token = this.consumeResearchToolDispatch(reference, request.projectId, reviewSearchDispatchRequestHash(request), 'review.search.start');
     reviewSearchDispatchTokens.add(token);
     return token;
   }
 
   authorizeReviewSearchOwner(input: {
     runId: string; threadId: string; projectId: string; manifest: RunCapabilityManifestV1;
-    toolName: 'research_review_get_query' | 'research_review_cancel_query'
+    operation: ConsumedReviewSearchOwner['operation']
   }): ConsumedReviewSearchOwner {
-    this.assertResearchRun(input.runId, input.threadId, input.projectId, input.manifest.manifestHash, input.toolName);
-    const token = Object.freeze({runId: input.runId, threadId: input.threadId, projectId: input.projectId,
-      manifestHash: input.manifest.manifestHash, toolName: input.toolName});
+    this.assertResearchRun(input.runId, input.threadId, input.projectId, input.manifest.manifestHash, reviewSearchOwnerTools[input.operation]);
+    const token = Object.freeze({toolProtocolVersion: TOOL_PROTOCOL_VERSION, operation: input.operation,
+      runId: input.runId, threadId: input.threadId, projectId: input.projectId, manifestHash: input.manifest.manifestHash});
     reviewSearchOwnerTokens.add(token);
     return token;
   }
 
-  private consumeResearchToolDispatch(reference: string, projectId: string, requestHash: string,
-    toolName: ResearchDispatchTool): ConsumedResearchDispatchGrant {
+  private consumeResearchToolDispatch<Operation extends ResearchDispatchOperation>(reference: string, projectId: string,
+    requestHash: string, operation: Operation): ResearchOperationGrant<Operation> {
     const result = this.db.transaction(() => {
-      const row = this.db.prepare('SELECT * FROM agent_research_dispatch_grants WHERE id = ?').get(reference) as {
-        id: string; run_id: string; thread_id: string; project_id: string; request_hash: string;
-        manifest_hash: string; tool_name: string; state: string; expires_at: string;
+      const row = this.db.prepare('SELECT * FROM agent_operation_grants WHERE id = ?').get(reference) as {
+        id: string; tool_protocol_version: number; operation: string; actor_kind: string; actor_id: string;
+        run_id: string; thread_id: string; project_id: string; request_hash: string;
+        manifest_hash: string; state: string; expires_at: string;
       } | undefined;
-      if (row === undefined || row.state !== 'issued') throw new Error('research_dispatch_grant_unavailable');
+      if (row === undefined || row.state !== 'issued' || row.tool_protocol_version !== TOOL_PROTOCOL_VERSION) {
+        throw new Error('research_dispatch_grant_unavailable');
+      }
       if (Date.parse(row.expires_at) <= this.now().getTime()) {
-        this.db.prepare("UPDATE agent_research_dispatch_grants SET state = 'expired' WHERE id = ?").run(reference);
+        this.db.prepare("UPDATE agent_operation_grants SET state = 'expired' WHERE id = ?").run(reference);
         return null;
       }
-      if (row.project_id !== projectId || row.request_hash !== requestHash || row.tool_name !== toolName) {
-        throw new Error('research_dispatch_request_mismatch');
-      }
-      this.assertResearchRun(row.run_id, row.thread_id, row.project_id, row.manifest_hash, toolName);
-      this.db.prepare("UPDATE agent_research_dispatch_grants SET state = 'consumed' WHERE id = ?").run(reference);
-      const token = Object.freeze({ grantId: row.id, runId: row.run_id, threadId: row.thread_id,
-        projectId: row.project_id, requestHash: row.request_hash, manifestHash: row.manifest_hash });
-      return token;
+      if (row.project_id !== projectId || row.request_hash !== requestHash || row.operation !== operation ||
+          row.actor_kind !== 'agent' || row.actor_id !== row.run_id) throw new Error('research_dispatch_request_mismatch');
+      this.assertResearchRun(row.run_id, row.thread_id, row.project_id, row.manifest_hash, researchDispatchTools[operation]);
+      this.db.prepare("UPDATE agent_operation_grants SET state = 'consumed' WHERE id = ?").run(reference);
+      return Object.freeze({toolProtocolVersion: TOOL_PROTOCOL_VERSION, operation, grantId: row.id,
+        runId: row.run_id, threadId: row.thread_id, projectId: row.project_id,
+        requestHash: row.request_hash, manifestHash: row.manifest_hash});
     }).immediate();
     if (result === null) throw new Error('research_dispatch_grant_expired');
     return result;
@@ -423,7 +433,7 @@ export class ExecutionGrantBroker {
   }
 
   private revokePendingExecutionGrantsInTransaction(runId: string, revokedAt: string): number {
-    const research = this.db.prepare("UPDATE agent_research_dispatch_grants SET state = 'revoked' WHERE run_id = ? AND state = 'issued'")
+    const research = this.db.prepare("UPDATE agent_operation_grants SET state = 'revoked' WHERE run_id = ? AND state = 'issued'")
       .run(runId).changes;
     this.db.prepare(`
       UPDATE agent_execution_approvals SET status = 'revoked', revoked_at = ?
@@ -446,7 +456,7 @@ export class ExecutionGrantBroker {
     this.commandSessions.reconcileStartup();
     const now = this.now().toISOString();
     return this.db.transaction(() => {
-      const research = this.db.prepare("UPDATE agent_research_dispatch_grants SET state = 'revoked' WHERE state = 'issued'").run().changes;
+      const research = this.db.prepare("UPDATE agent_operation_grants SET state = 'revoked' WHERE state = 'issued'").run().changes;
       const fenced = this.db.prepare(`
         INSERT OR IGNORE INTO agent_execution_run_fences (run_id, revoked_at)
         SELECT id, ? FROM agent_runs WHERE status IN ('completed','failed','cancelled','interrupted','archived')

@@ -491,6 +491,7 @@ function verifyPilotProductPath(directory: string): Record<string, unknown> {
     effectClass: RunCapabilityManifestToolV1['effectClass'];
   }): RunCapabilityManifestToolV1 => ({
     canonicalIdentity: input.identity,
+    toolVersion: 'p6-fixture-v1',
     modelVisibleName: input.name,
     provenance: { kind: 'builtin', source: 'roc' },
     executionScopes: ['main'],
@@ -657,6 +658,7 @@ async function verifyPilotDispatch(directory: string): Promise<Record<string, un
     effectClass: RunCapabilityManifestToolV1['effectClass'];
   }): RunCapabilityManifestToolV1 => ({
     canonicalIdentity: input.identity,
+    toolVersion: 'p6-fixture-v1',
     modelVisibleName: input.name,
     provenance: { kind: 'builtin', source: 'roc' },
     executionScopes: ['main'],

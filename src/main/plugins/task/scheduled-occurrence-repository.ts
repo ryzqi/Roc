@@ -2,6 +2,8 @@ import type { Database as DatabaseConnection } from 'better-sqlite3';
 
 import type { AgentOutboxEvent, BackgroundTask, ChatStartRunRequest, TaskStatus } from '../../../shared/types';
 import { computeNextRunAt } from './next-run-calculator';
+import {TOOL_PROTOCOL_VERSION} from '../../../shared/schemas/execution';
+import {chatStartRunRequestSchema} from '../../../shared/schemas/chat';
 
 const scheduledOccurrenceClaimLeaseMs = 60_000;
 
@@ -87,6 +89,20 @@ export class ScheduledOccurrenceRepository {
     if (!Number.isFinite(Date.parse(input.now))) {
       throw new Error('scheduled_occurrence_time_invalid');
     }
+    // 定义是用户目标，不含可执行工具计划；只暂停已经冻结的旧触发请求。
+    const stale = this.db.prepare(`SELECT occurrence_key, background_task_id, status FROM scheduled_occurrences
+      WHERE status IN ('pending', 'claimed') AND CASE WHEN json_valid(request_json)
+        THEN COALESCE(json_extract(request_json, '$.toolProtocolVersion'), 0) ELSE 0 END != ?`)
+      .all(TOOL_PROTOCOL_VERSION) as Array<{occurrence_key: string; background_task_id: string; status: string}>;
+    const pausedTasks: BackgroundTask[] = [];
+    for (const occurrence of stale) {
+      this.db.prepare(`UPDATE scheduled_occurrences SET status = ?, terminal_at = ?, reason = ?
+        WHERE occurrence_key = ? AND status = ?`).run(occurrence.status === 'claimed' ? 'unknown' : 'skipped',
+          input.now, 'tool_protocol_upgrade_required', occurrence.occurrence_key, occurrence.status);
+      this.db.prepare("UPDATE background_tasks SET status = 'paused', updated_at = ? WHERE id = ?")
+        .run(input.now, occurrence.background_task_id);
+      pausedTasks.push(this.backgroundTasks.require(occurrence.background_task_id));
+    }
     this.db
       .prepare(
         `UPDATE scheduled_occurrences
@@ -101,7 +117,6 @@ export class ScheduledOccurrenceRepository {
          WHERE status = 'dispatched'`
       )
       .all() as Array<{ background_task_id: string; occurrence_key: string; run_id: string | null }>;
-    const pausedTasks: BackgroundTask[] = [];
     for (const occurrence of dispatchedOccurrences) {
       const resolution = resolveDispatchedOccurrence(
         occurrence.run_id === null ? null : this.runs.findRunStatus(occurrence.run_id)
@@ -527,6 +542,7 @@ function buildScheduledOccurrenceRequest(task: BackgroundTask): ChatStartRunRequ
     input: task.goal,
     mode: 'task',
     taskSource: 'background_schedule',
+    toolProtocolVersion: TOOL_PROTOCOL_VERSION,
     threadId: task.threadId,
     workspacePath: task.workspacePath,
     shellAllowedCommands: [...task.allowedActions]
@@ -572,54 +588,14 @@ function parseScheduledOccurrenceRequest(serialized: string): ChatStartRunReques
   } catch {
     throw new Error('scheduled_occurrence_request_json_invalid');
   }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  const parsed = chatStartRunRequestSchema.safeParse(value);
+  if (!parsed.success || parsed.data.mode !== 'task' || parsed.data.taskSource !== 'background_schedule') {
     throw new Error('scheduled_occurrence_request_invalid');
   }
-  const input = readText(value, 'input');
-  const mode = readText(value, 'mode');
-  const taskSource = readText(value, 'taskSource');
-  const threadId = readText(value, 'threadId');
-  const workspacePath = readText(value, 'workspacePath');
-  const shellAllowedCommands = readOptionalTextArray(value, 'shellAllowedCommands');
-  if (mode !== 'task' || taskSource !== 'background_schedule') {
-    throw new Error('scheduled_occurrence_request_invalid');
+  if (parsed.data.toolProtocolVersion !== TOOL_PROTOCOL_VERSION) {
+    throw new Error('scheduled_occurrence_tool_protocol_unsupported');
   }
-  const enabledCapabilities = Reflect.get(value, 'enabledCapabilities');
-  if (typeof enabledCapabilities !== 'object' || enabledCapabilities === null || Array.isArray(enabledCapabilities)) {
-    throw new Error('scheduled_occurrence_request_invalid');
-  }
-  return {
-    enabledCapabilities: {
-      mcpServers: readTextArray(enabledCapabilities, 'mcpServers'),
-      skills: readTextArray(enabledCapabilities, 'skills')
-    },
-    input,
-    mode,
-    taskSource,
-    threadId,
-    workspacePath,
-    shellAllowedCommands
-  };
-}
-
-function readText(value: object, key: string): string {
-  const field = Reflect.get(value, key);
-  if (typeof field !== 'string' || field.length === 0) {
-    throw new Error('scheduled_occurrence_request_invalid');
-  }
-  return field;
-}
-
-function readTextArray(value: object, key: string): string[] {
-  const field = Reflect.get(value, key);
-  if (!Array.isArray(field) || field.some((item) => typeof item !== 'string')) {
-    throw new Error('scheduled_occurrence_request_invalid');
-  }
-  return field;
-}
-
-function readOptionalTextArray(value: object, key: string): string[] {
-  return Reflect.get(value, key) === undefined ? [] : readTextArray(value, key);
+  return parsed.data;
 }
 
 function resolveDispatchedOccurrence(status: TaskStatus | null): {

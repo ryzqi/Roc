@@ -9,6 +9,7 @@ import {ShieldCheck} from 'reicon-react/icons/ShieldCheck';
 import {FeedbackMotion, ActionStatus } from '../../shared/action-status';
 import type { ChatPendingApproval, ChatResumeDecision } from '../../../shared/types';
 import { researchSearchPlanSchema } from '../../../shared/schemas/research-search-plan';
+import {TOOL_PROTOCOL_VERSION} from '../../../shared/schemas/execution';
 
 /**
  * Approval (HITL) cards (T4.4).
@@ -36,8 +37,9 @@ export const TASK_APPROVAL_TOOL_NAMES = ['update_background_task', 'cancel_backg
 export function isResearchGateApproval(approval: ChatPendingApproval): boolean {
   return (
     approval.kind === 'approval' &&
-    approval.actionRequests.length === 1 &&
-    approval.actionRequests[0]?.name === RESEARCH_GATE_TOOL_NAME
+    approval.toolProtocolVersion === TOOL_PROTOCOL_VERSION &&
+    approval.operation === 'research.gate.review' &&
+    approval.actionRequests.length === 1
   );
 }
 
@@ -45,8 +47,8 @@ export function isTaskApproval(approval: ChatPendingApproval): boolean {
   if (approval.kind !== 'approval' || approval.actionRequests.length !== 1) {
     return false;
   }
-  const name = approval.actionRequests[0]?.name ?? '';
-  return (TASK_APPROVAL_TOOL_NAMES as readonly string[]).includes(name);
+  return approval.toolProtocolVersion === TOOL_PROTOCOL_VERSION &&
+    (approval.operation === 'background.task.update' || approval.operation === 'background.task.cancel');
 }
 
 // Approval choices carry equal emphasis; the labels describe the decision.
@@ -55,7 +57,8 @@ function approvalButtonClass(_kind: 'approve' | 'neutral' | 'reject' | 'edit'): 
 }
 
 function allowsDecision(approval: ChatPendingApproval, decision: 'approve' | 'reject' | 'edit'): boolean {
-  return approval.actionRequests.length > 0 && approval.actionRequests.every(request =>
+  return approval.toolProtocolVersion === TOOL_PROTOCOL_VERSION && approval.operation !== undefined &&
+    approval.actionRequests.length > 0 && approval.actionRequests.every(request =>
     approval.reviewConfigs.find(config => config.actionName === request.name)?.allowedDecisions.includes(decision) === true);
 }
 
@@ -146,6 +149,9 @@ export function ChatApprovalCard({
       title="助手请求执行工具"
       pending={approvalPending && onApprovalDecision !== undefined}
     >
+      {approval.toolProtocolVersion !== TOOL_PROTOCOL_VERSION ? <ActionStatus state="idle" role="note" testId="assistant-approval-historical">
+        此请求使用旧工具协议，仅供查看。继续工作请创建新运行并重新核对影响范围。
+      </ActionStatus> : null}
       <ul className="flex flex-col gap-2">
         {approval.actionRequests.map((request, index) => {
           const reviewConfig = approval.reviewConfigs.find((config) => config.actionName === request.name);
@@ -278,7 +284,7 @@ export function ResearchGateApprovalCard({
   const plan = isDiscovery ? researchSearchPlanSchema.safeParse(context === null ? args?.searchPlan : context.searchPlan) : null;
   const planHash = context === null ? readString(args, 'searchPlanHash') : context.searchPlanHash ?? '';
   const links = researchArtifactLinksSchema.safeParse(context === null ? args?.artifactLinks : context.artifactLinks);
-  const canDecide = onApprovalDecision !== undefined && links.success && gateRequest.success &&
+  const canDecide = isResearchGateApproval(approval) && onApprovalDecision !== undefined && links.success && gateRequest.success &&
     links.data.every(link => link.projectId === gateRequest.data.projectId) && refreshNonce === 0;
   const canApprovePlan = canDecide && (!isDiscovery || plan?.success === true && /^[a-f0-9]{64}$/u.test(planHash));
   const approveLabel = decisionLabel === '' ? defaultApproveLabel(isReview) : decisionLabel;
@@ -426,9 +432,8 @@ export function TaskApprovalCard({
   approvalPending?: boolean;
 }): React.JSX.Element {
   const request = approval.actionRequests[0];
-  const name = request?.name ?? '';
   const args = request?.args ?? null;
-  const isCancel = name === 'cancel_background_task';
+  const isCancel = approval.operation === 'background.task.cancel';
   const patch = args?.patch;
   const canApprove = allowsDecision(approval, 'approve');
   const canReject = allowsDecision(approval, 'reject');

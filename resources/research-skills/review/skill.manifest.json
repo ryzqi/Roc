@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "roc-peer-review",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "stage": "review",
   "description": "独立评估论文的方法、证据与表达并给出可执行修订意见。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "a3d58e785c1e11c44dfc6e048fbf499c3302296fa34a65363de66aeec7367bbe"
+    "hash": "e29455cd103d19d13cf06d2658c05d4471ce534dc626dc712fddebcd471a3a8c"
   },
   "references": [],
   "license": {
@@ -19,8 +19,8 @@
   "source": {
     "kind": "project",
     "origin": "Roc/resources/research-skills/review",
-    "revision": "scientific-rag-p4-1.7.0",
-    "hash": "a3d58e785c1e11c44dfc6e048fbf499c3302296fa34a65363de66aeec7367bbe"
+    "revision": "tool-protocol-v2-1.8.0",
+    "hash": "e29455cd103d19d13cf06d2658c05d4471ce534dc626dc712fddebcd471a3a8c"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",

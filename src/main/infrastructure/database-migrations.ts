@@ -55,6 +55,7 @@ export const researchLegacyChecksums: Readonly<Record<number, string>> = {
 };
 
 export const agentLegacyChecksums: Readonly<Record<number, string>> = {
+  27: '3a6b8237173da55ce1bdf5eec8d8e7b6912b0e137df3adcb0420daaa5523b296',
   26: 'ae4435d26b8ef9b31521f150de41491a6e50c0287a8e27c6a230fc8b7567f175',
   25: 'b7d2f5514c780bd41c2f95e123065ae393757def37705d14ae7e9f2391fcc8a8'
 };
@@ -155,8 +156,13 @@ function migrateAgentToCurrent(db: DatabaseConnection, fromVersion: number): voi
       db.exec(objects.get('agent_command_sessions')!);
     }
     // Existing rows may already appear in a checkpoint. Keep them readable, never grant retroactive edit rights.
-    db.exec(objects.get('agent_run_input_state')!);
-    db.exec(objects.get('agent_run_input_changes')!);
+    if (fromVersion < 27) {
+      db.exec(objects.get('agent_run_input_state')!);
+      db.exec(objects.get('agent_run_input_changes')!);
+    }
+    // 只新增 V2 操作许可表；历史工具许可保留原始字节，绝不转换或重签。
+    db.exec(objects.get('agent_operation_grants')!);
+    db.exec(objects.get('agent_operation_grants_run')!);
     db.prepare('UPDATE schema_metadata SET current_version=?,schema_checksum=?,updated_at=? WHERE db_name=?')
       .run(agentSchema.version, checksumSchemaObjects('agent', agentSchema.version, objects), new Date().toISOString(), 'agent');
     initializeDatabaseSchema(db, {dbName: 'agent', schema: agentSchema});
@@ -187,8 +193,7 @@ function assertKnownResearchSchema(db: DatabaseConnection, version: number, chec
 }
 
 function assertResearchHistoryCanBePreserved(db: DatabaseConnection): void {
-  const oldTable = 'research_python_environment_selections';
-  if (db.prepare('SELECT count(*) FROM ' + oldTable).pluck().get() !== 0) {
+  if (db.prepare('SELECT count(*) FROM research_python_environment_selections').pluck().get() !== 0) {
     throw new Error('migration_python_receipts_require_archive');
   }
   for (const row of db.prepare(`SELECT e.run_id,e.project_id,e.request_id,e.status,e.snapshot_json,
@@ -201,8 +206,9 @@ function assertResearchHistoryCanBePreserved(db: DatabaseConnection): void {
       throw new Error(`database_migration_legacy_execution_requires_review:${row.run_id}`);
     }
     const snapshot = parsed.data;
-    const runStatus = snapshot.status === 'preparing' ? 'running'
-      : snapshot.status === 'interrupted' ? 'failed' : snapshot.status;
+    let runStatus: string = snapshot.status;
+    if (snapshot.status === 'preparing') runStatus = 'running';
+    else if (snapshot.status === 'interrupted') runStatus = 'failed';
     if (snapshot.id !== row.run_id || snapshot.projectId !== row.project_id
       || snapshot.request.projectId !== row.project_id || snapshot.request.requestId !== row.request_id
       || snapshot.status !== row.status || row.history_run_id !== row.run_id
@@ -312,8 +318,8 @@ async function backupMigrationSources(rootDir: string, plans: readonly Migration
       backups.push({ dbName: plan.dbName, fromVersion: plan.fromVersion, toVersion: plan.toVersion, fileName });
     }
     const manifest = join(directory, 'manifest.json');
-    writeFileSync(manifest + '.tmp', JSON.stringify({ status: 'complete', createdAt: new Date().toISOString(), backups }, null, 2));
-    renameSync(manifest + '.tmp', manifest);
+    writeFileSync(`${manifest}.tmp`, JSON.stringify({ status: 'complete', createdAt: new Date().toISOString(), backups }, null, 2));
+    renameSync(`${manifest}.tmp`, manifest);
   } catch (error) {
     rmSync(directory, { recursive: true, force: true });
     throw error;

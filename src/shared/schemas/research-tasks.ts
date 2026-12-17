@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { executionEventEnvelopeSchema } from './execution-events';
-import { executionNodeBindingSchema, executionOriginSchema, frozenExecutionInputsSchema } from './execution';
+import { executionNodeBindingSchema, executionOriginSchema, frozenExecutionInputsSchema, toolProtocolVersionSchema } from './execution';
 
 const id = z.string().trim().min(1).max(256);
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
@@ -25,6 +25,8 @@ export const researchTaskSchema = z.object({
 }).strict();
 export const researchTaskExecutionSchema = z.object({
   schemaVersion: z.literal(3),
+  // 缺失字段只用于读取旧 Task；恢复许可由 recoveryIssues 拒绝。
+  toolProtocolVersion: toolProtocolVersionSchema.optional(),
   nodeBinding: executionNodeBindingSchema,
   origin: executionOriginSchema,
   frozenInputs: frozenExecutionInputsSchema.nullable(),

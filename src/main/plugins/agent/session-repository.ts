@@ -37,7 +37,7 @@ import type { ChatCorrectRunRequest, ChatRunInputsRequest, ChatChangeRunInputReq
 import { RocDomainError } from '../../services/errors';
 import { AgentRunEventLog } from './run-event-log';
 import type { PendingInterrupt } from './interrupt-projection';
-import { AgentInterruptProjection, assertPendingInterrupts } from './interrupt-projection';
+import { AgentInterruptProjection, assertPendingInterrupts, assertCurrentApprovalPayload } from './interrupt-projection';
 import { mapTaskRun, type TaskRunRow } from './task-run-mapper';
 import {
   createRunExecutionSnapshot,
@@ -474,6 +474,8 @@ export class AgentSessionRepository {
       return snapshot;
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : '';
+      // 旧协议不是损坏数据；保留原审批和未知效果，不执行隔离流程的状态写入。
+      if (errorMessage === 'run_tool_protocol_unsupported') throw error;
       const code = [
         'run_execution_snapshot_identity_mismatch',
         'run_execution_snapshot_version_mismatch',
@@ -996,6 +998,7 @@ export class AgentSessionRepository {
     runId: string;
   }): Promise<{ event: TaskEvent; run: TaskRun; stream: TStream }> {
     input.signal?.throwIfAborted();
+    this.getRunExecutionSnapshot(input.runId);
     const dispatch = this.beginResumeDispatch({
       expectedStateVersion: this.getRunTransitionState(input.runId).stateVersion,
       expectedStatus: 'waiting_user',
@@ -1042,6 +1045,7 @@ export class AgentSessionRepository {
     telemetry: AgentRunTelemetryV1;
   }): Promise<{ run: TaskRun; stream: TStream }> {
     input.signal?.throwIfAborted();
+    this.getRunExecutionSnapshot(input.runId);
     const previousRun = this.getRun(input.runId);
     await this.assertCheckpointResumeThreadHead(previousRun);
     input.signal?.throwIfAborted();
@@ -1159,9 +1163,11 @@ export class AgentSessionRepository {
         runId: input.runId,
         threadId: transition.run.threadId
       }).interrupts;
-      if (!pendingInterrupts.some((interrupt) => interrupt.interruptId === input.interruptId)) {
+      const pending = pendingInterrupts.find(interrupt => interrupt.interruptId === input.interruptId);
+      if (pending === undefined) {
         throw new Error('agent_pending_interrupt_missing');
       }
+      assertCurrentApprovalPayload(pending.payload);
       return transition;
     })();
   }

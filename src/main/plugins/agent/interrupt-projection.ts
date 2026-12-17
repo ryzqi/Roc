@@ -2,6 +2,7 @@ import type { Database as DatabaseConnection } from 'better-sqlite3';
 
 import { chatInterruptPayloadSchema } from '../../../shared/schemas/chat';
 import { hitlRequestSchema } from '../../../shared/schemas/hitl';
+import {TOOL_PROTOCOL_VERSION} from '../../../shared/schemas/execution';
 import type {
   ChatInterruptPayload,
   ChatRunEvent
@@ -166,12 +167,33 @@ export function projectDeepAgentInterrupts(
   if (interrupts.length === 0) {
     throw new Error('agent_interrupt_payload_missing');
   }
-  const projected = interrupts.map((interrupt) => ({
-    interruptId: interrupt.interruptId,
-    payload: normalizeChatInterruptPayload(interrupt.payload)
-  }));
+  const projected = interrupts.map((interrupt): PendingInterrupt => {
+    const payload = normalizeChatInterruptPayload(interrupt.payload);
+    return {interruptId: interrupt.interruptId, payload: payload.kind === 'approval'
+      ? {...payload, request: {...payload.request, toolProtocolVersion: TOOL_PROTOCOL_VERSION,
+        operation: approvalOperation(payload.request)}} : payload};
+  });
   validatePendingInterrupts(projected);
   return projected;
+}
+
+function approvalOperation(request: Extract<ChatInterruptPayload, {kind: 'approval'}>['request']):
+  NonNullable<typeof request.operation> {
+  if (request.actionRequests.length === 1) {
+    switch (request.actionRequests[0]?.name) {
+      case 'research_approve_gate': return 'research.gate.review';
+      case 'update_background_task': return 'background.task.update';
+      case 'cancel_background_task': return 'background.task.cancel';
+    }
+  }
+  return 'tool.review';
+}
+
+export function assertCurrentApprovalPayload(payload: ChatInterruptPayload): void {
+  if (payload.kind === 'approval' && (payload.request.toolProtocolVersion !== TOOL_PROTOCOL_VERSION ||
+    payload.request.operation !== approvalOperation(payload.request))) {
+    throw new Error('agent_approval_protocol_unsupported');
+  }
 }
 
 export function createRunInterruptedEvents(

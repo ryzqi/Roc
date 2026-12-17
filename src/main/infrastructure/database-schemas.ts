@@ -83,7 +83,7 @@ CREATE INDEX idx_database_health_checks_db_checked
 };
 
 export const agentSchema: RocDatabaseSchema = {
-  version: 27,
+  version: 28,
   sql: `
 CREATE TABLE "agent_call_observations" (
   run_id TEXT NOT NULL, call_id TEXT NOT NULL, started_at TEXT NOT NULL,
@@ -239,6 +239,16 @@ CREATE TABLE agent_research_dispatch_grants (
   CHECK(tool_name IN ('research_run_stage','research_review_execute_query')),
   FOREIGN KEY(run_id) REFERENCES agent_runs(id)
 );
+CREATE TABLE agent_operation_grants (
+  id TEXT PRIMARY KEY, tool_protocol_version INTEGER NOT NULL CHECK(tool_protocol_version = 2),
+  operation TEXT NOT NULL CHECK(operation IN ('stage.start','review.search.start')),
+  run_id TEXT NOT NULL REFERENCES agent_runs(id), thread_id TEXT NOT NULL, project_id TEXT NOT NULL,
+  actor_kind TEXT NOT NULL CHECK(actor_kind = 'agent'), actor_id TEXT NOT NULL CHECK(actor_id = run_id),
+  request_hash TEXT NOT NULL, manifest_hash TEXT NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('issued','consumed','expired','revoked')),
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL
+);
+CREATE INDEX agent_operation_grants_run ON agent_operation_grants(run_id, state);
 CREATE TABLE agent_run_event_cursors (
         run_id        TEXT PRIMARY KEY,
         next_sequence INTEGER NOT NULL, retained_count INTEGER NOT NULL DEFAULT 0 CHECK(retained_count >= 0), retained_bytes INTEGER NOT NULL DEFAULT 0 CHECK(retained_bytes >= 0), pending_count INTEGER NOT NULL DEFAULT 0 CHECK(pending_count >= 0), pending_bytes INTEGER NOT NULL DEFAULT 0 CHECK(pending_bytes >= 0),

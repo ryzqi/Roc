@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "roc-revision-coach",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "stage": "revision",
   "description": "按审稿意见修订正文并记录逐项回复与证据变化。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "d3d6f7ba0621a27946830f8f776d37a0251322c7d0b619b289f3d6d3f124e38b"
+    "hash": "10016daa04c19f221d5fd533afe836d88898859a6271708625140568f648de99"
   },
   "references": [],
   "license": {
@@ -19,8 +19,8 @@
   "source": {
     "kind": "project",
     "origin": "Roc/resources/research-skills/revision",
-    "revision": "writing-workflow-audit-1.9.0",
-    "hash": "d3d6f7ba0621a27946830f8f776d37a0251322c7d0b619b289f3d6d3f124e38b"
+    "revision": "tool-protocol-v2-1.10.0",
+    "hash": "10016daa04c19f221d5fd533afe836d88898859a6271708625140568f648de99"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",

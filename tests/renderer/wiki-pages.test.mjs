@@ -27,7 +27,7 @@ before(async()=>{
     import {requestNavigation} from './src/renderer/app/navigation-guard';
     const root=createRoot(document.getElementById('root'));
     const methods=['searchWiki','readWiki','createWiki','saveWiki','compileWiki','rollbackWiki','wikiHistory','wikiRevision',
-      'listClaims','compareClaims','readWikiSection','resynthesizeWiki','retryWikiPaper'];
+      'listClaims','compareClaims','readWikiSection','resynthesizeWiki','retryWikiPaper','prepareWikiAssistant'];
     const client={api:{research:Object.fromEntries(methods.map(method=>[method,input=>{
       window.wikiCalls.push({method,input});return window.fromMain(method,input);
     }]))}};
@@ -39,7 +39,7 @@ before(async()=>{
         onAskAssistant={prompt=>window.promptForAssistant=prompt}/>;
     }
     let generation=0;
-    window.mount=(projectId,snapshot,writable=true)=>{window.wikiCalls=[];window.navigations=0;flushSync(()=>root.render(
+    window.mount=(projectId,snapshot,writable=true)=>{window.wikiCalls=[];window.promptForAssistant=undefined;window.navigations=0;flushSync(()=>root.render(
       <MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict><Harness key={++generation}
       projectId={projectId} snapshot={snapshot} initialWritable={writable}/></LazyMotion></MotionConfig>));};
     window.navigateAway=()=>requestNavigation({page:'research',projectId:'another-project',view:'literature',
@@ -141,7 +141,7 @@ test('Wiki page actions align across button types, densities, wrapping and loadi
         await page.setViewportSize({width,height:800});
         const layout=await assertAligned({density,theme,width});
         assert.deepEqual(layout.buttons.map(button=>button.label),labels);
-        if(width===1440)assert.equal(new Set(layout.buttons.map(button=>button.top)).size,1);
+        if(width===1440)assert.equal(new Set(layout.buttons.map(button=>button.top)).size,1,JSON.stringify({density,theme,width,layout}));
         if(width===380)assert.ok(new Set(layout.buttons.map(button=>button.top)).size>1);
         await actions.screenshot({path:join(captures,`actions-${theme}-${density}-${width}.png`)});
       }
@@ -188,7 +188,9 @@ test('real Electron/IPC: capture → create theme → edit human section → inv
   assert.equal(await detail.getByText('自动编译保留',{exact:true}).count(),0);
   const topic=(await f.repository.wiki.search(f.project.id)).pages.find(p=>p.kind==='comparison');
   assert.equal(f.repository.wiki.read(f.project.id,topic.id).current.reason,'human');
-  await detail.getByRole('button',{name:'交给助手综合',exact:true}).click();assert.match(await page.evaluate(()=>window.promptForAssistant),/research_wiki_draft/);
+  await detail.getByRole('button',{name:'交给助手综合',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.promptForAssistant)).toMatch(/综合主题草稿/);
+  assert.doesNotMatch(await page.evaluate(()=>window.promptForAssistant),/research_(?:wiki|search_scientific|read_scientific|validate_scientific)_[a-z_]+/);
   f.repository.evidence.invalidateEvidence(f.evidence.id,f.project.id);
   f.repository.wiki.wake();await f.repository.wiki.idle();await detail.getByRole('button',{name:'刷新页面',exact:true}).click();
   await detail.getByTestId('wiki-page-lint').getByText(/原始证据已失效/).waitFor();
@@ -276,6 +278,29 @@ test('routine audit notes stay out of reading while source problems remain acces
   await detail.getByRole('button',{name:'刷新页面',exact:true}).click();
   await detail.getByRole('button',{name:'刷新页面',exact:true}).waitFor();
 });
+test('Wiki assistant handoff rejects stale revisions and foreign pages before seeding or writes',async()=>{
+  const f=await scene();
+  const value=f.repository.wiki.read(f.project.id,(await f.repository.wiki.search(f.project.id)).pages[0].id);
+  const foreignWorkspace=join(directory,'foreign-workspace');mkdirSync(foreignWorkspace,{recursive:true});
+  const foreign=f.repository.createProject({title:'其他有效项目',description:'跨项目拒绝验证',workspacePath:foreignWorkspace});
+  for(const input of [{projectId:f.project.id,pageId:value.page.id,expectedRevision:value.page.revision+1,action:'read_evidence'},
+    {projectId:foreign.id,pageId:value.page.id,expectedRevision:value.page.revision,action:'read_evidence'}]){
+    const result=await f.bridge.invoke('research.prepareWikiAssistant',[input],windowId);
+    assert.equal(result.ok,false);
+    assert.match(result.error.code,/wiki_(revision_conflict|page_not_found)/);
+  }
+  await page.getByTestId('wiki-page-row').click();
+  f.holdMethod='prepareWikiAssistant';f.hold=deferred();
+  const button=page.getByRole('button',{name:'核对写作依据',exact:true});
+  await button.click();await expect(button).toBeDisabled();
+  assert.equal((await page.evaluate(()=>window.wikiCalls)).filter(call=>call.method==='prepareWikiAssistant').length,1);
+  f.failMethod='prepareWikiAssistant';f.hold.release();
+  await expect(page.getByRole('alert')).toContainText('Wiki 写入失败注入');
+  assert.equal(await page.evaluate(()=>window.promptForAssistant),undefined);
+  f.holdMethod=null;
+  await button.click();await expect.poll(()=>page.evaluate(()=>window.promptForAssistant)).toMatch(/不修改 Wiki、稿件或审核状态/);
+});
+
 test('writing guide navigates incomplete sections across pagination and hands off original-evidence checks without writes',async()=>{
   const f=await scene();
   let value=f.repository.wiki.read(f.project.id,(await f.repository.wiki.search(f.project.id)).pages[0].id);
@@ -295,9 +320,11 @@ test('writing guide navigates incomplete sections across pagination and hands of
   await expect(detail.getByRole('button',{name:'前 10 节',exact:true})).toBeEnabled();
   await page.evaluate(()=>window.setWikiWritable(false));
   await guide.getByRole('button',{name:'核对写作依据',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.promptForAssistant)).toMatch(/不修改 Wiki、稿件或审核状态/);
   const prompt=await page.evaluate(()=>window.promptForAssistant);
-  assert.match(prompt,/research_wiki_read/);assert.match(prompt,/research_search_scientific_knowledge/);
-  assert.match(prompt,/research_read_scientific_context/);assert.match(prompt,/research_validate_scientific_evidence/);
+  assert.doesNotMatch(prompt,/research_(?:wiki|search_scientific|read_scientific|validate_scientific)_[a-z_]+/);
+  const handoff=(await page.evaluate(()=>window.wikiCalls)).find(call=>call.method==='prepareWikiAssistant');
+  assert.deepEqual(handoff.input,{projectId:f.project.id,pageId:value.page.id,expectedRevision:value.page.revision,action:'read_evidence'});
   assert.match(prompt,/不修改 Wiki、稿件或审核状态/);assert.match(prompt,/不作为可引用的原始证据/);
   assert.match(prompt,/不要只搜索 Wiki 已列出的论文/);
   for(const literal of [JSON.stringify(f.project.id),JSON.stringify(value.page.id),`"expectedRevision":${value.page.revision}`,

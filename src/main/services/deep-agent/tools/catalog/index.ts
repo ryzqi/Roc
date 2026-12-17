@@ -33,7 +33,7 @@ export function createToolCatalog(manifest: Pick<RunCapabilityManifestV1, 'tools
     if (policy.provenance.kind === 'mcp') {
       const contract = policy.mcpContract;
       if (contract === undefined) throw new Error(`mcp_manifest_contract_missing:${policy.modelVisibleName}`);
-      if (contract.serverId !== policy.provenance.serverId || contract.remoteToolName !== policy.modelVisibleName ||
+      if (contract.serverId !== policy.provenance.serverId || policy.canonicalIdentity !== `mcp:${contract.serverId}:${contract.remoteToolName}` ||
         contract.runtimeToolName !== `${contract.serverId}_${contract.remoteToolName}`) {
         throw new Error(`tool_catalog_mcp_identity_mismatch:${policy.modelVisibleName}`);
       }

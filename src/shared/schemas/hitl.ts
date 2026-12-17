@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {researchArtifactVersionsSchema} from './research-artifact-version';
+import {toolProtocolVersionSchema} from './execution';
 
 const identifierSchema = z.string().trim().min(1);
 const jsonObjectSchema = z.record(z.string(), z.json());
@@ -27,6 +28,9 @@ export const hitlReviewConfigSchema = z
 
 export const hitlRequestSchema = z
   .object({
+    // 缺失代次的历史请求仍可读，但不能恢复执行。
+    toolProtocolVersion: toolProtocolVersionSchema.optional(),
+    operation: z.enum(['tool.review', 'research.gate.review', 'background.task.update', 'background.task.cancel']).optional(),
     actionRequests: z.array(hitlActionRequestSchema),
     reviewConfigs: z.array(hitlReviewConfigSchema)
   })

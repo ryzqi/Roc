@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import {toolProtocolVersionSchema} from './execution';
 import type {
   ChatRunActivityBlock,
   ChatRunState,
@@ -522,6 +523,7 @@ export const chatStartRunRequestSchema = z
     threadId: z.string().nullable().optional(),
     workflowHint: workflowHintSchema.optional(),
     taskSource: z.enum(['background_schedule', 'workbench']).nullable().optional(),
+    toolProtocolVersion: toolProtocolVersionSchema.optional(),
     workspacePath: z.string().nullable().optional(),
     researchProjectId: identifierSchema.optional(),
     shellAllowedCommands: z.array(identifierSchema).optional(),
@@ -534,6 +536,7 @@ export const chatStartRunRequestSchema = z
 export const chatStartRunIpcRequestSchema = chatStartRunRequestSchema.omit({
   shellAllowedCommands: true,
   taskSource: true,
+  toolProtocolVersion: true,
   workspacePath: true
 });
 

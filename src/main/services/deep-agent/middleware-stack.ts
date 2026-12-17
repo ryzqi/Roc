@@ -26,7 +26,6 @@ import {
 import { createRocFilesystemPathPolicyMiddleware } from './filesystem-path-policy';
 import {
   createRocPlanRuntimeToolGuardMiddleware,
-  createProviderDiscoveryMiddleware,
   createRocToolExposureMiddleware,
   type EffectiveToolPolicy
 } from './model-tool-exposure';
@@ -306,10 +305,6 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
       context.toolPolicy,
       context.childToolPolicies
     )
-  },
-  {
-    name: 'ProviderToolSearch', scopes: ['main'], modes: ALL_MODES,
-    create: context => context.toolPolicy.discovery === 'provider' ? createProviderDiscoveryMiddleware() : null
   },
   {
     name: 'toolErrorMiddleware',

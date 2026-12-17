@@ -196,6 +196,7 @@ export const rocApi: RocPreloadApi = {
     searchWiki: (...args) => ipcRenderer.invoke(ipcChannels.researchWikiSearch, ...args),
     searchWikiKnowledge: (...args) => ipcRenderer.invoke(ipcChannels.researchWikiKnowledgeSearch, ...args),
     readWiki: (...args) => ipcRenderer.invoke(ipcChannels.researchWikiRead, ...args),
+    prepareWikiAssistant: (...args) => ipcRenderer.invoke(ipcChannels.researchWikiPrepareAssistant, ...args),
     readWikiSection: (...args) => ipcRenderer.invoke(ipcChannels.researchWikiSection, ...args),
     updateWikiSources: (...args) => ipcRenderer.invoke(ipcChannels.researchWikiUpdateSources, ...args),
     readWikiRelations: (...args) => ipcRenderer.invoke(ipcChannels.researchWikiRelations, ...args),

@@ -34,9 +34,7 @@ import type { ToolAdmissionObserver } from './tool-resource-coordinator';
 import { DEEP_AGENT_BUILT_IN_TOOLS, type RuntimeSubagent } from './types';
 import { DEEP_AGENT_RESERVED_TOOL_NAMES } from './base-tool-declarations';
 import { createRuntimeToolCatalog } from './tools/runtime-catalog';
-import { describeToolCatalog } from './tools/catalog';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
-import type { DenseEmbeddingAdapter } from './tools/discovery';
 import { TOOL_ROLE_IDS, type ToolRole } from './tools/roles';
 import { ROC_GENERAL_PURPOSE_SUBAGENT_PROMPT, validateRuntimeSubagents } from './subagents';
 import {bindResearchBatchReadTool} from '../../plugins/agent/research-batch-runtime';
@@ -60,7 +58,8 @@ export type DeepAgentBuildInput = {
   observeToolAdmission?: ToolAdmissionObserver;
   contextCompaction: ContextCompactionWiring;
   loadResearchTaskContext?: () => Promise<ResearchTaskContext | null>;
-  toolDiscovery?: {dense?: DenseEmbeddingAdapter; signal?: AbortSignal};
+  signal?: AbortSignal;
+  initialToolGroup?: string;
 };
 
 type SubagentTools = NonNullable<SubAgent['tools']>;
@@ -148,11 +147,18 @@ function compileInterruptPolicy(
 
 export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<typeof createDeepAgent>; revision: string } {
   ensureRocHarnessProfilesRegistered();
-  const mainTools = createEffectiveToolPolicy(input.snapshot.capabilityManifest, 'main', input.snapshot.mode, {...input.toolDiscovery, model: input.model});
-  const searchTool = mainTools.createSearchTool();
+  let initialGroup = input.initialToolGroup;
+  if (initialGroup === undefined) {
+    if (input.snapshot.mode === 'plan') initialGroup = 'workspace';
+    else if (input.snapshot.workflowHint === 'propose_background_task') initialGroup = 'schedule';
+    else if (input.snapshot.workflowHint === 'background_task_change') initialGroup = 'schedule_change';
+    else initialGroup = input.snapshot.researchProjectId ? 'project' : 'conversation';
+  }
+  const mainTools = createEffectiveToolPolicy(input.snapshot.capabilityManifest, 'main', input.snapshot.mode, {runId: input.snapshot.runId, initialGroup});
+  const selectTools = mainTools.createSelectToolsTool();
   const runtimeTools = bindResearchBatchReadTool({
-    tools: [...input.tools, ...(searchTool ? [searchTool] : [])], policy: mainTools, snapshot: input.snapshot,
-    ledger: input.usageLedger, usageObserver: input.usageObserver, signal: input.toolDiscovery?.signal
+    tools: [...input.tools, ...(selectTools ? [selectTools] : [])], policy: mainTools, snapshot: input.snapshot,
+    ledger: input.usageLedger, usageObserver: input.usageObserver, signal: input.signal
   });
   const policy = compileDeepAgentBuildPolicy({...input, tools: runtimeTools});
   const tools = policy.mode === 'plan' ? runtimeTools.filter(tool =>
@@ -169,8 +175,7 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
     manifest: input.snapshot.capabilityManifest, contextPolicyVersion: rocContextPolicyVersion,
     promptHash: hashToolInput(input.systemPrompt),
     tools: describeHarnessTools(tools),
-    toolCatalog: describeToolCatalog(createRuntimeToolCatalog(policy.capabilityManifest.tools,
-      tools, mainTools.allowedTools)),
+    toolGroups: mainTools.describeDiscovery(),
     middleware: middleware.map(readMiddlewareName),
     permissions: policy.filesystemPermissions,
     subagents: subagents.map(spec => ({
@@ -239,7 +244,7 @@ function subagentToolCandidates(): () => RescueToolCandidate[] {
 function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAgentBuildPolicy, tools: ClientTool[]) {
   const declarativeSubagents = requireDeclarativeSubagents(input.subagents);
   const parentPolicy = createEffectiveToolPolicy(policy.capabilityManifest, 'subagent', policy.mode);
-  const scopedTools = tools.filter(tool => parentPolicy.allowedTools.has(tool.name) && tool.name !== 'tool_search');
+  const scopedTools = tools.filter(tool => parentPolicy.allowedTools.has(tool.name) && tool.name !== 'select_tools');
   const roleCatalog = createRuntimeToolCatalog(policy.capabilityManifest.tools, scopedTools, parentPolicy.allowedTools);
   const permissions = createRocReadOnlyFilesystemPermissions();
   const specs = [
@@ -257,15 +262,15 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
     // Explicit custom tools plus framework reads. Readonly filesystem defaults
     // also remove write names from discovery/dispatch, even with an older write grant.
     const declaredNames = new Set((spec.tools ?? scopedTools).map(tool => typeof tool === 'string' ? tool : tool.name));
-    const availableNames = [...new Set([...declaredNames, 'ls', 'read_file', 'glob', 'grep', 'tool_search', RESEARCH_BATCH_READ_TOOL_NAME])]
+    const availableNames = [...new Set([...declaredNames, 'ls', 'read_file', 'glob', 'grep', 'select_tools', RESEARCH_BATCH_READ_TOOL_NAME])]
       .filter(name => parentPolicy.allowedTools.has(name) && !['write_file', 'edit_file', 'delete', 'delete_file', 'execute'].includes(name));
     const toolPolicy = createEffectiveToolPolicy(policy.capabilityManifest, 'subagent', policy.mode, {
-      ...input.toolDiscovery, allowedToolNames: availableNames, role: spec.name as ToolRole, roleCatalog
+      runId: input.snapshot.runId, allowedToolNames: availableNames, role: spec.name as ToolRole, roleCatalog
     });
     childToolPolicies.set(spec.name, toolPolicy);
     const scopedSpecTools = (spec.tools ?? scopedTools).filter(tool => {
       const name = typeof tool === 'string' ? tool : tool.name;
-      return name !== 'tool_search' && name !== RESEARCH_BATCH_READ_TOOL_NAME && toolPolicy.allowedTools.has(name);
+      return name !== 'select_tools' && name !== RESEARCH_BATCH_READ_TOOL_NAME && toolPolicy.allowedTools.has(name);
     });
     const childTools = bindResearchBatchReadTool({
       tools: scopedSpecTools.map(tool => {
@@ -274,10 +279,10 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
         if (!implementation) throw new Error(`subagent_tool_implementation_missing:${tool}`);
         return implementation;
       }), policy: toolPolicy, snapshot: input.snapshot, ledger: input.usageLedger,
-      usageObserver: input.usageObserver, signal: input.toolDiscovery?.signal
+      usageObserver: input.usageObserver, signal: input.signal
     });
-    const searchTool = toolPolicy.createSearchTool();
-    if (searchTool) childTools.push(searchTool);
+    const selectTools = toolPolicy.createSelectToolsTool();
+    if (selectTools) childTools.push(selectTools);
     // Each child gets its own stateful guardrails. Deep Agents installs skills,
     // tool-call repair and provider caching around the declared Roc policy.
     const childPolicy = {...policy, filesystemPermissions: permissions, boundToolNames: [...toolPolicy.allowedTools]};

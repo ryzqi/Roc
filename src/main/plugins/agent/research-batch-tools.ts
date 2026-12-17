@@ -12,7 +12,7 @@ import type {RunModelConfig, RunUsageLedger} from '../../services/deep-agent/run
 import type {RunUsageObserver} from '../../services/deep-agent/run-usage-observer';
 import {hashToolInput} from '../../services/deep-agent/tool-effect-store';
 import {freezeCatalogValue} from '../../services/deep-agent/tools/catalog/schema';
-import type {ToolCatalogObservation} from '../../services/deep-agent/tools/runtime-catalog';
+import type {EffectiveToolPolicy} from '../../services/deep-agent/model-tool-exposure';
 import type {ToolRoleReceipt} from '../../services/deep-agent/tools/roles';
 
 export const RESEARCH_BATCH_READ_TOOL_NAME = 'research_batch_read';
@@ -163,7 +163,7 @@ export function createResearchBatchReadUsageObserver(input: {
   ledger: Pick<RunUsageLedger, 'reserve' | 'settle'>; runId: string; limits: RunModelConfig;
   usageObserver?: Pick<RunUsageObserver, 'emitStatus'>;
   /** Trusted host lookup, evaluated per child reservation; it never grants dispatch authority. */
-  describeTool?: (name: string) => (ToolCatalogObservation & {roleReceipt?: ToolRoleReceipt}) | undefined;
+  describeTool?: (name: string) => (NonNullable<ReturnType<EffectiveToolPolicy['describeTool']>> & {roleReceipt?: ToolRoleReceipt}) | undefined;
 }): ResearchBatchReadObserver {
   return {
     start(observation) {
@@ -180,9 +180,8 @@ export function createResearchBatchReadUsageObserver(input: {
       input.ledger.reserve(input.runId, input.limits, {
         id: observation.callId, kind: 'tool', tokens: 0, inputHash: observation.inputHash,
         envelope: {...envelope, ...(described ? {
-          catalogVersion: described.catalogVersion, schemaHash: described.schemaHash,
-          outputSchemaHash: described.outputSchemaHash, catalogExposureReason: described.exposureReason,
-          ...(described.retrievalScore === undefined ? {} : {retrievalScore: described.retrievalScore}),
+          schemaHash: described.schemaHash, outputSchemaHash: described.outputSchemaHash,
+          exposureReason: described.exposureReason,
           ...(roleReceipt ? {roleReceipt} : {})
         } : {}), name: observation.toolName, parentTool: RESEARCH_BATCH_READ_TOOL_NAME,
           canonicalToolId: contract?.canonicalIdentity ?? null, toolVersion: contract?.toolVersion ?? null,

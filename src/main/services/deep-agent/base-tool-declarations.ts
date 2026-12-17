@@ -24,7 +24,7 @@ export type BaseToolDeclaration = RuntimeBaseToolDeclaration | {
  * Declaration order preserves runtime manifest order, including conditional workflow tools.
  */
 export const BASE_TOOL_DECLARATIONS = [
-  { name: 'tool_search', registration: 'runtime', planModeBlocked: false,
+  { name: 'select_tools', registration: 'runtime', planModeBlocked: false,
     executionScopes: ['main', 'subagent'], resourceScope: 'app', effectClass: 'none' },
   { name: 'write_todos', registration: 'framework', planModeBlocked: false,
     executionScopes: ['main', 'subagent'], resourceScope: 'app', effectClass: 'none' },
@@ -96,7 +96,7 @@ export function selectRuntimeBaseToolDeclarations(input: {
   mode: ChatRunMode;
   workflowHint: WorkflowHint;
 }): RuntimeBaseToolDeclaration[] {
-  // Plan Mode retains registered runtime contracts; model exposure and dispatch guards enforce its restrictions.
-  return runtimeToolDeclarations.filter(tool => tool.workflowHints === undefined ||
-    (input.mode !== 'plan' && input.workflowHint !== null && tool.workflowHints.includes(input.workflowHint)));
+  return runtimeToolDeclarations.filter(tool => (input.mode !== 'plan' ||
+    (!tool.planModeBlocked && tool.name !== 'task' && tool.name !== 'write_todos')) &&
+    (tool.workflowHints === undefined || (input.mode !== 'plan' && input.workflowHint !== null && tool.workflowHints.includes(input.workflowHint))));
 }

@@ -14,7 +14,7 @@ import {
   researchArtifactContentSchema,
   researchStageOutputSchema,
   researchStagePolicySchema,
-  researchStageRunSchema, writingHandleSchema
+  researchStageRunSchema, stageExecutionSnapshotSchema, writingHandleSchema
 } from '../../../shared/schemas/research-runs';
 import type {
   ResearchArtifact, ResearchArtifactContent, ResearchStageOutput, ResearchStagePolicy, ResearchStageRun,
@@ -30,7 +30,7 @@ import {relationSourceDigest} from './evidence-relation-repository';
 import type {ConsumedResearchDispatchGrant} from '../../services/deep-agent/execution-grant-broker';
 import {assertResearchDispatchGrant} from '../../services/deep-agent/execution-grant-broker';
 import {researchDispatchRequestHash} from '../../services/research-dispatch-context';
-import {executionInputVersionSchema} from '../../../shared/schemas/execution';
+import {executionInputVersionSchema, TOOL_PROTOCOL_VERSION} from '../../../shared/schemas/execution';
 import {scientificReviewInputSchema} from '../../../shared/schemas/research-scientific-review';
 
 const executionContextSchema = z.object({
@@ -69,10 +69,21 @@ export function freezeStageInputs(run: ResearchStageRun, context: ResearchExecut
   };
 }
 
+// 历史投影只清除返回值中的执行入口；原 JSON、技能指令及哈希不重写。
+const historicalStageRunSchema = researchStageRunSchema.extend({
+  executionSnapshot: stageExecutionSnapshotSchema.omit({toolProtocolVersion: true}).nullable()
+});
+const parseStageRunSnapshot = (value: unknown): ResearchStageRun => {
+  const current = researchStageRunSchema.safeParse(value);
+  if (current.success) return current.data;
+  const historical = historicalStageRunSchema.parse(value);
+  return {...historical, executionSnapshot: null};
+};
+
 type StageRunRow = { id: string; project_id: string; task_id: string | null; status: string;
   stage: string; request_id: string; parent_run_id: string | null; snapshot_json: string };
 const parseStageRunRow = (row: StageRunRow): ResearchStageRun => {
-  const run = researchStageRunSchema.parse(JSON.parse(row.snapshot_json));
+  const run = parseStageRunSnapshot(JSON.parse(row.snapshot_json));
   if (run.id !== row.id || run.projectId !== row.project_id || run.taskId !== row.task_id || run.status !== row.status ||
       run.stage !== row.stage || run.requestId !== row.request_id || run.parentRunId !== row.parent_run_id) {
     throw new Error('research_stage_run_identity_corrupt');
@@ -85,8 +96,11 @@ export class ResearchRunRepository {
 
   initializeProject(projectId: string): void {
     for (const stage of researchStageSchema.options) {
+      let tier: ResearchStagePolicy['tier'] = 'balanced';
+      if (stage === 'retrieval') tier = 'fast';
+      else if (['writing', 'review', 'revision'].includes(stage)) tier = 'deep';
       const policy: ResearchStagePolicy = {
-        projectId, stage, tier: stage === 'retrieval' ? 'fast' : ['writing', 'review', 'revision'].includes(stage) ? 'deep' : 'balanced',
+        projectId, stage, tier,
         model: { kind: 'app_default' }
       };
       this.db.prepare('INSERT INTO research_stage_policies (project_id, stage, policy_json) VALUES (?, ?, ?)')
@@ -227,6 +241,7 @@ export class ResearchRunRepository {
         .all() as StageRunRow[];
       for (const row of rows) {
         const run = parseStageRunRow(row);
+        if (run.executionSnapshot === null) continue;
         const execution = this.research.tasks.findExecution('stage', run.id, run.projectId);
         if (run.taskId === null) {
           if (execution !== null) this.bindTask(run.id, run.projectId);
@@ -263,7 +278,7 @@ export class ResearchRunRepository {
   getContext(runId: string): ResearchExecutionContext {
     const row = this.db.prepare('SELECT context_json, snapshot_json FROM research_stage_runs WHERE id = ?').get(runId) as { context_json: string; snapshot_json: string } | undefined;
     if (row === undefined) throw new Error('research_stage_run_not_found');
-    if (researchStageRunSchema.parse(JSON.parse(row.snapshot_json)).executionSnapshot === null) throw new Error('historical_execution_not_resumable');
+    if (parseStageRunSnapshot(JSON.parse(row.snapshot_json)).executionSnapshot === null) throw new Error('historical_execution_not_resumable');
     return executionContextSchema.parse(JSON.parse(row.context_json));
   }
 
@@ -293,7 +308,7 @@ export class ResearchRunRepository {
         const child: ResearchStageRun = {
           ...parent, id: `research_run_${randomUUID()}`, parentRunId: parent.id, retryOfRunId: null,
           requestId: `${parent.id}:${role}`, role, status: 'queued', instruction: `${parent.instruction}\n${focus}`,
-          toolNames: parent.toolNames.filter((name) => !['read_review_report', 'read_source_lineage', 'read_source_migrations', 'read_source_replacements'].includes(name)),
+          toolNames: parent.toolNames.filter((name) => !['read_review_report', 'read_source_lineage'].includes(name)),
           inputArtifactIds: inputs.map((entry) => entry.artifact.id),
           skillHash: hashStageValue({pin: context.skillPin, instructions: skillInstructions}), outputArtifactIds: [],
           providerId: null, modelId: null, modelVersion: null, error: null, createdAt: this.now(), startedAt: null, endedAt: null
@@ -626,7 +641,10 @@ export class ResearchRunRepository {
           if (artifact.id === cycle?.manuscriptArtifactId && stage !== 'review') {
             const {manuscript, claims} = this.research.manuscripts.inspectBundle({projectId, artifactId: artifact.id});
             const handles = stage === 'revision' && content ? this.get(content.runId, projectId).handoff?.writingContexts : undefined;
-            const writingContexts = stage === 'export' ? [] : handles?.length ? handles : this.storedWritingHandles(projectId, artifact.id, 4);
+            let writingContexts: NonNullable<ResearchExecutionContext['inputs'][number]['writingContexts']> = [];
+            if (stage !== 'export') {
+              writingContexts = handles?.length ? handles : this.storedWritingHandles(projectId, artifact.id, 4);
+            }
             return {artifact, output: null, manuscript, ideaCanvas: null, claims,
               ...(writingContexts.length ? {writingContexts} : {})};
           }
@@ -814,9 +832,17 @@ export class ResearchRunRepository {
   }
 
   private insertRun(run: ResearchStageRun, context: ResearchExecutionContext, dispatch: ConsumedResearchDispatchGrant | null = null): void {
-    run.executionSnapshot = {schemaVersion: 1, nodeBinding: {kind: 'none'}, frozenInputs: freezeStageInputs(run, context),
-      origin: dispatch === null ? {kind: 'main', action: run.parentRunId !== null ? 'review' : run.retryOfRunId !== null ? 'retry' : 'start', requestId: run.requestId}
-        : {kind: 'conversation', runId: dispatch.runId, grantId: dispatch.grantId, requestHash: dispatch.requestHash}};
+    let origin: NonNullable<ResearchStageRun['executionSnapshot']>['origin'];
+    if (dispatch !== null) {
+      origin = {kind: 'conversation', runId: dispatch.runId, grantId: dispatch.grantId, requestHash: dispatch.requestHash};
+    } else {
+      let action: 'start' | 'review' | 'retry' = 'start';
+      if (run.parentRunId !== null) action = 'review';
+      else if (run.retryOfRunId !== null) action = 'retry';
+      origin = {kind: 'main', action, requestId: run.requestId};
+    }
+    run.executionSnapshot = {schemaVersion: 1, toolProtocolVersion: TOOL_PROTOCOL_VERSION, nodeBinding: {kind: 'none'},
+      frozenInputs: freezeStageInputs(run, context), origin};
     // This commits independently before the research transaction. A crash leaves a visible pending intent.
     const intent = this.research.tasks.linkStage(run, dispatch);
     run.taskId = intent.taskId;

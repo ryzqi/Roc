@@ -68,13 +68,6 @@ export function stageRoleToolNames(profile: ResearchStageRoleProfile): string[] 
   return [...names];
 }
 
-/** The stored skill is hash-pinned; only render trusted tool references for the actual tool menu. */
-export function stageSkillInstructions(instructions: string, toolNames: readonly string[]): string {
-  if (!toolNames.includes('inspect_writing')) return instructions;
-  return instructions.replace(/\bcheck_draft_grounding\b/gu, 'inspect_writing（check=grounding）')
-    .replace(/\breview_writing_impact\b/gu, 'inspect_writing（check=impact）');
-}
-
 const readCapabilities = ['research.knowledge.search', 'research.knowledge.scientificQuery',
   'research.knowledge.scientificContext', 'research.knowledge.scientificEvidence', 'research.evidence.list', 'research.evidence.inspect',
   'research.relations.list', 'research.claims.compare', 'research.sourceMigrations.list', 'research.sourceReplacements.list', 'research.artifacts.get'];

@@ -199,7 +199,7 @@ export class ResearchReviewSearchService {
   }
 
   cancelOwned(input: ResearchReviewSearchCancel, owner: ConsumedReviewSearchOwner): ResearchReviewOwnedSearchInspection {
-    assertReviewSearchOwner(owner, 'research_review_cancel_query');
+    assertReviewSearchOwner(owner, 'review.search.cancel');
     this.getOwned({projectId: input.projectId, reviewSearchId: input.reviewSearchId}, owner);
     this.cancelQuery(input, {kind: 'agent', id: owner.runId});
     return this.getOwned({projectId: input.projectId, reviewSearchId: input.reviewSearchId}, owner);

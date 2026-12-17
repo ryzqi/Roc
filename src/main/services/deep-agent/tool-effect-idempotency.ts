@@ -86,7 +86,7 @@ export function createToolEffectIdempotencyMiddleware(options: ToolEffectIdempot
         executionPath: executionIdentity.executionPath,
         checkpointId: executionIdentity.checkpointId
       };
-      const toolVersion = policy.toolVersion ?? `legacy-manifest-v1:${options.capabilityManifest.manifestHash}`;
+      const toolVersion = policy.toolVersion;
       const operation = options.store.beginOperation({
         ...key,
         threadId: options.threadId,

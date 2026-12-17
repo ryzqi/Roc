@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "id": "roc-academic-writing",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "stage": "writing",
   "description": "基于审核过的证据撰写可追溯论文正文。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "54944738b9df390447a0f451ce6bf3e7f3ff5b6ec218e0a541da1906103ec2da"
+    "hash": "c650c44e0412a8ae964e8f7711ba38aa7acadc183d03bb125e3e577ffe46629b"
   },
   "references": [],
   "license": {
@@ -19,8 +19,8 @@
   "source": {
     "kind": "project",
     "origin": "Roc/resources/research-skills/writing",
-    "revision": "writing-workflow-audit-1.9.0",
-    "hash": "54944738b9df390447a0f451ce6bf3e7f3ff5b6ec218e0a541da1906103ec2da"
+    "revision": "tool-protocol-v2-1.10.0",
+    "hash": "c650c44e0412a8ae964e8f7711ba38aa7acadc183d03bb125e3e577ffe46629b"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",

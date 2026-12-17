@@ -3,6 +3,7 @@ import { createMiddleware } from 'langchain';
 import type { RunCapabilityManifestV1, RunExecutionSnapshot } from '../../../shared/types';
 import { assertCapabilityManifestToolContract, normalizeToolCallArgs } from './tool-protocol';
 import type { EffectiveToolPolicy } from './model-tool-exposure';
+import {toolGroupMiddlewareStateSchema} from './tools/groups';
 import { normalizeFilesystemToolCall } from './filesystem-path-policy';
 import { hashToolInput, type AgentToolEffectStore } from './tool-effect-store';
 import { getToolEffectExecutionScope } from './tool-effect-execution-scope';
@@ -69,12 +70,13 @@ export function createPreparedToolEffectMiddleware() {
 }
 
 export function createFinalToolGuardMiddleware(toolPolicy: EffectiveToolPolicy) {
-  return createMiddleware({ name: 'RocFinalToolGuardMiddleware', wrapToolCall: async (request, handler) => {
+  return createMiddleware({ name: 'RocFinalToolGuardMiddleware', stateSchema: toolGroupMiddlewareStateSchema, wrapToolCall: async (request, handler) => {
     const effect = prepared.getStore();
     if (effect === undefined) throw new Error('prepared_tool_effect_missing');
     effect.signal?.throwIfAborted();
     if (request.runtime.signal !== effect.signal || request.tool !== effect.tool || request.toolCall.id !== effect.id || request.toolCall.name !== effect.name) throw new Error('prepared_tool_effect_identity_changed');
     const policy = assertCapabilityManifestToolContract(toolPolicy, request);
+    if (!toolPolicy.isToolInCurrentGroup(request.toolCall.name, request.state)) throw new Error(`tool_group_not_selected:${request.toolCall.name}`);
     if (policy.effectClass !== 'none' && policy.effectClass !== 'network_read' && hashToolInput(request.toolCall.args) !== effect.inputHash) throw new Error('prepared_tool_effect_input_changed');
     const path = normalizeFilesystemToolCall(request);
     if (!path.ok) throw new Error(path.error);

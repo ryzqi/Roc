@@ -1,6 +1,7 @@
 import {z} from 'zod';
 import {paperSourceSchema} from './research-paper-card';
 import {scientificSourceRefSchema} from './research-scientific-source-ref';
+import {toolProtocolVersionSchema} from './execution';
 
 const id = z.string().trim().min(1).max(300);
 const ids = z.array(id).max(50).refine(value => new Set(value).size === value.length, 'Duplicate identifiers');
@@ -16,6 +17,14 @@ export const wikiSearchFiltersSchema = z.object({
 }).strict();
 export const wikiScopeSchema = z.object({projectId: id}).strict();
 export const wikiPageRequestSchema = wikiScopeSchema.extend({pageId: id}).strict();
+// 只传递用户动作和页面身份；模型提示由宿主读取当前对象后生成，不作为写入许可。
+export const wikiAssistantRequestSchema = wikiPageRequestSchema.extend({
+  expectedRevision: revision, action: z.enum(['read_evidence', 'synthesize', 'update_sources']), sectionId: id.optional()
+}).strict();
+export const wikiAssistantContextSchema = wikiAssistantRequestSchema.extend({
+  toolProtocolVersion: toolProtocolVersionSchema, expectedBasisDigest: digest, prompt: z.string().min(1).max(6000)
+}).strict();
+export type WikiAssistantRequest = z.infer<typeof wikiAssistantRequestSchema>;
 export const wikiSearchSchema = wikiScopeSchema.extend({query: z.string().trim().max(300).default(''),
   offset: z.number().int().min(0).max(100000).default(0), ...wikiSearchFiltersSchema.shape}).strict();
 export const wikiPaperKnowledgeSourceSchema = z.object({documentId: id, generationId: id}).strict();

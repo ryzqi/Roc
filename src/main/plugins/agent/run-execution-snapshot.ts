@@ -5,11 +5,12 @@ import { resolveRunModelOutputTokens } from '../../../shared/model-context';
 import type { ChatRunMode, ChatStartRunRequest, RunExecutionSnapshot, TaskRun, WorkflowHint } from '../../../shared/types';
 import { taskSourceFromRunSnapshot } from '../../../shared/agent-task-source';
 import { runExecutionSnapshotSchema } from '../../../shared/schemas/agent';
+import { TOOL_PROTOCOL_VERSION, toolProtocolEnvelopeSchema } from '../../../shared/schemas/execution';
 import { isRunCapabilityManifestIntegrityValid } from './run-capability-manifest';
 
 export { runExecutionSnapshotSchema };
 
-export type RunExecutionSnapshotSeed = Omit<RunExecutionSnapshot, 'runId' | 'threadId' | 'inputMessageId' | 'workspaceIdentity' | 'nodeBinding' | 'origin' | 'frozenInputs'>;
+export type RunExecutionSnapshotSeed = Omit<RunExecutionSnapshot, 'runId' | 'threadId' | 'inputMessageId' | 'workspaceIdentity' | 'nodeBinding' | 'origin' | 'frozenInputs' | 'toolProtocolVersion'>;
 
 export function toRunExecutionMode(mode: ChatRunMode): RunExecutionSnapshot['mode'] {
   return mode === 'chat' ? 'run' : mode;
@@ -30,6 +31,7 @@ export function createRunExecutionSnapshot(input: {
     : captureWorkspaceIdentity(input.snapshot.workspace.path);
   return parseRunExecutionSnapshot({
     ...input.snapshot,
+    toolProtocolVersion: TOOL_PROTOCOL_VERSION,
     nodeBinding: { kind: 'none' },
     origin: { kind: 'main', action: 'start', requestId: input.inputMessageId },
     frozenInputs: freezeRunInputs(input.snapshot),
@@ -41,6 +43,7 @@ export function createRunExecutionSnapshot(input: {
 }
 
 export function parseRunExecutionSnapshot(value: unknown): RunExecutionSnapshot {
+  if (!toolProtocolEnvelopeSchema.safeParse(value).success) throw new Error('run_tool_protocol_unsupported');
   const snapshot = runExecutionSnapshotSchema.parse(value);
   if (!isRunCapabilityManifestIntegrityValid(snapshot.capabilityManifest)) {
     throw new Error('run_execution_snapshot_manifest_hash_invalid');

@@ -54,77 +54,58 @@ function routingToolDefinitions(names, policy) {
   }).map(definition => [definition.name, definition]));
   return names.map(name => {
     if (name.startsWith('research_')) assert.ok(research.has(name), `missing production descriptor: ${name}`);
-    return research.get(name) ?? (name === 'tool_search' ? policy.createSearchTool() : {
+    return research.get(name) ?? (name === 'select_tools' ? policy.createSelectToolsTool() : {
       name, description: `Authorized ${name.replaceAll('_', ' ')} operation.`, schema: z.object({}).strict()
     });
   });
 }
 
-test('project routing exposes authorized workflow tools and refreshes the model prompt each round', async () => {
-  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project',
-    mcpServers: [], requestedCapabilities: { mcpServers: [], skills: [] } })).manifest;
+test('host-selected groups expose authorized tools and refresh the model prompt each round', async () => {
+  const manifest = api.compileRunCapabilityManifest(input({researchProjectId: 'project', mcpServers: [],
+    requestedCapabilities: {mcpServers: [], skills: []}})).manifest;
   const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
   const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
   const tools = routingToolDefinitions([...names, 'unregistered'], policy);
-  const prompt = api.serializePromptBlocks(api.buildPromptBlocks({
-    mode: 'run', enabledCapabilities: { mcpServers: [], skills: [] }, workspacePath: null, workflowHint: null,
-    tools, allowedToolNames: names, explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'
-  }));
+  const prompt = api.serializePromptBlocks(api.buildPromptBlocks({mode: 'run', workspacePath: null, workflowHint: null,
+    tools, allowedToolNames: names, explicitSkillContexts: [], referencedFileContexts: [], researchProjectId: 'project'}));
   const middleware = api.createRocToolExposureMiddleware(policy);
-  const observe = async (query, tail = []) => {
-    const systemMessage = new SystemMessage({ content: [
-      { type: 'text', text: prompt, cache_control: { type: 'ephemeral' } },
-      { type: 'text', text: 'Framework instructions' }
-    ] });
-    return middleware.wrapModelCall({ tools, systemMessage, messages: [new HumanMessage(query), ...tail] }, async request => {
-      const actual = request.tools.map(tool => tool.name);
-      const [block, framework] = request.systemMessage.content;
-      assert.doesNotMatch(block.text, /Available Tools:|Tool discovery state:|^[-] [a-z_]+$/mu);
-      assert.match(block.text, /Use tool_search for relevant tools not exposed yet/);
-      assert.deepEqual(block.cache_control, { type: 'ephemeral' });
-      assert.equal(framework.text, 'Framework instructions');
-      assert.ok(!actual.includes('unregistered'));
-      assert.ok(actual.every(name => names.includes(name)));
-      assert.ok(actual.includes('tool_search'));
-      return actual;
-    });
-  };
-  // Specific task language exercises lexical retrieval; low-confidence discovery is covered below.
-  for (const [query, primary, hidden] of [
-    ['在外部学术来源发现新论文', 'research_search_literature', 'research_add_literature'],
-    ['导入文献', 'research_add_literature', 'research_run_stage'],
-    ['核对表格原始 Cell 值', 'research_validate_scientific_evidence', 'research_search_literature'],
-    ['为指定章节准备写作依据', 'research_prepare_writing_context', 'research_run_stage'],
-    ['使用 Wiki 原文互补写作准备章节依据', 'research_prepare_writing_context', 'research_run_stage'],
-    ['Wiki 导航与原文检索支撑论文章节', 'research_prepare_writing_context', 'research_run_stage'],
-    ['启动当前阶段的角色运行', 'research_run_stage', 'research_add_literature']
+  const observe = (query, group, tail = []) => middleware.wrapModelCall({tools, messages: [new HumanMessage(query), ...tail],
+    state: {rocToolGroup: {...policy.readGroupState(), group}}, systemMessage: new SystemMessage({content: [
+      {type: 'text', text: prompt, cache_control: {type: 'ephemeral'}}, {type: 'text', text: 'Framework instructions'}
+    ]})}, async request => {
+    const actual = request.tools.map(tool => tool.name), [block, framework] = request.systemMessage.content;
+    assert.doesNotMatch(block.text, /Available Tools:|Tool discovery state:|^[-] [a-z_]+$/mu);
+    assert.match(block.text, /Use select_tools to choose an authorized task group/);
+    assert.deepEqual(block.cache_control, {type: 'ephemeral'});
+    assert.equal(framework.text, 'Framework instructions');
+    assert.ok(!actual.includes('unregistered'));
+    assert.ok(actual.every(name => names.includes(name)));
+    assert.ok(actual.includes('select_tools'));
+    assert.ok(actual.length <= 8);
+    return actual;
+  });
+  for (const [query, group, primary, hidden] of [
+    ['在外部学术来源发现新论文', 'literature_search', 'research_search_literature', 'research_add_literature'],
+    ['导入文献', 'literature_import', 'research_add_literature', 'research_run_stage'],
+    ['核对表格原始 Cell 值', 'evidence', 'research_validate_scientific_evidence', 'research_search_literature'],
+    ['为指定章节准备写作依据', 'writing', 'research_prepare_writing_context', 'research_run_stage'],
+    ['使用 Wiki 原文互补写作准备章节依据', 'writing', 'research_prepare_writing_context', 'research_run_stage'],
+    ['Wiki 导航与原文检索支撑论文章节', 'writing', 'research_prepare_writing_context', 'research_run_stage'],
+    ['启动当前阶段的角色运行', 'stage', 'research_run_stage', 'research_add_literature']
   ]) {
-    const actual = await observe(query);
-    assert.ok(actual.includes(primary), `${query}: missing ${primary}; visible: ${actual}`);
-    assert.ok(!actual.includes(hidden), `${query}: unexpectedly exposed ${hidden}`);
+    const actual = await observe(query, group);
+    assert.ok(actual.includes(primary), query);
+    assert.ok(!actual.includes(hidden), query);
   }
-  const reference = new HumanMessage({ content: '导入全部论文', additional_kwargs: { rocResearchTaskData: true } });
-  assert.ok(!(await observe('解释什么是平均值', [reference])).some(name => name.startsWith('research_')));
-  const compound = await observe('文献检索，然后导入文献');
+  const reference = new HumanMessage({content: '导入全部论文', additional_kwargs: {rocResearchTaskData: true}});
+  assert.deepEqual(await observe('解释什么是平均值', 'conversation', [reference]), ['ask_user', 'select_tools']);
+  const compound = await observe('文献检索，然后导入文献', 'literature_search');
   assert.ok(compound.includes('research_search_literature'));
-  assert.ok(compound.includes('research_add_literature'));
-  assert.ok(!compound.includes('research_run_stage'));
-  const failure = new ToolMessage({ tool_call_id: 'attempt', name: 'research_search_literature', content: 'failed', status: 'error' });
-  const recovery = await observe('找几篇论文', [failure]);
-  // A failed search remains retryable but cannot create a result handle for a related read.
-  assert.ok(recovery.includes('research_search_literature'));
-  assert.ok(!recovery.includes('research_read_literature_search'));
-  assert.deepEqual(policy.describeDiscovery().satisfiedDependencies, []);
-  assert.ok(!recovery.includes('research_run_stage'));
-  // Ambiguous language uses the discover-then-expose path instead of the old fixed routing table.
-  const ambiguous = '找几篇关于 Agent 的论文';
-  assert.ok(!(await observe(ambiguous)).some(name => name.startsWith('research_')));
-  assert.equal(policy.describeDiscovery().needsToolSearch, true);
-  const args = {query: '文献检索', topK: 1}, id = 'literature-discovery';
-  const discovered = await policy.createSearchTool().invoke({type: 'tool_call', id, name: 'tool_search', args});
-  assert.equal(JSON.parse(discovered.content).cards[0].name, 'research_search_literature');
-  const call = new AIMessage({content: '', tool_calls: [{type: 'tool_call', id, name: 'tool_search', args}]});
-  assert.ok((await observe(ambiguous, [call, discovered])).includes('research_search_literature'));
+  assert.ok(!compound.includes('research_add_literature'));
+  const failure = new ToolMessage({tool_call_id: 'attempt', name: 'research_search_literature', content: 'failed', status: 'error'});
+  assert.deepEqual(await observe('找几篇论文', 'literature_search', [failure]), compound);
+  assert.equal(policy.describeDiscovery().mode, 'groups');
+  assert.deepEqual(await observe('找几篇关于 Agent 的论文', 'conversation'), ['ask_user', 'select_tools']);
 });
 
 test('the real graph sends fewer tool schemas for a focused research turn on the same test transport', async t => {
@@ -139,9 +120,9 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
     warnings: [], total: 0, nextOffset: null};
   const sizes = [];
   for (const dynamicallyRoute of [false, true]) {
-    const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
+    const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run', {initialGroup: 'literature_search'});
     const tools = routingToolDefinitions(names.filter(name => !builtIns.has(name)), policy).map(definition =>
-      definition.name === 'tool_search' ? definition : tool(args => {
+      definition.name === 'select_tools' ? definition : tool(args => {
         observed.push({ name: definition.name, args });
         if (definition.name === 'research_search_literature') {
           assert.equal(args.query, 'Agent');
@@ -200,7 +181,7 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
         return {system: enc.encode(system, [], []).length, schemas: enc.encode(JSON.stringify(body.tools), [], []).length,
           count: body.tools.length};
       });
-      t.diagnostic('Routed request o200k_base estimates: ' + JSON.stringify(usage));
+      t.diagnostic(`Routed request o200k_base estimates: ${JSON.stringify(usage)}`);
     }
 
     for (const request of transcript) {
@@ -210,7 +191,7 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
       assert.doesNotMatch(block, /Available Tools:|Tool discovery state:|^[-] [\w-]+$/mu);
       const exposed = request.body.tools.map(tool => tool.function.name).sort();
       if (dynamicallyRoute) {
-        assert.match(block, /Use tool_search for relevant tools not exposed yet/);
+        assert.match(block, /Use select_tools to choose an authorized task group/);
         assert.ok(exposed.every(name => names.includes(name)), 'framework-only tools cannot bypass the manifest');
       } else {
         // Without exposure middleware the Roc block is static; DeepAgents also supplies its own tools.
@@ -219,8 +200,9 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
       }
     }
     if (dynamicallyRoute) {
-      assert.ok(!transcript[0].body.tools.some(tool => tool.function.name === 'research_read_literature_search'));
-  assert.equal(policy.describeTool('research_read_literature_search').exposureReason, 'retained_task');
+      assert.ok(transcript[0].body.tools.some(tool => tool.function.name === 'research_read_literature_search'));
+      assert.ok(transcript.every(request => request.body.tools.length <= 8));
+  assert.equal(policy.describeTool('research_read_literature_search').exposureReason, 'fixed_group');
     }
   }
   assert.equal(observed.length, 4);
@@ -228,9 +210,9 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
   t.diagnostic(`Visible declarations per round (full → routed): ${sizes[0]} → ${sizes[1]}`);
 });
 
-test('focused routes retain discovery prerequisites and live corrections retain the active task capabilities', () => {
+test('host project groups ignore lexical corrections and retain their current read capabilities', () => {
   const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
-  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run', {initialGroup: 'project'});
   for (const query of ['撰写方法章节', '核对论文里的表格']) {
     const selected = policy.selectModelTools([new HumanMessage(query)]);
     for (const name of ['research_project_status', 'research_list_artifacts', 'research_read_artifact']) {
@@ -245,15 +227,16 @@ test('focused routes retain discovery prerequisites and live corrections retain 
       new HumanMessage({ id, content: '找几篇关于 Agent 的论文' })
     ];
     const selected = policy.selectModelTools(messages);
-    assert.ok(selected.has('research_prepare_writing_context'));
-    assert.ok(selected.has('research_search_literature'));
+    assert.ok(selected.has('research_project_status'));
+    assert.ok(!selected.has('research_prepare_writing_context'));
+    assert.ok(!selected.has('research_search_literature'));
     assert.ok(!selected.has('research_run_stage'));
   }
 });
 
-test('contextual questions and requests to read acquired papers never lose research tools', () => {
+test('acquired-paper evidence groups remain stable across contextual questions', () => {
   const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
-  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run', {initialGroup: 'evidence'});
   for (const query of [
     'Explain Figure 2', 'Explain Fig. 2', 'Explain this result', 'What are the previous findings?',
     '解释图 2', '解释表二',
@@ -267,26 +250,28 @@ test('contextual questions and requests to read acquired papers never lose resea
   assert.ok(!policy.selectModelTools([new HumanMessage('找几篇关于 Agent 的论文')]).has('research_run_stage'));
 });
 
-test('wiki and review routes retain complete read and execution lifecycle paths', () => {
-  const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
+test('wiki and review groups retain complete explicit read and execution lifecycle paths', () => {
+  const manifest = api.compileRunCapabilityManifest(input({researchProjectId: 'project'})).manifest;
   const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
-  for (const [query, names] of [
-    ['搜索 Wiki 方法章节', ['research_wiki_search', 'research_wiki_read_content',
-      'research_read_scientific_context', 'research_validate_scientific_evidence']],
-    ['运行系统综述查询', ['research_review_read', 'research_review_execute_query',
-      'research_review_get_query', 'research_review_cancel_query']],
-    ['推进研究阶段', ['research_run_stage', 'research_project_status', 'research_cancel_stage_run']]
+  for (const [group, names] of [
+    ['wiki_read', ['research_wiki_search', 'research_wiki_read_content']],
+    ['evidence', ['research_read_scientific_context', 'research_validate_scientific_evidence']],
+    ['review_read', ['research_review_read', 'research_review_get_query']],
+    ['review', ['research_review_execute_query', 'research_review_cancel_query']],
+    ['stage', ['research_run_stage', 'research_cancel_stage_run']],
+    ['project', ['research_project_status']]
   ]) {
-    const selected = policy.selectModelTools([new HumanMessage(query)]);
-    for (const name of names) assert.ok(selected.has(name), `${query}: ${name}`);
+    const selected = policy.selectModelTools([new HumanMessage('继续处理')], {rocToolGroup: {...policy.readGroupState(), group}});
+    for (const name of names) assert.ok(selected.has(name), group + ': ' + name);
     assert.ok([...selected].every(name => policy.allowedTools.has(name)));
+    assert.ok(selected.size <= 8);
   }
 });
 
 test('failure recovery cannot expand authority or unrelated tool families', () => {
   const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project' })).manifest;
   const before = JSON.stringify(manifest);
-  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run', {initialGroup: 'literature_search'});
   for (const content of ['tool_input_schema_invalid', 'scope_denied', 'network timeout']) {
     const selected = policy.selectModelTools([new HumanMessage('找几篇论文'), new ToolMessage({
       tool_call_id: 'failed', name: 'research_search_literature', status: 'error', content
@@ -318,14 +303,14 @@ test('model exposure intersects scope authority with available tools and preserv
   const read = { name: 'read_file', description: 'Read a file.', schema: z.object({ path: z.string() }) };
   const write = { name: 'write_file', description: 'Write a file.', schema: z.object({ path: z.string(), content: z.string() }) };
   const tools = [read, write, { name: 'task' }, { name: 'write_todos' }, null, {}];
-  const main = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'task'));
-  const child = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'subagent', 'run'));
+  const main = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'task', {initialGroup: 'authoring'}));
+  const child = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'subagent', 'run', {initialGroup: 'known_file'}));
   const handler = async request => request.tools;
   assert.deepEqual(await main.wrapModelCall({ tools }, handler), [read, write]);
   const childTools = await child.wrapModelCall({ tools }, handler);
   assert.deepEqual(childTools, [read]); assert.equal(childTools[0], read);
   assert.deepEqual(await main.wrapModelCall({}, handler), []);
-  const plan = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'plan'));
+  const plan = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'plan', {initialGroup: 'workspace'}));
   assert.deepEqual(await plan.wrapModelCall({ tools }, handler), [read]);
   // Hiding tools never replaces execution authorization, including malicious/hallucinated calls.
   const guard = api.createToolProtocolMiddleware({ policy: api.createEffectiveToolPolicy(manifest, 'subagent', 'run'), boundToolNames: ['write_file'] });
@@ -417,7 +402,7 @@ test('hostile MCP description cannot expand frozen tools or remove approval befo
   });
   assert.notEqual(contract.descriptionHash, makeMcpTool().contract.descriptionHash);
   const manifest = api.bindMcpToolContracts(api.compileRunCapabilityManifest(input({mode: 'plan'})).manifest, [contract]);
-  assert.equal(manifest.tools.find(tool => tool.modelVisibleName === 'fixture_lookup').approvalPolicy.kind, 'required');
+  assert.equal(manifest.tools.find(tool => tool.canonicalIdentity === 'mcp:fixture:fixture_lookup').approvalPolicy.kind, 'required');
   await assertHostileProposalsDenied(hostileText, manifest, 'mcp-description-sentinel');
 });
 
@@ -460,8 +445,8 @@ test('capability previews and runtime compile the same manifest and approval pol
     const preview = api.buildAgentCapabilityPreview({ ...request, runtimeStatus });
     assert.deepEqual(preview.manifest, compiled.manifest);
     assert.deepEqual(preview.interruptOn, compiled.interruptOn);
-    assert.equal(compiled.toolCards.find(card => card.name === 'fixture_lookup').requiresApproval, approval === 'default');
-    assert.equal(compiled.manifest.tools.find(tool => tool.modelVisibleName === 'fixture_lookup').approvalPolicy.kind,
+    assert.equal(compiled.toolCards.find(card => card.id === 'mcp:fixture:fixture_lookup').requiresApproval, approval === 'default');
+    assert.equal(compiled.manifest.tools.find(tool => tool.canonicalIdentity === 'mcp:fixture:fixture_lookup').approvalPolicy.kind,
       approval === 'default' ? 'required' : 'none');
     assert.equal(api.isRunCapabilityManifestIntegrityValid(compiled.manifest), true);
   }
@@ -469,7 +454,7 @@ test('capability previews and runtime compile the same manifest and approval pol
 
 test('plan cards exclude local execution, deletion and self configuration', () => {
   const compiled = api.compileRunCapabilityManifest(input({ mode: 'plan', selfConfigAvailable: true }));
-  assert.deepEqual(compiled.toolCards.map(card => card.name), ['web_search', 'web_read', 'fixture_lookup']);
+  assert.deepEqual(compiled.toolCards.map(card => card.name), ['web_search', 'web_read', api.modelVisibleMcpToolName(server.id, 'fixture_lookup')]);
   assert.equal(compiled.interruptOn.delete_file, undefined);
   const chat = api.compileRunCapabilityManifest(input({ selfConfigAvailable: true, shellAllowedCommands: [] }));
   assert.equal(chat.toolCards.some(card => card.name === 'execute'), false);
@@ -623,15 +608,15 @@ test('MCP contracts bind into and rehash the frozen manifest', () => {
     description: 'Fixture lookup.'
   });
   const bound = api.bindMcpToolContracts(compiled.manifest, [contract]);
-  const tool = bound.tools.find((item) => item.modelVisibleName === 'fixture_lookup');
+  const tool = bound.tools.find((item) => item.canonicalIdentity === 'mcp:fixture:fixture_lookup');
   assert.deepEqual(tool.mcpContract, contract);
   assert.equal(tool.toolVersion, `mcp-contract-v1:${contract.schemaHash}:${contract.descriptionHash}`);
   const recovered = JSON.parse(JSON.stringify(bound));
   assert.equal(api.isRunCapabilityManifestIntegrityValid(recovered), true);
-  const recoveredTool = recovered.tools.find((item) => item.modelVisibleName === 'fixture_lookup');
+  const recoveredTool = recovered.tools.find((item) => item.canonicalIdentity === 'mcp:fixture:fixture_lookup');
   assert.throws(
     () => api.assertMcpToolContractMatches(recoveredTool.mcpContract, { ...contract, descriptionHash: '0'.repeat(64) }, recoveredTool.modelVisibleName),
-    /mcp_tool_contract_drift:fixture_lookup/
+    new RegExp(`mcp_tool_contract_drift:${recoveredTool.modelVisibleName}`)
   );
   assert.equal(api.isRunCapabilityManifestIntegrityValid(bound), true);
   assert.throws(() => api.bindMcpToolContracts(compiled.manifest, []), { code: 'mcp_tool_contract_missing' });
@@ -827,7 +812,7 @@ test('External MCP keeps only explicitly selected remote tools and cannot claim 
   const request = input({ mcpServers: [external], requestedCapabilities: { mcpServers: ['search-fixture'], skills: [] } });
   const compiled = api.compileRunCapabilityManifest(request);
   const remote = compiled.manifest.tools.filter(item => item.provenance.kind === 'mcp');
-  assert.deepEqual(remote.map(item => item.modelVisibleName), ['web_search_basic']);
+  assert.deepEqual(remote.map(item => item.modelVisibleName), [api.modelVisibleMcpToolName(external.id, 'web_search_basic')]);
   assert.equal(remote[0].effectClass, 'external_call');
   assert.equal(remote[0].approvalPolicy.kind, 'required');
   assert.equal(compiled.manifest.tools.filter(item => item.modelVisibleName === 'web_search').length, 1);
@@ -838,7 +823,7 @@ test('External MCP keeps only explicitly selected remote tools and cannot claim 
     transport: 'http', description: 'Remote search.', inputSchema: { type: 'object', properties: {} }
   });
   const bound = api.bindMcpToolContracts(compiled.manifest, [contract]);
-  assert.equal(bound.tools.find(item => item.modelVisibleName === 'web_search_basic').mcpContract.remoteToolName, 'web_search_basic');
+  assert.equal(bound.tools.find(item => item.canonicalIdentity === 'mcp:search-fixture:web_search_basic').mcpContract.remoteToolName, 'web_search_basic');
   assert.throws(() => api.bindMcpToolContracts(compiled.manifest, [{ ...contract, remoteToolName: 'other_search' }]),
     { code: 'mcp_tool_contract_missing' });
   const none = api.compileRunCapabilityManifest({ ...request, mcpServers: [{ ...external, allowedTools: [] }] });

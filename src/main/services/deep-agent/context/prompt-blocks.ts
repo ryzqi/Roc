@@ -62,11 +62,11 @@ export function refreshToolPrompt(systemMessage: SystemMessage, names: readonly 
     (_match, prefix: string) => prefix + replacement);
   const content = systemMessage.content;
   if (typeof content === 'string') {
-    const updated = hasBlock(content) ? replaceBlock(content) : names.includes('tool_search') ? `${content}\n${replacement}` : content;
+    const updated = hasBlock(content) ? replaceBlock(content) : names.includes('select_tools') ? `${content}\n${replacement}` : content;
     return updated === content ? systemMessage : new SystemMessage({...systemMessage.toDict().data, content: updated});
   }
   const index = content.findIndex(block => block.type === 'text' && typeof block.text === 'string' && hasBlock(block.text));
-  if (index === -1) return !names.includes('tool_search') ? systemMessage : new SystemMessage({
+  if (index === -1) return !names.includes('select_tools') ? systemMessage : new SystemMessage({
     ...systemMessage.toDict().data, content: [...content, {type: 'text', text: replacement}]
   });
   const block = content[index]!;
@@ -142,9 +142,8 @@ function buildToolsPrompt(toolNames: ReadonlySet<string>): string {
     ...(toolNames.has('read_file') ? ['Read a known path directly rather than listing to rediscover it.'] : []),
     ...(toolNames.has('read_file') && (toolNames.has('write_file') || toolNames.has('edit_file'))
       ? ['After a file change, verify with read_file before reporting it.'] : []),
-    ...(toolNames.has('tool_search') ?
-      ['Use tool_search for relevant tools not exposed yet. Discovery neither runs a tool nor grants authority.'] : []),
-    ...(toolNames.has('write_todos') ? ['Use write_todos for dependent work; mark completion after verification.'] : []),
+    ...(toolNames.has('select_tools') ?
+      ['Use select_tools to choose an authorized task group. The switch replaces the current group on the next model turn; it never runs an action or grants permission.'] : []),
     ...(toolNames.has('task') ? ['Use task for an independent subtask with clear inputs and expected evidence; verify the result.'] : []),
     ...(toolNames.has('ask_user') ?
       ['Use ask_user for unresolved decisions blocking safe progress, not for tool approval. Continue independent work first.'] : []),

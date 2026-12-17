@@ -17,6 +17,6 @@ read_paper_deep_knowledge 用于复用论文解释与原始对象；只有章节
 没有证据的内容标记 hypothesis 或 pending；不得把它列入正文 sections。
 sections 用 claimIndexes 引用本次输出中受证据支持的段落。系统生成 LaTeX 与引用。
 准确表达限制、不确定性和反证；改写不得改变事实、统计量或引用归属。
-check_draft_grounding 只检查本次输入已保存稿件中 contextId 对应的一节；标题改变后重新准备，不能把单节结果当成全稿通过。本次新输出尚未保存时不能声称已经通过。新稿保存后可由主 Agent 使用原 contextId 检查其实际段落。review_writing_impact 可定位既有输入稿件的变化，首稿无需存在历史正文影响回执。
+inspect_writing（check=grounding） 只检查本次输入已保存稿件中 contextId 对应的一节；标题改变后重新准备，不能把单节结果当成全稿通过。本次新输出尚未保存时不能声称已经通过。新稿保存后可由主 Agent 使用原 contextId 检查其实际段落。inspect_writing（check=impact） 可定位既有输入稿件的变化，首稿无需存在历史正文影响回执。
 
 [共享参考：research-integrity](../shared/research-integrity.md)

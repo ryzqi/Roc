@@ -3,6 +3,11 @@ import { mcpToolContractSchema } from '../../../shared/schemas/ipc-mcp-skills';
 import type { McpToolContractV1 } from '../../../shared/types';
 import { DEFAULT_MCP_MAX_INBOUND_MESSAGE_BYTES } from './mcp-bounded-fetch';
 
+// 固定长度的独立模型命名空间；服务和远端身份仍由完整 canonicalIdentity/contract 校验。
+export function modelVisibleMcpToolName(serverId: string, remoteToolName: string): string {
+  return `mcp_${createHash('sha256').update(JSON.stringify([serverId, remoteToolName])).digest('hex').slice(0, 24)}`;
+}
+
 export const MCP_TOOL_CONTRACT_VERSION = 1 as const;
 export const MCP_TOOL_SCHEMA_CANONICALIZATION_VERSION = 1 as const;
 export const MCP_MAX_TOOL_INPUT_BYTES = 64 * 1024;

@@ -60,7 +60,7 @@ import { prepareChatAttachments } from './chat-attachments';
 import { AgentActiveRunLifecycle } from './active-run-lifecycle';
 import type { AgentModelFactoryAdapter, AgentModelHandle } from './model-factory-adapter';
 import type { AgentDeepAgentExecution, RunOutcome } from './agent-execution';
-import { createRunInterruptedEvents, type PendingInterrupt } from './interrupt-projection';
+import { createRunInterruptedEvents, assertCurrentApprovalPayload, type PendingInterrupt } from './interrupt-projection';
 import { agentRunEventLogMaxEventBytes, type AgentRunEventLog } from './run-event-log';
 import { bindMcpToolContracts, compileRunCapabilityManifest } from './run-capability-manifest';
 import {
@@ -596,6 +596,7 @@ export class AgentPluginRuntime {
     if (pendingInterrupt === undefined) {
       throw new Error('chat_resume_interrupt_mismatch');
     }
+    assertCurrentApprovalPayload(pendingInterrupt.payload);
     if (request.kind !== pendingInterrupt.payload.kind) {
       throw new Error('chat_resume_interrupt_kind_mismatch');
     }

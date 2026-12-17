@@ -117,12 +117,12 @@ export async function dispatchReviewQuery(input: {
         input.capabilities.invoke('research.reviewSearch.startOwned', query.request));
     }
     case 'get': {
-      const owner = input.broker.authorizeReviewSearchOwner({...binding, toolName: 'research_review_get_query'});
+      const owner = input.broker.authorizeReviewSearchOwner({...binding, operation: 'review.search.get'});
       return await withReviewSearchOwner(owner, () =>
         input.capabilities.invoke('research.reviewSearch.getOwned', query.request));
     }
     case 'cancel': {
-      const owner = input.broker.authorizeReviewSearchOwner({...binding, toolName: 'research_review_cancel_query'});
+      const owner = input.broker.authorizeReviewSearchOwner({...binding, operation: 'review.search.cancel'});
       return await withReviewSearchOwner(owner, () =>
         input.capabilities.invoke('research.reviewSearch.cancelOwned', query.request));
     }

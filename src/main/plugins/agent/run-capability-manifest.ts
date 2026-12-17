@@ -1,4 +1,5 @@
 import { runCapabilityManifestSchema } from '../../../shared/schemas/agent';
+import {modelVisibleMcpToolName} from '../mcp/mcp-tool-contract';
 import { mcpServerConfigSchema } from '../../../shared/schemas/ipc-mcp-skills';
 import { readSkillRevision } from '../../services/skill-revision';
 import { RocDomainError } from '../../services/errors';
@@ -199,16 +200,19 @@ export function bindMcpToolContracts(
     if (tool.provenance.kind !== 'mcp') return tool;
     const serverId = tool.provenance.serverId;
     const candidates = contracts.filter((contract) => contract.serverId === serverId);
-    const contract = candidates.find((item) => item.remoteToolName === tool.modelVisibleName);
+    const contract = candidates.find(item => tool.canonicalIdentity === `mcp:${item.serverId}:${item.remoteToolName}`);
     if (contract === undefined) {
       const serverName = manifest.mcpServers.find((server) => server.id === serverId)?.name ?? serverId;
       throw new RocDomainError({
         code: 'mcp_tool_contract_missing',
-        message: `MCP 服务「${serverName}」未提供已配置的工具「${tool.modelVisibleName}」，无法启动本次运行。`,
+        message: `MCP 服务「${serverName}」未提供已配置的工具「${tool.canonicalIdentity.slice(`mcp:${serverId}:`.length)}」，无法启动本次运行。`,
         category: 'validation',
         retryable: false,
         userAction: '请在 MCP 管理中检查服务 URL 与允许工具列表，确认服务端已启用该工具，或取消选择此服务后重试。'
       });
+    }
+    if (tool.modelVisibleName !== modelVisibleMcpToolName(contract.serverId, contract.remoteToolName)) {
+      throw new Error(`mcp_tool_contract_model_name_invalid:${tool.modelVisibleName}`);
     }
     if (contract.runtimeToolName !== `${contract.serverId}_${contract.remoteToolName}`) {
       throw new Error(`mcp_tool_contract_runtime_name_invalid:${contract.runtimeToolName}`);

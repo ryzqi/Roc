@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import { TOOL_PROTOCOL_VERSION } from '../../../shared/schemas/execution';
 import {createExecutionEvent, executionPayloadHash, parseExecutionEvent, registerExecutionEventFunctions} from '../../infrastructure/execution-events';
 import type { Database } from 'better-sqlite3';
 import {
@@ -182,7 +183,8 @@ export class ResearchTaskRepository {
   recoveryIssues(taskId: string, projectId: string): Array<'historical_execution_not_resumable' | 'research_execution_intent_uncommitted' | 'agent_tool_effect_receipt_missing'> {
     const executions = this.executions(taskId, projectId);
     const issues: Array<'historical_execution_not_resumable' | 'research_execution_intent_uncommitted' | 'agent_tool_effect_receipt_missing'> = [];
-    if (executions.some(execution => execution.associationState === 'historical' || execution.frozenInputs === null)) issues.push('historical_execution_not_resumable');
+    if (executions.some(execution => execution.toolProtocolVersion !== TOOL_PROTOCOL_VERSION ||
+        execution.associationState === 'historical' || execution.frozenInputs === null)) issues.push('historical_execution_not_resumable');
     if (executions.some(execution => execution.associationState === 'pending' || execution.associationState === 'failed')) issues.push('research_execution_intent_uncommitted');
     const missing = this.db.prepare(
       "SELECT 1 FROM agent_tool_effects e LEFT JOIN agent_tool_effect_results r ON r.operation_id=e.operation_id WHERE e.run_id=? AND e.status='succeeded' AND r.operation_id IS NULL LIMIT 1");
@@ -202,7 +204,7 @@ export class ResearchTaskRepository {
     let gap: {afterSequence: number; firstAvailableSequence: number} | null = null;
     const events = rows.slice(0, request.limit).map(row => {
       const event = researchTaskEventSchema.parse(parseExecutionEvent(row.envelope_json));
-      if (event.sequence !== row.stream_sequence || event.streamId !== 'task:' + request.taskId ||
+      if (event.sequence !== row.stream_sequence || event.streamId !== `task:${request.taskId}` ||
           event.payload.taskId !== request.taskId || event.taskId !== request.taskId || event.projectId !== request.projectId) throw new Error('research_task_event_identity_corrupt');
       if (event.sequence !== expected && gap === null) gap = {afterSequence: expected - 1, firstAvailableSequence: event.sequence};
       expected = event.sequence + 1;
@@ -228,7 +230,7 @@ export class ResearchTaskRepository {
       }
       const result = this.db.prepare('INSERT INTO research_task_events(task_id,event_type,created_at) VALUES(?,?,?)').run(input.taskId,input.eventType,input.createdAt);
       const row = this.db.prepare('SELECT stream_sequence FROM research_task_events WHERE sequence=?').get(result.lastInsertRowid) as {stream_sequence: number};
-      const envelope = researchTaskEventSchema.parse(createExecutionEvent({streamId: 'task:' + input.taskId,
+      const envelope = researchTaskEventSchema.parse(createExecutionEvent({streamId: `task:${input.taskId}`,
         projectId: input.projectId, taskId: input.taskId, runId: null,
         sequence: row.stream_sequence, eventType: input.eventType, actor: {kind: 'main', id: 'research-outbox'},
         correlationId: input.taskId, causationId: input.eventId, createdAt: input.createdAt,
@@ -408,8 +410,8 @@ export class ResearchTaskRepository {
     return this.db.transaction(() => {
       const parent = input.ownerRunId === null ? null : this.requireExecution('stage', input.ownerRunId, input.projectId);
       const existing = this.findExecution(input.kind, input.executionId, input.projectId);
-      const task = parent !== null ? this.get(parent.taskId, input.projectId)
-        : existing !== null ? this.get(existing.taskId, input.projectId) : this.createTask(input.projectId, input.goal, null);
+      const owner = parent ?? existing;
+      const task = owner === null ? this.createTask(input.projectId, input.goal, null) : this.get(owner.taskId, input.projectId);
       return this.link({ taskId: task.id, projectId: input.projectId, kind: input.kind, executionId: input.executionId,
         parentKind: parent === null ? null : 'stage', parentExecutionId: input.ownerRunId,
         associationSource: parent === null ? 'direct' : 'owned', manifestHash: digest(input.snapshot),
@@ -500,7 +502,7 @@ export class ResearchTaskRepository {
     if (frozenInputs === undefined) throw new Error('research_execution_inputs_required');
     const candidate = researchTaskExecutionSchema.parse({schemaVersion: 3, nodeBinding: {kind: 'none'},
       origin: chatSnapshot?.origin ?? {kind: 'main', action: 'owned', requestId: input.executionId}, frozenInputs, associationState: 'confirmed',
-      ...input, createdAt: existing?.createdAt ?? this.now()});
+      ...input, toolProtocolVersion: TOOL_PROTOCOL_VERSION, createdAt: existing?.createdAt ?? this.now()});
     if (existing !== null) {
       if (JSON.stringify(existing) !== JSON.stringify(candidate)) throw new Error('research_task_execution_conflict');
       return existing;

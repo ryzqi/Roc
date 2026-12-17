@@ -4,10 +4,11 @@ import { researchArtifactKindSchema, researchStageSchema } from './research';
 import { researchIdeaCanvasContentSchema } from './research-ideas';
 import { researchSearchPlanSchema } from './research-search-plan';
 import {scientificReviewOutputSchema} from './research-scientific-review';
-import { executionNodeBindingSchema, executionOriginSchema, frozenExecutionInputsSchema } from './execution';
+import { executionNodeBindingSchema, executionOriginSchema, frozenExecutionInputsSchema, toolProtocolVersionSchema } from './execution';
 
 export const stageExecutionSnapshotSchema = z.object({
   schemaVersion: z.literal(1),
+  toolProtocolVersion: toolProtocolVersionSchema,
   nodeBinding: executionNodeBindingSchema,
   origin: executionOriginSchema,
   frozenInputs: frozenExecutionInputsSchema

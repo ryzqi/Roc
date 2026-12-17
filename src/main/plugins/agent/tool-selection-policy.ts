@@ -7,6 +7,7 @@ import type {
 import { isPlanModeModelVisibleToolName } from '../../services/deep-agent/model-tool-exposure';
 import { ROC_COMMAND_TOOL_CONTRACTS } from '../../services/deep-agent/command-tool-contract';
 import { RESERVED_MCP_TOOL_NAMES } from '../../services/deep-agent/base-tool-declarations';
+import {modelVisibleMcpToolName} from '../mcp/mcp-tool-contract';
 
 // The manifest compiler passes research tool names from their canonical descriptors.
 // Keep this module independent of the research tool factory to avoid import cycles.
@@ -205,7 +206,7 @@ function createMcpToolCards(server: McpServerSnapshot, approvalMode: ApprovalMod
     }
     return {
       id: `mcp:${server.id}:${toolName}`,
-      name: toolName,
+      name: modelVisibleMcpToolName(server.id, toolName),
       capabilityType: 'mcp_tool',
       description: `${server.name} 的 ${toolName} 调用入口。`,
       requiredInput: 'tool-specific structured input',

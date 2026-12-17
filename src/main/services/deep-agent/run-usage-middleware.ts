@@ -13,6 +13,7 @@ import { childTaskEnvelopeSchema } from '../../../shared/schemas/task-acceptance
 import type { TaskContract } from '../../../shared/schemas/task-acceptance';
 import { deriveContextCapacityProfile, normalizeToolSchema, type ContextTokenCounter } from './context/context-capacity';
 import type { EffectiveToolPolicy } from './model-tool-exposure';
+import {toolGroupMiddlewareStateSchema} from './tools/groups';
 import { createToolRoleReceipt } from './tools/roles';
 import { readToolRoleExecution, withToolRoleExecution, type ToolRoleExecution } from './tools/role-execution';
 
@@ -30,6 +31,7 @@ export function createRunUsageMiddleware(
 ) {
   return createMiddleware({
     name: 'RocRunUsageMiddleware',
+    stateSchema: toolGroupMiddlewareStateSchema,
     wrapModelCall: async (request, handler) => {
       request.runtime.signal?.throwIfAborted();
       if (usageObserver === undefined) throw new Error('run_model_observer_missing');
@@ -56,7 +58,7 @@ export function createRunUsageMiddleware(
         purpose: 'agent',
         visibleTools: tools.map(tool => ({ name: tool.name, schemaHash: hashToolInput(tool.schema ?? null),
           ...toolPolicy?.describeTool(tool.name) })),
-        toolDiscovery: toolPolicy?.describeDiscovery(roleReceipt),
+        toolDiscovery: toolPolicy?.describeDiscovery(roleReceipt, request.state),
         estimatedInputTokens: count === null || profile === null ? null : count.tokens + profile.systemToolOverheadTokens,
         // Provider framing and tool encoding are estimated even when text tokenization is exact.
         estimateApproximate: tokenCounter === undefined ? null : true,

@@ -2,6 +2,7 @@ import { AIMessage, RemoveMessage, type BaseMessage } from '@langchain/core/mess
 import { createMiddleware } from 'langchain';
 import { rescueToolCall, rescueToolCallBlocks, type RescueToolCandidate } from '../rescue-parser';
 import { readModelOutputCompletion } from '../../model-output-completion';
+import {toolGroupMiddlewareStateSchema} from '../../deep-agent/tools/groups';
 
 type TextBlock = {
   type?: string;
@@ -10,10 +11,11 @@ type TextBlock = {
 
 export function createRescueParsingMiddleware(opts: {
   availableTools: () => RescueToolCandidate[];
-  selectToolNames?: (messages: readonly BaseMessage[]) => ReadonlySet<string> | undefined;
+  selectToolNames?: (messages: readonly BaseMessage[], state?: unknown) => ReadonlySet<string> | undefined;
 }) {
   return createMiddleware({
     name: 'ForgeRescueParsingMiddleware',
+    stateSchema: toolGroupMiddlewareStateSchema,
     afterModel: (state) => {
       const messages = state.messages;
       if (messages.length === 0) {
@@ -33,7 +35,7 @@ export function createRescueParsingMiddleware(opts: {
         return undefined;
       }
 
-      const names = opts.selectToolNames?.(messages);
+      const names = opts.selectToolNames?.(messages, state);
       const availableTools = opts.availableTools().filter(tool => names?.has(typeof tool === 'string' ? tool : tool.name) ?? true);
       const blockResult = rescueToolCallBlocks(last.content, availableTools);
       const result =

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+// 工具协议代次独立于数据库及快照结构版本；缺失标识只允许历史读取。
+export const TOOL_PROTOCOL_VERSION = 2;
+export const toolProtocolVersionSchema = z.literal(TOOL_PROTOCOL_VERSION);
+export const toolProtocolEnvelopeSchema = z.object({toolProtocolVersion: toolProtocolVersionSchema}).passthrough();
+
 const id = z.string().min(1).max(256);
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
 

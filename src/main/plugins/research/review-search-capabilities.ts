@@ -39,7 +39,7 @@ export function registerResearchOwnedReviewSearchCapabilities(
   context.capabilities.register(context.pluginId, ownedCapabilities.get, async input => {
     const owner = reviewSearchOwnerContext();
     if (owner === undefined) throw new Error('research_review_owner_context_required');
-    assertReviewSearchOwner(owner, 'research_review_get_query');
+    assertReviewSearchOwner(owner, 'review.search.get');
     return service.getOwned(researchReviewSearchGetSchema.parse(input), owner);
   });
   context.capabilities.register(context.pluginId, ownedCapabilities.cancel, async input => {

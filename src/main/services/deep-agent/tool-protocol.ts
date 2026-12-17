@@ -2,6 +2,7 @@ import { ToolMessage } from '@langchain/core/messages';
 import { isRecord } from '../../../shared/records';
 import { createMiddleware } from 'langchain';
 import type { EffectiveToolPolicy } from './model-tool-exposure';
+import {toolGroupMiddlewareStateSchema} from './tools/groups';
 
 const JSON_HANDOFF_FIELDS_BY_TOOL = {
   propose_background_task: new Set(['trigger']),
@@ -17,12 +18,18 @@ export type ToolProtocolOptions = {
 export function createToolProtocolMiddleware(options: ToolProtocolOptions) {
   return createMiddleware({
     name: 'RocToolProtocolMiddleware',
+    stateSchema: toolGroupMiddlewareStateSchema,
     wrapToolCall: async (request, handler) => {
       const unboundToolCall = detectUnboundToolCall(options, request);
       if (unboundToolCall !== null) {
         return unboundToolCall;
       }
       assertCapabilityManifestToolContract(options.policy, request);
+      if (!options.policy.isToolInCurrentGroup(request.toolCall.name, request.state)) {
+        return new ToolMessage({tool_call_id: request.toolCall.id ?? `unknown_${request.toolCall.name}`,
+          name: request.toolCall.name, status: 'error',
+          content: `${request.toolCall.name} is not in the current tool group. Use select_tools first; switching takes effect only on the next model turn and does not grant permission.`});
+      }
       const normalizedArgs = normalizeToolCallArgs(request.toolCall.name, request.toolCall.args);
       if (normalizedArgs === request.toolCall.args) {
         return await handler(request);
@@ -67,8 +74,8 @@ function detectUnboundToolCall(
       ? `unknown_${request.toolCall.name}`
       : request.toolCall.id,
     name: request.toolCall.name,
-    content: options.policy.allowedTools.has('tool_search')
-      ? `${request.toolCall.name} is not an available tool. Use tool_search with the intended task or exact tool name to discover authorized tools and their parameters.`
+    content: options.policy.allowedTools.has('select_tools')
+      ? `${request.toolCall.name} is not an available tool. Use select_tools to choose an authorized task group; do not invent tool names.`
       : `${request.toolCall.name} is not an available tool. Available tools: ${[...options.policy.allowedTools].join(', ')}.`,
     status: 'error'
   });
@@ -79,8 +86,8 @@ export function assertCapabilityManifestToolContract(
   request: { tool?: unknown; toolCall: { name: string } }
 ) {
   let runtimeToolName: unknown;
-  if (request.tool !== null && typeof request.tool === 'object') {
-    runtimeToolName = Reflect.get(request.tool, 'name');
+  if (isRecord(request.tool)) {
+    runtimeToolName = request.tool.name;
   }
   if (typeof runtimeToolName === 'string' && runtimeToolName !== request.toolCall.name) {
     throw new Error(`agent_capability_manifest_tool_identity_mismatch:${request.toolCall.name}`);

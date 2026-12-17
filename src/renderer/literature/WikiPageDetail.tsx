@@ -32,8 +32,8 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
   const [sectionFocus, setSectionFocus] = useState<string | null>(null);
   const {
     page, edit, setEdit, sectionOffset, setSectionOffset, historyOpen, setHistoryOpen, compile,
-    retryPaper, synthesize, editor, pending, locked, onHistoryPending, mutate
-  } = useWikiPageEditor({client, projectId, pageId, writable, onEditing, onChanged});
+    retryPaper, synthesize, prepareAssistant, handoff, editor, pending, locked, onHistoryPending, mutate
+  } = useWikiPageEditor({client, projectId, pageId, writable, onEditing, onChanged, onAskAssistant});
   const data = page.data;
   useLayoutEffect(() => {
     if (sectionFocus === null || edit !== null) return;
@@ -74,14 +74,16 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
       <ToolPopover label="查看诊断信息" triggerTestId="wiki-page-diagnostics-toggle" testId="wiki-page-diagnostics">
         <p className="break-all py-2 text-xs tabular-nums text-ink-muted">草稿修订 r{data.page.revision}</p>
       </ToolPopover>
-      {writable && onAskAssistant && <button className={button} disabled={locked} onClick={() => onAskAssistant(
-        `请用 research_wiki_read_content（view=page）读取当前项目的 Wiki 页面 ${pageId}（${data.page.title}），核对 lint 与原始证据后综合主题草稿。每个事实注明原始 evidenceId；过期依据先回原文检索。可用 research_wiki_draft 保存生成章节，保留人工章节，不确认科学支持。`)}>交给助手综合</button>}
+      {writable && onAskAssistant && <button type="button" className={button} disabled={locked || page.status !== 'ready'}
+        onClick={() => {void handoff({projectId, pageId, expectedRevision: data.page.revision, action: 'synthesize'});}}>交给助手综合</button>}
     </div>
-    <WikiReadingGuide projectId={projectId} data={data} disabled={locked || page.status !== 'ready'} onAskAssistant={onAskAssistant}
+    <WikiReadingGuide projectId={projectId} data={data} disabled={locked || page.status !== 'ready'}
+      onAssistantAction={onAskAssistant ? request => {void handoff(request);} : undefined}
       onInspectSection={(id, index) => {setSectionOffset(() => Math.floor(index / 10) * 10); setSectionFocus(id);}}/>
+    {prepareAssistant.pending && <ActionStatus state="pending">正在核对助手操作上下文…</ActionStatus>}
     {synthesize.pending && <ActionStatus state="pending" testId="wiki-synthesis-status">正在更新助手章节…</ActionStatus>}
-    <FeedbackMotion>{(page.error || compile.error || retryPaper.error || synthesize.error || data.page.job?.error || data.paperJob?.error) &&
-      <ActionStatus state="error">{page.error ?? compile.error ?? retryPaper.error ?? synthesize.error ?? data.page.job?.error ?? data.paperJob?.error}</ActionStatus>}</FeedbackMotion>
+    <FeedbackMotion>{(page.error || compile.error || retryPaper.error || synthesize.error || prepareAssistant.error || data.page.job?.error || data.paperJob?.error) &&
+      <ActionStatus state="error">{page.error ?? compile.error ?? retryPaper.error ?? synthesize.error ?? prepareAssistant.error ?? data.page.job?.error ?? data.paperJob?.error}</ActionStatus>}</FeedbackMotion>
     <InspectorPane open={historyOpen} overlay anchorRef={inspectionAnchor} returnFocusRef={historyTrigger}
       title="修订历史" testId="wiki-revision-inspector" onClose={() => {if (!pending) setHistoryOpen(() => false);}}>
       <WikiRevisionInspector key={data.page.revision} client={client} projectId={projectId} pageId={pageId} currentRevision={data.page.revision}
@@ -109,13 +111,9 @@ export function WikiPageDetail({client, projectId, pageId, writable, onAskAssist
         {writable && section.owner === 'assistant' && section.status === 'stale' && <button className={button} disabled={pending}
           onClick={() => {void mutate(() => synthesize.run(data, section.id));}}>更新此助手章节</button>}
         {writable && onAskAssistant && data.page.kind !== 'source' && section.owner !== 'human' && Boolean(section.paperKnowledgeSources?.length) &&
-          <button className={button} disabled={pending} onClick={() => onAskAssistant(
-            `请为此 Wiki 章节补充新论文来源。当前操作上下文：${JSON.stringify({projectId, pageId,
-              sectionIds: [section.id], expectedRevision: data.page.revision, expectedBasisDigest: data.basisDigest,
-              existingPaperKnowledgeSources: section.paperKnowledgeSources})}。先用 research_wiki_read_content（view=page）核对当前修订，读取相关新论文已发布的科研知识代次；` +
-            '若来源或目标不明确，先询问我。调用 research_wiki_update_sources 仅更新此节的 paperKnowledgeSources，保留人工章节和历史修订。' +
-            '依据更新收据中的最新 revision 与 basisDigest 调用 research_wiki_resynthesize，仅重建此节。展示原始来源、未解决问题与未人工审核状态。'
-          )}>用新论文更新此节</button>}
+          <button type="button" className={button} disabled={locked || page.status !== 'ready'} onClick={() => {void handoff({
+            projectId, pageId, sectionId: section.id, expectedRevision: data.page.revision, action: 'update_sources'
+          });}}>用新论文更新此节</button>}
         {section.scientificExplanation ? <>
           <WikiScientificExplanation client={client} projectId={projectId} explanation={section.scientificExplanation}
             current={section.status === 'current'} sourceReady={page.status === 'ready'}/>

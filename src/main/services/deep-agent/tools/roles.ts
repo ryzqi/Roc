@@ -72,7 +72,7 @@ function named(id: string, namespace: Namespace, names: readonly string[], effec
 function domain(id: string, domains: readonly string[], explanation: string): ToolRoleRule {
   return { id, selector: { kind: 'domains', domains }, effects: readEffects, explanation };
 }
-const basicRead = named('basic_read', 'builtin', ['ls', 'read_file', 'glob', 'grep', 'read_context_artifact', 'tool_search'], ['none'],
+const basicRead = named('basic_read', 'builtin', ['ls', 'read_file', 'glob', 'grep', 'read_context_artifact', 'select_tools'], ['none'],
   'Read supplied context, workspace files and this role\'s allowed tool cards; excludes delegation, todo writes, shell, network and research tools.');
 const projectRead = named('project_context', 'research', ['research_project_status', 'research_inspect_workflow', 'research_list_artifacts', 'research_read_artifact', 'research_batch_read'], ['none'],
   'Inspect project status and artifacts.');
