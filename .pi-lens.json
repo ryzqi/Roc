@@ -1,5 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/apmantza/pi-lens/master/docs/schema/pi-lens-config-v1.json",
+  "maxProjectFiles": 5000,
   "ignore": [
     "resources/builtin-skills/**",
     "resources/research-runtime/**",
