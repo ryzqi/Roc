@@ -320,7 +320,7 @@ export function FileSidebarPanel({
     const removed = (path: string | null) => path === relativePath || path?.startsWith(`${relativePath}/`);
     if (removed(previewPath)) closePreview();
     if (removed(revealPath)) setRevealPath(null);
-    workspaceDirectoryIndex(client, workspace)?.invalidate(relativePath);
+    workspaceDirectoryIndex(client, workspace)?.invalidate(relativePath, {deleted: true});
     onFileDeleted?.(relativePath);
   };
 

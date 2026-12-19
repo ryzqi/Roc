@@ -148,13 +148,6 @@ export function LatexPanel(): React.JSX.Element {
     { label: '扫描文稿文件' }
   );
 
-  // Retained editors keep their draft and preview while hidden. Only directory
-  // metadata sleeps; selecting the view again restores the key and rereads the
-  // shared index, which the sidebar may have invalidated in the meantime.
-  useEffect(() => {
-    if (!active) return;
-    return directoryIndex?.subscribe(fileRead.reload);
-  }, [active, directoryIndex, fileRead.reload]);
   const refreshFiles = useCallback(() => directoryIndex?.invalidate(), [directoryIndex]);
   const files = {...fileRead, reload: refreshFiles};
 
@@ -270,6 +263,28 @@ export function LatexPanel(): React.JSX.Element {
   const onSelect = (path: string | null): void => {
     if (path !== selectedPath) requestLeave(() => selectFile(path));
   };
+
+  // A successful sidebar deletion is authoritative, unlike an incomplete scan.
+  // Retained editors still consume deletions while hidden, but do not scan there.
+  useEffect(() => directoryIndex?.subscribe((_directories, deletedPath) => {
+    if (deletedPath !== null) {
+      const removed = (path: string): boolean => path === deletedPath || path.startsWith(`${deletedPath}/`);
+      setOpenedFiles(current => {
+        if (current.workspacePath !== scope.workspacePath) return current;
+        const remaining = current.entries.filter(file => !removed(file.path));
+        return remaining.length === current.entries.length ? current : {...current, entries: remaining};
+      });
+      if (selectedPath !== null && removed(selectedPath)) {
+        setPdfPreview(null);
+        setPreviewOpen(false);
+        if (dirtyRef.current) {
+          setNote('文件已删除，未保存的修改仍保留。保存可重新创建文件。');
+          requestLeave(() => selectFile(null));
+        } else selectFile(null);
+      }
+    }
+    if (active) fileRead.reload();
+  }), [active, directoryIndex, fileRead.reload, scope.workspacePath, selectedPath, requestLeave, selectFile]);
 
   useEffect(() => {
     if (!selected || scope.workspacePath === null || save.pending || compiling || creatingFile) return;

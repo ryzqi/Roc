@@ -16,7 +16,7 @@ export function planChangedDirectories(changedPath: string | null, cached: Itera
 }
 
 type Listing = Promise<IpcLikeResult<FileTreeResult>>;
-type Listener = (directories: ReadonlySet<string>) => void;
+type Listener = (directories: ReadonlySet<string>, deletedPath: string | null) => void;
 
 /** Shared only while a workspace consumer is mounted; no file contents are cached. */
 export class WorkspaceDirectoryIndex {
@@ -41,15 +41,15 @@ export class WorkspaceDirectoryIndex {
     return listing;
   }
 
-  invalidate(changedPath: string | null = null): void {
-    this.invalidatePaths([changedPath]);
+  invalidate(changedPath: string | null = null, options: {deleted?: boolean} = {}): void {
+    this.invalidatePaths([changedPath], options.deleted ? changedPath : null);
   }
 
-  private invalidatePaths(paths: Iterable<string | null>): void {
+  private invalidatePaths(paths: Iterable<string | null>, deletedPath: string | null = null): void {
     const targets = new Set<string>();
     for (const path of paths) for (const target of planChangedDirectories(path, this.listings.keys())) targets.add(target);
     for (const target of targets) this.listings.delete(target);
-    for (const listener of this.listeners) listener(targets);
+    for (const listener of this.listeners) listener(targets, deletedPath);
   }
 
   subscribe(listener: Listener): () => void {

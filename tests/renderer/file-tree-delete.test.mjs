@@ -7,6 +7,7 @@ import { build } from 'esbuild';
 import electronPath from 'electron';
 import { _electron, expect } from './fixtures/electron.mjs';
 import { buildViteRenderer } from './fixtures/build-vite-renderer.mjs';
+import { choiceByLabel, chooseOption } from './fixtures/choose-option.mjs';
 
 let directory, workspace, artifactDirectory, app, page;
 const errors = [];
@@ -35,13 +36,15 @@ before(async () => {
     import {flushSync} from 'react-dom';
     import {LazyMotion, domMax, MotionConfig} from 'motion/react';
     import {FileSidebarPanel} from './src/renderer/canvas/files/FileSidebarPanel';
+    import {LatexPanel} from './src/renderer/latex/LatexPanel';
+    import {WorkspaceScopeProvider} from './src/renderer/app/workspace-scope';
     import {WindowChrome} from './src/renderer/shell/WindowChrome';
     const client = {api: window.roc};
     const workspace = ${JSON.stringify(workspace)};
     window.deleted = [];
     window.gitOpened = 0;
-    function Harness({writable}) {
-      const [selected, setSelected] = useState('notes.md');
+    function Harness({writable, writing, initialFile}) {
+      const [selected, setSelected] = useState(writing ? initialFile : 'notes.md');
       window.selected = selected;
       return <main style={{display:'flex',flexDirection:'column',height:'100%'}}>
         <WindowChrome projectName="文件删除验证" projectId="delete-test" projects={[]}
@@ -50,18 +53,24 @@ before(async () => {
           onToggleAssistant={()=>{}} assistantRunning={false} onOpenGit={()=>window.gitOpened++}
           onOpenManagement={()=>{}} branchLabel="main" gitChangeCount={2}
           layoutPreset="research" onChangePreset={()=>{}} />
-        <div style={{width:260,flex:1,minHeight:0}}>
-          <FileSidebarPanel client={client} workspacePathKey={workspace} projectId="delete-test"
-            writable={writable} openFile={selected} onOpenFile={setSelected}
-            onFileDeleted={path=>{window.deleted.push(path);setSelected(null);}} />
+        <div style={{display:'flex',flex:1,minHeight:0}}>
+          <div style={{width:260,flexShrink:0}}>
+            <FileSidebarPanel client={client} workspacePathKey={workspace} projectId="delete-test"
+              writable={writable} openFile={selected} onOpenFile={setSelected}
+              onFileDeleted={path=>{window.deleted.push(path);if(selected===path||selected?.startsWith(path+'/'))setSelected(null);}} />
+          </div>
+          {writing ? <WorkspaceScopeProvider value={{client,projectId:'delete-test',workspacePath:workspace,
+            writable,workspaceStatus:'bound',workspaceError:null,openFile:selected,rebindWorkspace:()=>{}}}>
+            <div style={{flex:1,minWidth:0}}><LatexPanel /></div>
+          </WorkspaceScopeProvider> : null}
         </div>
       </main>;
     }
     const root = createRoot(document.getElementById('root'));
     let key = 0;
-    window.mount = (writable = true) => flushSync(() => root.render(
+    window.mount = (writable = true, writing = false, initialFile = 'main.tex') => flushSync(() => root.render(
       <MotionConfig reducedMotion="always"><LazyMotion features={domMax} strict>
-        <Harness key={++key} writable={writable} />
+        <Harness key={++key} writable={writable} writing={writing} initialFile={initialFile} />
       </LazyMotion></MotionConfig>
     ));
     window.mount();
@@ -93,7 +102,7 @@ before(async () => {
         if (request.trashDirectoryInWorkspace) {
           return service.trashDirectory(request.relativePath, request.trashDirectoryInWorkspace, path => {
             if (global.failTrash) throw new Error('Trash unavailable');
-            return require('node:fs/promises').rename(path, workspacePath + '-trash');
+            return require('node:fs/promises').rename(path, global.writingTrash ?? workspacePath + '-trash');
           });
         }
         return service.deleteFile(request.relativePath);
@@ -249,6 +258,77 @@ test('directory shortcut moves the entire subtree to trash only after confirmati
   await assert.rejects(access(join(workspace, 'nested')), {code: 'ENOENT'});
   assert.equal(await readFile(join(`${workspace}-trash`, 'child', 'draft.md'), 'utf8'), 'draft');
   assert.equal(await page.evaluate(() => window.deleted.at(-1)), 'nested');
+});
+
+test('deleting the open manuscript refreshes the writing editor and compile candidates', async () => {
+  await writeFile(join(workspace, 'main.tex'), 'Manuscript that will be deleted.');
+  await page.evaluate(() => window.mount(true, true));
+  await expect(page.getByTestId('production-latex-content')).toHaveText('Manuscript that will be deleted.');
+  await page.getByTestId('file-tree-row-main.tex').click({button: 'right'});
+  await chooseFileMenu('delete');
+  await page.getByTestId('file-delete-confirm-confirm').click();
+  await expect(page.getByTestId('file-tree-row-main.tex')).toHaveCount(0);
+  await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
+  await assert.rejects(access(join(workspace, 'main.tex')), {code: 'ENOENT'});
+  await expect(page.getByTestId('production-latex-file-main.tex')).toHaveCount(0);
+  await expect(page.getByTestId('production-latex-editor')).toHaveCount(0);
+  await expect(page.getByTestId('production-latex-content')).toHaveCount(0);
+  await expect(page.getByTestId('writing-compile')).toBeDisabled();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.screenshot({path: join(artifactDirectory, 'deleted-main-tex.png')});
+  await page.evaluate(() => window.mount());
+});
+
+test('deleting a dirty manuscript preserves its draft until the user discards it', async () => {
+  await writeFile(join(workspace, 'main.tex'), 'Saved manuscript.');
+  await page.evaluate(() => window.mount(true, true));
+  const editor = page.getByTestId('production-latex-content');
+  await expect(editor).toHaveText('Saved manuscript.');
+  await editor.fill('Unsaved manuscript to preserve.');
+  await page.getByTestId('file-tree-row-main.tex').click({button: 'right'});
+  await chooseFileMenu('delete');
+  await page.getByTestId('file-delete-confirm-confirm').click();
+  await expect(page.getByTestId('file-tree-row-main.tex')).toHaveCount(0);
+  await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
+  const guard = page.getByTestId('latex-unsaved');
+  await expect(guard).toBeVisible();
+  await expect(editor).toHaveText('Unsaved manuscript to preserve.');
+  await expect(page.getByTestId('production-latex-file-main.tex')).toHaveCount(0);
+  await expect(page.getByTestId('writing-compile')).toBeDisabled();
+  await page.screenshot({path: join(artifactDirectory, 'deleted-dirty-main-tex.png')});
+  await guard.getByRole('button', {name: '放弃修改', exact: true}).click();
+  await expect(page.getByTestId('production-latex-editor')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await assert.rejects(access(join(workspace, 'main.tex')), {code: 'ENOENT'});
+  await page.evaluate(() => window.mount());
+});
+
+test('deleting a manuscript directory removes remembered compile files but keeps unrelated drafts', async () => {
+  await mkdir(join(workspace, 'draft'), {recursive: true});
+  await writeFile(join(workspace, 'draft', 'main.tex'), 'Nested manuscript.');
+  await writeFile(join(workspace, 'references.bib'), 'Saved references.');
+  await app.evaluate((_electron, path) => {global.writingTrash = path;}, join(directory, 'writing-trash'));
+  await page.evaluate(() => window.mount(true, true, 'draft/main.tex'));
+  const editor = page.getByTestId('production-latex-content');
+  await expect(editor).toHaveText('Nested manuscript.');
+  await chooseOption(choiceByLabel(page, '选择文稿文件'), 'references.bib');
+  await expect(editor).toHaveText('Saved references.');
+  await editor.fill('Unsaved references to keep.');
+  await page.getByTestId('file-tree-row-draft').click({button: 'right'});
+  await chooseFileMenu('delete', '删除目录…');
+  await page.getByTestId('file-delete-confirm-confirm').click();
+  await expect(page.getByTestId('file-tree-row-draft')).toHaveCount(0);
+  await expect(page.getByTestId('file-delete-confirm-panel')).toHaveCount(0);
+  await expect(page.getByTestId('production-latex-file-draft/main.tex')).toHaveCount(0);
+  await expect(page.getByTestId('writing-compile')).toBeDisabled();
+  await expect(editor).toHaveText('Unsaved references to keep.');
+  await expect(page.getByTestId('latex-dirty-indicator')).toHaveText('未保存');
+  await expect(page.getByTestId('latex-unsaved')).toHaveCount(0);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  assert.equal(await readFile(join(directory, 'writing-trash', 'main.tex'), 'utf8'), 'Nested manuscript.');
+  await page.screenshot({path: join(artifactDirectory, 'deleted-manuscript-directory.png')});
+  await app.evaluate(() => {global.writingTrash = null;});
+  await page.evaluate(() => window.mount());
 });
 
 test('Git button stays borderless, keyboard accessible and functional in both themes', async () => {
