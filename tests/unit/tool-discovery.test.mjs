@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { setImmediate as immediate } from 'node:timers/promises';
 import { build } from 'esbuild';
+import {frozenV1SourcePlugin} from '../../evaluation/lib/tool-exposure/frozen-v1-source.mjs';
 
 let directory;
 let api;
@@ -16,7 +17,7 @@ before(async () => {
     export * from './src/main/services/deep-agent/tools/catalog';
     export * from './src/main/services/deep-agent/tools/discovery';
     export * from './src/main/services/deep-agent/tools/planning';
-  `, resolveDir: process.cwd() }, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent' });
+  `, resolveDir: process.cwd() }, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent', plugins: [frozenV1SourcePlugin()] });
   api = await import(outfile);
 });
 after(() => { if (directory) rmSync(directory, { recursive: true, force: true }); });
@@ -25,6 +26,7 @@ after(() => { if (directory) rmSync(directory, { recursive: true, force: true })
 function catalog(specs = [{}]) {
   const tools = specs.map((spec, index) => ({
     canonicalIdentity: `fixture:${spec.name ?? `tool_${index}`}`, modelVisibleName: spec.name ?? `tool_${index}`,
+    toolVersion: 'retrieval-baseline-fixture-v1',
     provenance: { kind: 'builtin', source: 'roc' }, executionScopes: spec.scopes ?? ['main', 'subagent'],
     riskLevel: 'low', effectClass: spec.effect ?? 'none', approvalPolicy: { kind: 'none' },
     idempotencyStrategy: 'none', resourceScope: spec.scope ?? 'app'

@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,9 +6,8 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 import { hash, sha256 } from '../common.mjs';
-import { loadInventoryRuntime, repositoryRoot } from './runtime.mjs';
-import { generateToolInventory, registeredTools } from './inventory.mjs';
-import { compileScenario, createMcpFixture, inventoryScenarios } from './fixtures.mjs';
+import { repositoryRoot } from './runtime.mjs';
+import {loadFrozenV1Evaluation, frozenV1Commit} from './frozen-v1-source.mjs';
 
 export const taskRoot = new URL('../../tasks/tool-exposure/', import.meta.url);
 
@@ -76,8 +74,8 @@ export async function loadFrozenRegexStrategy() {
   }
 }
 
-// The generated task schema describes the actual child roles, even within one
-// manifest. Every other tool must have a single stable registered definition.
+// task roles and select_tools groups vary with the actual bound scope/authority.
+// Keep every observed schema version; all other definitions must stay stable.
 export function captureRuntimeImplementations(implementations, tools, api) {
   for (const tool of tools) {
     const inputSchema = api.normalizeToolSchema(tool.schema);
@@ -90,7 +88,7 @@ export function captureRuntimeImplementations(implementations, tools, api) {
         'mcpContract', 'modelMetadataSource', 'toolCatalog', 'outputSchema'
       ].flatMap(key => tool.metadata?.[key] === undefined ? [] : [[key, tool.metadata[key]]]))) };
     const versions = implementations.get(tool.name) ?? new Map();
-    if (tool.name !== 'task' && versions.size && !versions.has(record.schemaHash)) {
+    if (!['task', 'select_tools'].includes(tool.name) && versions.size && !versions.has(record.schemaHash)) {
       throw new Error(`benchmark_runtime_schema_drift:${tool.name}`);
     }
     const previous = versions.get(record.schemaHash);
@@ -100,77 +98,15 @@ export function captureRuntimeImplementations(implementations, tools, api) {
   }
 }
 
-// Reuse A's actual factory/ToolNode inspection, capturing descriptions without
-// building a second registry, tool assembly path, or usage ledger.
+// The original A–E corpus is a historical V1 experiment, not V2 acceptance.
 export async function createBenchmarkEnvironment() {
-  const runtime = await loadInventoryRuntime();
+  const module = await loadFrozenV1Evaluation('evaluation/lib/tool-exposure/benchmark-runtime.mjs', repositoryRoot);
   try {
-    const implementations = new Map();
-    const inventory = await generateToolInventory({ ...runtime.api, buildDeepAgent(input) {
-      const result = runtime.api.buildDeepAgent(input);
-      captureRuntimeImplementations(implementations, registeredTools(result.agent), runtime.api);
-      return result;
-    } });
-    const definitions = [...implementations.values()].flatMap(versions => [...versions.values()])
-      .sort((a, b) => a.name.localeCompare(b.name) || a.schemaHash.localeCompare(b.schemaHash));
-    const schemaVersions = inventory.catalog.flatMap(entry => (entry.schemaVariants ?? [entry]).map(schema => {
-      const implementation = implementations.get(entry.name)?.get(schema.schemaHash);
-      const registered = inventory.scenarios.some(scenario => scenario.agents.some(agent => agent.tools.some(tool =>
-        tool.name === entry.name && tool.registered && tool.schemaHash === schema.schemaHash)));
-      if ((registered && !implementation) || runtime.api.hashToolInput(schema.inputSchema) !== schema.schemaHash ||
-          (implementation && hash(schema.inputSchema) !== hash(implementation.inputSchema))) {
-        throw new Error(`benchmark_runtime_schema_missing:${entry.name}:${schema.schemaHash}`);
-      }
-      return { name: entry.name, schemaHash: schema.schemaHash, inputSchema: schema.inputSchema,
-        registered, definitionHash: implementation ? hash(implementation) : null };
-    })).sort((a, b) => a.name.localeCompare(b.name) || a.schemaHash.localeCompare(b.schemaHash));
-    const mcp = createMcpFixture(runtime.api);
-    const scenarios = inventoryScenarios(runtime.api.chatRunModeSchema.options);
-    const manifests = new Map(inventory.scenarios.map(scenario => {
-      const manifest = compileScenario(runtime.api, scenarios.find(item => item.id === scenario.id), mcp);
-      if (manifest.manifestHash !== scenario.manifestHash) throw new Error('benchmark_manifest_drift');
-      return [scenario.id, manifest];
-    }));
-    const planBlocked = new Set(runtime.api.PLAN_MODE_BLOCKED_TOOL_NAMES);
-    const provenance = {
-      evidenceClass: 'runtime-engineering', sourceCommit: execFileSync('git', ['rev-parse', 'HEAD'],
-        { cwd: repositoryRoot, encoding: 'utf8' }).trim(),
-      inventoryHash: hash(inventory), implementationHash: hash(definitions), schemaVersions,
-      packageVersions: inventory.provenance.packageVersions,
-      fixtureSource: inventory.provenance.fixtureSource, liveConnections: false,
-      unsupported: inventory.coverage.unsupported,
-      schemaBytesMeaning: 'UTF-8 JSON bytes of function definitions including actual descriptions and normalized input schemas; not tokens'
-    };
-    return {
-      provenance, inventory,
-      getContext(task) {
-        const scenario = inventory.scenarios.find(item => item.id === task.scenario);
-        const agent = scenario?.agents.find(item => item.name === task.agent);
-        if (!agent) throw new Error(`benchmark_scenario_or_agent_unsupported:${task.scenario}:${task.agent}`);
-        const manifest = manifests.get(scenario.id);
-        const excluded = [], candidates = [];
-        for (const state of agent.tools) {
-          const reason = !state.authorized ? 'not_authorized' : !state.registered ? 'not_registered'
-            : scenario.runtimeMode === 'plan' && planBlocked.has(state.name) ? 'plan_blocked' : null;
-          if (reason) { excluded.push({ name: state.name, reason }); continue; }
-          const implementation = implementations.get(state.name)?.get(state.schemaHash);
-          const entry = inventory.catalog.find(tool => tool.name === state.name);
-          const schema = (entry?.schemaVariants ?? (entry ? [entry] : [])).find(version => version.schemaHash === state.schemaHash);
-          if (!implementation || !schema || hash(schema.inputSchema) !== hash(implementation.inputSchema)) {
-            throw new Error(`benchmark_runtime_schema_missing:${state.name}`);
-          }
-          const contract = manifest.tools.find(tool => tool.modelVisibleName === state.name);
-          candidates.push({ name: state.name, schemaHash: state.schemaHash, contract,
-            runtimeMetadata: implementation.runtimeMetadata,
-            definition: { type: 'function', function: { name: state.name,
-              description: implementation.description, parameters: implementation.inputSchema } } });
-        }
-        return { candidates, context: { manifest, manifestHash: manifest.manifestHash,
-          scope: agent.scope, mode: scenario.runtimeMode, agent: agent.name,
-          filesystemPermissions: agent.filesystemPermissions ?? [], excluded, mcp: scenario.mcp,
-          skippedCapabilities: scenario.skippedCapabilities } };
-      },
-      dispose: runtime.dispose
-    };
-  } catch (error) { await runtime.dispose(); throw error; }
+    const environment = await module.api.createBenchmarkEnvironment();
+    environment.provenance.frozenV1Commit = frozenV1Commit;
+    environment.provenance.boundary = 'Historical V1 A–E factories and tool contracts, loaded from Git; never shipped as a runtime fallback.';
+    const dispose = environment.dispose;
+    environment.dispose = async () => { try { await dispose(); } finally { await module.dispose(); } };
+    return environment;
+  } catch (error) { await module.dispose(); throw error; }
 }

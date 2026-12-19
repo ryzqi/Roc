@@ -94,10 +94,11 @@ test('runtime policy rejects input and output drift without changing frozen auth
     runtime('lookup', { metadata: { outputSchema: { type: 'string' } } })]) {
     const policy = api.createEffectiveToolPolicy(frozen, 'main', 'task');
     const catalog = policy.bindRuntimeTools([runtime()]);
-    assert.equal(policy.bindRuntimeTools([runtime()]).catalogVersion, catalog.catalogVersion);
+    assert.deepEqual(policy.bindRuntimeTools([runtime()]), catalog);
+    assert.deepEqual(policy.describeTool('lookup'), {...catalog.get('lookup'), exposureReason: 'fixed_group'});
     assert.throws(() => policy.bindRuntimeTools([changed]), /tool_catalog_runtime_drift:lookup/);
     assert.equal(JSON.stringify(frozen), before);
-    assert.equal(policy.describeTool('lookup').catalogVersion, catalog.catalogVersion);
+    assert.equal(policy.describeTool('lookup'), undefined, 'failed binding cannot retain a stale observation');
   }
 });
 
@@ -112,34 +113,37 @@ test('catalog changes block resumed revisions and actual usage receipts retain t
         VALUES ('run','thread',1,'Catalog','running','2026-11-03','{}','chat');
     `);
     const ledger = new api.RunUsageLedger(db);
-    const authority = manifest([policy('lookup'), policy('tool_search')]);
-    const effective = api.createEffectiveToolPolicy(authority, 'main', 'task');
-    const definition = runtime();
-    const definitions = [definition, effective.createSearchTool()];
-    const catalog = effective.bindRuntimeTools(definitions);
-    const frozen = { toolCatalog: api.describeToolCatalog(catalog) };
+    const authority = manifest([policy('read_file'), policy('select_tools')]);
+    const effective = api.createEffectiveToolPolicy(authority, 'main', 'run', {initialGroup: 'known_file'});
+    const definition = runtime('read_file');
+    const definitions = [definition, effective.createSelectToolsTool()];
+    effective.bindRuntimeTools(definitions);
+    const frozen = { tools: definitions.map(value => ({name: value.name, ...effective.describeTool(value.name)})),
+      toolGroups: effective.describeDiscovery() };
     const revision = ledger.freezeRevision('run', frozen);
     assert.equal(ledger.freezeRevision('run', JSON.parse(JSON.stringify(frozen))), revision);
-    const changed = api.createToolCatalog(manifest(), [runtime('lookup', { schema: z.object({ query: z.number() }) })]);
-    assert.throws(() => ledger.freezeRevision('run', { toolCatalog: api.describeToolCatalog(changed) }), /run_harness_revision_changed/);
+    const changed = structuredClone(frozen);
+    changed.tools[0].schemaHash = 'b'.repeat(64);
+    assert.throws(() => ledger.freezeRevision('run', changed), /run_harness_revision_changed/);
     const limits = { policyVersion: 1, contextWindowTokens: 1000, maxOutputTokens: 250 };
     const observer = new api.RunUsageObserver(ledger, 'run', limits, revision);
     const usage = api.createRunUsageMiddleware(ledger, 'run', limits, observer, undefined, undefined, undefined, undefined, effective);
     const exposure = api.createRocToolExposureMiddleware(effective);
-    await exposure.wrapModelCall({ tools: definitions, messages: [new HumanMessage('lookup')],
+    await exposure.wrapModelCall({ tools: definitions, messages: [new HumanMessage('read_file')],
       systemMessage: new SystemMessage('system'), runtime: {} }, request => usage.wrapModelCall(request, async () => new AIMessage('ready')));
-    await usage.wrapToolCall({ tool: definition, runtime: {}, toolCall: { id: 'lookup-call', name: 'lookup', args: { query: 'test' } } },
+    await usage.wrapToolCall({ tool: definition, runtime: {}, toolCall: { id: 'lookup-call', name: 'read_file', args: { query: 'test' } } },
       async () => new ToolMessage({ tool_call_id: 'lookup-call', content: 'found' }));
     const rows = db.prepare('SELECT kind,envelope_json FROM agent_calls ORDER BY rowid').all();
     assert.deepEqual(rows.map(row => row.kind), ['model', 'tool']);
-    const observation = effective.describeTool('lookup');
+    const observation = effective.describeTool('read_file');
     for (const row of rows) {
       const envelope = JSON.parse(row.envelope_json);
-      const actual = row.kind === 'model' ? envelope.visibleTools.find(t => t.name === 'lookup') : envelope;
+      const actual = row.kind === 'model' ? envelope.visibleTools.find(t => t.name === 'read_file') : envelope;
       for (const [key, value] of Object.entries(observation)) assert.deepEqual(actual[key], value, key);
       if (row.kind === 'model') {
         assert.deepEqual(envelope.toolDiscovery, effective.describeDiscovery());
-        assert.equal(envelope.toolDiscovery.clauses[0].confidence, 'exact');
+        assert.equal(envelope.toolDiscovery.mode, 'groups');
+        assert.equal(envelope.toolDiscovery.group, 'known_file');
       }
     }
   } finally { db.close(); }
@@ -169,12 +173,14 @@ test('binds actual runtime descriptors and derives every permission field solely
   assert.equal(descriptor.schemaHash, api.normalizeCatalogToolSchema(tool.schema).hash);
 });
 
-test('does not fill legacy optional contracts with invented tool or reconciliation versions', () => {
+test('rejects legacy missing tool versions and does not invent optional reconciliation contracts', () => {
   const authority = policy();
   delete authority.toolVersion;
-  delete authority.reconcileStrategy;
-  const descriptor = api.createToolCatalog(manifest([authority]), [runtime()]).descriptors[0];
-  assert.equal(Object.hasOwn(descriptor, 'toolVersion'), false);
+  assert.throws(() => api.createToolCatalog(manifest([authority]), [runtime()]), /toolVersion/);
+  const current = policy();
+  delete current.reconcileStrategy;
+  const descriptor = api.createToolCatalog(manifest([current]), [runtime()]).descriptors[0];
+  assert.equal(descriptor.toolVersion, current.toolVersion);
   assert.equal(Object.hasOwn(descriptor, 'reconcileStrategy'), false);
   assert.deepEqual(descriptor.exemplars, []);
 });
@@ -435,31 +441,28 @@ test('real research factories normalize successfully and expose evidence-backed 
   assert.doesNotThrow(() => api.validateToolDependencyGraph(catalog));
   const domains = new Set(catalog.cards.map(card => card.domain));
   for (const domain of ['literature', 'wiki', 'evidence', 'writing', 'stage', 'review']) assert.ok(domains.has(domain));
-  const card = name => api.getToolDescriptor(catalog, `research:research_${name}`);
+  const card = name => api.getToolDescriptor(catalog, `research:${name}`);
   for (const [name, prior] of [
-    ['read_literature_search', 'search_literature'], ['wiki_read_content', 'wiki_search'],
-    ['validate_scientific_evidence', 'read_scientific_context'], ['inspect_writing', 'read_artifact'],
-    ['cancel_stage_run', 'project_status'], ['review_cancel_query', 'review_get_query']
-  ]) assert.ok(card(name).prerequisites.includes(`research:research_${prior}`));
-  assert.deepEqual(card('add_literature').prerequisites, []);
-  const consolidated = new Set(['research_wiki_search_science', 'research_project_status', 'research_inspect_workflow', 'research_literature_status']);
-  for (const card of catalog.cards) {
-    if (consolidated.has(card.name)) {
-      assert.ok(card.exemplars.length > 0);
-      assert.equal(card.outputContractStatus, 'declared');
-    } else {
-      assert.equal(card.exemplars.length, 0);
-      const runtime = runtimeTools.find(tool => tool.name === card.name);
-      assert.equal(card.outputContractStatus, runtime.metadata?.outputSchema ? 'declared' : 'unknown');
-    }
+    ['research_read_literature_search', 'research_search_literature'],
+    ['wiki_read', 'wiki_search'],
+    ['research_validate_scientific_evidence', 'read_evidence_context'],
+    ['research_inspect_writing', 'artifact_read']
+  ]) assert.ok(card(name).prerequisites.includes(`research:${prior}`));
+  assert.deepEqual(card('research_add_literature').prerequisites, []);
+  for (const descriptor of catalog.cards) {
+    const runtime = runtimeTools.find(tool => tool.name === descriptor.name);
+    assert.equal(descriptor.outputContractStatus, runtime.metadata?.outputSchema ? 'declared' : 'unknown');
   }
-  for (const name of ['search_literature', 'read_literature_search', 'search_scientific_knowledge',
-    'read_scientific_context', 'validate_scientific_evidence', 'prepare_writing_context', 'list_artifacts']) {
+  for (const name of ['research_search_literature', 'research_read_literature_search', 'research_search_scientific_knowledge',
+    'read_evidence_context', 'research_validate_scientific_evidence', 'research_prepare_writing_context', 'artifact_read']) {
     assert.equal(card(name).outputContract.status, 'declared');
     assert.equal(card(name).discoverySource, 'runtime.metadata.toolCatalog');
   }
-  const selected = api.createToolCatalog(manifest([policies.find(p => p.modelVisibleName === 'research_wiki_read_content')]),
-    [runtimeTools.find(t => t.name === 'research_wiki_read_content')]);
+  for (const name of ['research_inspect_workflow', 'research_cancel_stage_run', 'research_review_cancel_query']) {
+    assert.equal(card(name), undefined, 'retired entry cannot be reinstated by catalog metadata');
+  }
+  const selected = api.createToolCatalog(manifest([policies.find(p => p.modelVisibleName === 'wiki_read')]),
+    [runtimeTools.find(t => t.name === 'wiki_read')]);
   assert.equal(selected.cards.length, 1);
   assert.throws(() => api.validateToolDependencyGraph(selected), /tool_catalog_dependency_unknown/);
 });

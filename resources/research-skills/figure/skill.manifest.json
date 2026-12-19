@@ -6,7 +6,7 @@
   "description": "用可复现代码设计有证据支持的科研图稿。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "e8576f94c2395e5d793a15e8a7dc11aeb906e2e9cf5b7c823b5008550d1a3bff"
+    "hash": "475f11f7eb2dc9cddf6c190d619f28530f08d56a8710c60052ea0c5d95696bdb"
   },
   "references": [],
   "license": {
@@ -20,7 +20,7 @@
     "kind": "project",
     "origin": "Roc/resources/research-skills/figure",
     "revision": "s05-1.2.0",
-    "hash": "e8576f94c2395e5d793a15e8a7dc11aeb906e2e9cf5b7c823b5008550d1a3bff"
+    "hash": "475f11f7eb2dc9cddf6c190d619f28530f08d56a8710c60052ea0c5d95696bdb"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",
@@ -69,7 +69,7 @@
     },
     {
       "path": "shared/production-readiness.md",
-      "hash": "47cdd875e9796cc4312c8605f0a759a7f7912e8fcb07a92bb0bb5ceed3742089",
+      "hash": "31aa1bee075e095b239cdfcccc58961ca2c71e7f9f3f4cb799406e48b42b1db8",
       "license": {
         "id": "LicenseRef-Roc-Internal",
         "resource": {

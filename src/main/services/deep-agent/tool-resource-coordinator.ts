@@ -552,9 +552,9 @@ async function resolveFileClaim(
 ): Promise<{ claim: ToolAdmissionResourceClaim; verify: () => Promise<void> } | null> {
   const name = input.policy.modelVisibleName;
   if (input.policy.canonicalIdentity !== `builtin:${name}` ||
-      !['read_file', 'write_file', 'edit_file', 'delete_file'].includes(name)) return null;
-  if (input.args === null || typeof input.args !== 'object' || Array.isArray(input.args)) return null;
-  const filePath = Reflect.get(input.args, 'file_path');
+      !['read_file', 'write_file', 'edit_file', 'delete'].includes(name)) return null;
+  if (input.args === null || typeof input.args !== 'object' || Array.isArray(input.args) || !('file_path' in input.args)) return null;
+  const filePath = input.args.file_path;
   if (typeof filePath !== 'string' || !filePath.startsWith('/workspace/') ||
       !normalizeRocFileToolPath(filePath).ok) return null;
   const requestedPath = resolve(workspacePath, filePath.slice('/workspace/'.length));

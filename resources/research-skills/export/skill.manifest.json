@@ -6,7 +6,7 @@
   "description": "核查已批准文稿、图稿、来源与可复现材料的完整性。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "fa8c57748568b83c1283d0f10958f6cc1ee6dc0598b9621bc6fd95420ff1a06a"
+    "hash": "ac5a1160d3d91f5bda92db7911d2c0999b4261c6d855321818805eb9959a9b5a"
   },
   "references": [],
   "license": {
@@ -20,7 +20,7 @@
     "kind": "project",
     "origin": "Roc/resources/research-skills/export",
     "revision": "s05-1.2.0",
-    "hash": "fa8c57748568b83c1283d0f10958f6cc1ee6dc0598b9621bc6fd95420ff1a06a"
+    "hash": "ac5a1160d3d91f5bda92db7911d2c0999b4261c6d855321818805eb9959a9b5a"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",
@@ -70,7 +70,7 @@
     },
     {
       "path": "shared/production-readiness.md",
-      "hash": "47cdd875e9796cc4312c8605f0a759a7f7912e8fcb07a92bb0bb5ceed3742089",
+      "hash": "31aa1bee075e095b239cdfcccc58961ca2c71e7f9f3f4cb799406e48b42b1db8",
       "license": {
         "id": "LicenseRef-Roc-Internal",
         "resource": {

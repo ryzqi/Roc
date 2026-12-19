@@ -10,7 +10,9 @@ before(async () => {
   directory = await mkdtemp(join(process.cwd(), '.runtime/tmp/p5-agent-literature-'));
   const outfile = join(directory, 'fixture.mjs');
   await build({stdin: {contents: `
-    export {createLiteratureTools, createLiteratureProcessingTools, literatureProcessingToolNames} from './src/main/plugins/agent/literature-tools';
+    export {createLiteratureTools, createLiteratureProcessingTools} from './src/main/plugins/agent/literature-tools';
+    export {createPluginCapabilityAdapter} from './src/main/ipc/plugin-capability-adapter';
+    export {changePaperAcquisitionSchema} from './src/shared/schemas/literature-acquisition';
     export {literatureContext} from './src/main/services/literature-context';
     export {createResearchTools, RESEARCH_TOOL_DESCRIPTORS} from './src/main/plugins/agent/research-tools';
     export {compileRunCapabilityManifest} from './src/main/plugins/agent/run-capability-manifest';
@@ -37,7 +39,9 @@ function setup(response = receipt(), overrides = {}) {
     return typeof response === 'function' ? response(...args) : response;
   }};
   const tools = [...api.createLiteratureTools(capabilities, context, names), ...api.createLiteratureProcessingTools(capabilities, context)];
-  return {calls, controller, context, capabilities, tools, get: name => tools.find(tool => tool.name === name)};
+  const bridge = api.createPluginCapabilityAdapter({invokeCapability: (name, input) => capabilities.invoke(name, api.changePaperAcquisitionSchema.parse(input))});
+  const host = (action, request) => bridge.invoke(`research.${action}Acquisition`, [{projectId: 'project-a', ...request}], 41);
+  return {calls, controller, context, capabilities, tools, host, get: name => tools.find(tool => tool.name === name)};
 }
 
 test('add defaults to fulltext_auto, returns metadata receipt promptly and preserves explicit metadata_only', async () => {
@@ -97,19 +101,26 @@ test('retry/cancel pass the exact generation once and return authoritative state
   for (const action of ['retry', 'cancel']) {
     const value = job({generation: action === 'retry' ? 'generation-b' : 'generation-a', status: action === 'retry' ? 'queued' : 'cancelled'});
     const f = setup(value);
-    assert.deepEqual(await f.get(api.literatureProcessingToolNames[action]).invoke({jobId: 'job-a', generation: 'generation-a'}), value);
+    const result = await f.host(action, {jobId: 'job-a', generation: 'generation-a'});
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.data, value);
+    assert.equal(f.calls[0].context.owner, 'window:41');
     assert.deepEqual(f.calls[0].args, [`research.library.${action}Acquisition`, {jobId: 'job-a', generation: 'generation-a', projectId: 'project-a'}]);
     assert.equal(f.calls.length, 1);
   }
 });
 
-test('strict model inputs cannot forge project/context, select replacement PDFs or omit the generation fence', async () => {
+test('retired controls cannot be model-called and host rejects missing generation or forged context fields', async () => {
   const f = setup({jobs: [], total: 0, nextOffset: null});
-  for (const tool of f.tools.filter(tool => Object.values(api.literatureProcessingToolNames).includes(tool.name))) {
-    const input = tool.name === 'research_literature_status' ? {} : {jobId: 'job-a', generation: 'generation-a'};
-    for (const forbidden of ['projectId', 'owner', 'runId', 'signal', 'replacementDocumentId']) await assert.rejects(tool.invoke({...input, [forbidden]: 'forged'}));
+  for (const action of ['retry', 'cancel']) {
+    assert.equal(f.get(`research_${action}_literature_processing`), undefined);
+    for (const forbidden of ['owner', 'runId', 'signal']) {
+      assert.equal((await f.host(action, {jobId: 'job-a', generation: 'generation-a', [forbidden]: 'forged'})).ok, false);
+    }
+    assert.equal((await f.host(action, {jobId: 'job-a'})).ok, false);
   }
-  await assert.rejects(f.get(api.literatureProcessingToolNames.retry).invoke({jobId: 'job-a'}));
+  for (const forbidden of ['projectId', 'owner', 'runId', 'signal', 'replacementDocumentId'])
+    await assert.rejects(f.get('research_literature_status').invoke({[forbidden]: 'forged'}));
   await assert.rejects(f.get('research_literature_status').invoke({limit: 51}));
   assert.equal(f.calls.length, 0);
 });
@@ -119,16 +130,17 @@ test('aborted or revoked calls cannot invoke capabilities; generation conflicts 
   await assert.rejects(aborted.get('research_literature_status').invoke({}), /stopped/u);
   assert.equal(aborted.calls.length, 0);
   const revoked = setup(undefined, {assertActive: () => {throw new Error('revoked');}});
-  await assert.rejects(revoked.get(api.literatureProcessingToolNames.cancel).invoke({jobId: 'job-a', generation: 'generation-a'}), /revoked/u);
+  await assert.rejects(revoked.get('research_literature_status').invoke({}), /revoked/u);
   assert.equal(revoked.calls.length, 0);
   const conflict = setup(() => {throw new Error('research_acquisition_generation_conflict');});
-  await assert.rejects(conflict.get(api.literatureProcessingToolNames.retry).invoke({jobId: 'job-a', generation: 'generation-a'}), /generation_conflict/u);
+  const rejected = await conflict.host('retry', {jobId: 'job-a', generation: 'generation-a'});
+  assert.equal(rejected.ok, false);
   assert.equal(conflict.calls.length, 1, 'never blindly replay a stale generation');
   const invalid = setup({jobs: [job({stage: 'invented'})], total: 1, nextOffset: null});
   await assert.rejects(invalid.get('research_literature_status').invoke({}));
 });
 
-test('main tool assembly and frozen manifest mount all three tools main-only with exact effects', () => {
+test('main tool assembly and manifest keep status only; host processing controls are absent', () => {
   const f = setup(), tools = api.createResearchTools({capabilities: f.capabilities, projectId: 'project-a', threadId: 'thread-a',
     runId: 'run-a', signal: f.controller.signal, dispatchStage: async () => assert.fail('unexpected dispatch'),
     dispatchReviewQuery: async () => assert.fail('unexpected review query')});
@@ -137,17 +149,15 @@ test('main tool assembly and frozen manifest mount all three tools main-only wit
     shellAllowedCommands: undefined, trustedHostAvailable: false, skills: [], workflowHint: null, researchProjectId: 'project-a'};
   const manifest = api.compileRunCapabilityManifest(manifestInput).manifest;
   assert.deepEqual(tools.map(tool => tool.name).sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
-  for (const [action, name] of Object.entries(api.literatureProcessingToolNames)) {
-    const descriptor = api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === name);
-    const frozen = manifest.tools.find(tool => tool.modelVisibleName === (action === 'get' ? 'research_literature_status' : name));
-    if (action === 'get') assert.equal(manifest.tools.some(tool => tool.modelVisibleName === name), false,
-      'new runs use the consolidated status tool; legacy reader remains registered');
-    assert.deepEqual(descriptor.executionScopes, ['main']);
-    assert.equal(descriptor.effectClass, action === 'get' ? 'none' : 'external_call');
-    assert.deepEqual(frozen.executionScopes, ['main']);
-    assert.equal(frozen.effectClass, descriptor.effectClass);
-    if (action !== 'get') assert.equal(frozen.reconcileStrategy, 'retry_safe');
+  const descriptor = api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === 'research_literature_status');
+  const frozen = manifest.tools.find(tool => tool.modelVisibleName === 'research_literature_status');
+  assert.deepEqual(descriptor.executionScopes, ['main']);
+  assert.equal(descriptor.effectClass, 'none');
+  assert.deepEqual(frozen.executionScopes, ['main']);
+  for (const name of ['research_retry_literature_processing', 'research_cancel_literature_processing']) {
+    assert.equal(tools.some(tool => tool.name === name), false);
+    assert.equal(manifest.tools.some(tool => tool.modelVisibleName === name), false);
   }
   assert.equal(api.compileRunCapabilityManifest({...manifestInput, researchProjectId: null}).manifest.tools
-    .some(tool => Object.values(api.literatureProcessingToolNames).includes(tool.modelVisibleName)), false);
+    .some(tool => tool.modelVisibleName === 'research_literature_status'), false);
 });

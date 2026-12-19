@@ -4,15 +4,15 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 ## 模型可见工具
 
-[动态菜单](../src/main/services/deep-agent/tools/dynamic-menu.ts)决定候选工具。[曝光中间件](../src/main/services/deep-agent/model-tool-exposure.ts)按当前运行和角色筛选。工具出现在搜索结果中不代表获得执行授权。
+[固定工具组](../src/main/services/deep-agent/tools/groups.ts)定义工作菜单。[曝光中间件](../src/main/services/deep-agent/model-tool-exposure.ts)提供 `select_tools({group})`，按冻结 manifest、执行模式、角色及当前注册集合筛选。组说明区分只读工作区与文件编辑；选择工作组不会新增权限。选择状态随 checkpoint 保存，并按运行、子任务、角色与权限版本隔离；Plan 只允许只读组，MCP 只显示已授权服务。生产运行不再使用动态工具检索、embedding 或依赖展开。
 
-### 角色与兼容入口
+### 角色与历史入口
 
-[角色策略](../src/main/services/deep-agent/tools/roles.ts)限制子代理权限。工具只按当前名称注册，旧工具清单不再恢复。见[工具合并回归](../tests/unit/research-tool-consolidation.test.mjs)。
+[角色策略](../src/main/services/deep-agent/tools/roles.ts)限制子代理权限。工具只按当前名称注册，旧工具清单不再恢复。固定组、父子隔离与恢复见[原生组回归](../evaluation/tasks/tool-exposure/check-v2-tool-groups.mjs)。
 
 ### 有界批量读取
 
-[批量读取](../src/main/plugins/agent/research-batch-tools.ts)超时后可能只返回部分结果。底层读取结束前仍占用资源，见[运行时回归](../tests/unit/research-batch-runtime.test.mjs)。
+`artifact_read` 合并工件列表与正文读取，`research_project_status` 提供有界科研状态快照；详细对象检查由宿主界面按精确 ID 和版本执行，选中快照可以作为对话输入。各结果保留分页、哈希和来源限制，不提供任意工具批量派发。旧批量工具及其执行器已退出生产接线。
 
 ## 提示与上下文恢复
 
@@ -22,7 +22,7 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 | --- | --- |
 | 权限、审批、结果可信度、失败处理 | 宿主校验；提示只说决策规则 |
 | 工具可见性、参数、默认值、副作用、续读 | 当轮 schema 和真实工具回执；系统提示不再重复工具名单 |
-| 发现置信度、候选依赖、目录版本、角色收据 | 运行账本，按需用 `tool_search` 获取卡片和未满足的前置条件，不整包注入提示 |
+| 当前工作组、权限版本、角色收据 | 当轮 `select_tools` schema、实际菜单及运行账本；不把未授权工具或旧发现卡片注入提示 |
 | 已加载记忆、阶段材料、历史回顾 | 按需注入或读取，均为参考；不以模型总结覆盖原文或新增授权 |
 
 Deep Agents 的默认记忆提示在可编辑会话里曾要求立即通过文件编辑写记忆，还包含 Roc 不提供的日历工具示例。Roc 保留原记忆内容、加载和缓存行为，只替换附加指引：按需读、只保存有依据且持久的信息、不保存凭据或临时细节。通用子代理的容量预估与实际装配共用 Roc 提示，而非 SDK 默认文案。模型请求边界仍按实际系统消息和工具 schema 重算预算。
@@ -61,20 +61,20 @@ Deep Agents 的默认记忆提示在可编辑会话里曾要求立即通过文�
 
 | 操作 | 入口 |
 | --- | --- |
-| 普通读写、列目录和搜索 | 使用专用文件工具，如 `read_file`、`write_file`、`edit_file`、`ls`、`glob`、`grep` |
+| 普通读写、列目录、搜索和删除 | 使用专用文件工具，如 `read_file`、`write_file`、`edit_file`、`ls`、`glob`、`grep` 和框架原生 `delete` |
 | Git 状态、差异、复杂诊断 | `run_isolated_read_command`，工作区只读，禁止网络 |
 | 测试、构建和需要在工作区写入的脚本 | `execute`，写入限于隔离范围，禁止网络 |
-| 隔离执行无法完成的本机操作 | `run_trusted_host_command`，显示命令和工作目录，经一次性人工批准后执行 |
+| 隔离执行无法完成的本机操作 | Terminal 宿主命令入口，显示命令和工作目录，经原生一次性人工批准后执行；不向模型注册可信宿主命令 |
 
 Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。
 
 `read_file` 读取工作区 PDF 时，按工作区绑定的研究项目、文件 SHA-256 和大小查找已发布解析。命中时返回带原始页码的已解析正文，扫描件可直接读取入库时保存的 OCR 文本。可复用的正文投影按当前解析 ID 缓存，每次仍重新核对项目关联、原件哈希和当前解析。没有可用解析时读取 PDF 的文本层；同一工作区后端内，同一字节内容的并行读取和随后分页可复用有界文本缓存。缓存不保存原 PDF，也不缓存失败或 OCR 授权；较大文本仍按原路径读取。分页使用零起点行偏移，继续读取时使用结果给出的 `next offset`。PDF 或当前解析版本变化后从 `offset: 0` 重新读取。
 
-新运行的三个命令入口使用 `roc-command-session-v2`，`wait: completion` 等待终态，`wait: started` 返回会话 ID。`read_command` 读取或等待，`cancel_command` 请求取消。会话绑定 run、thread、子代理执行路径、工作区身份、原命令权限和参数；启动回执不等于进程完成，资源租约与运行收尾覆盖实际执行。重启遗留运行标记未知，禁止重放启动。新版本不设置命令时限，旧 manifest 保留原 schema 与执行合同。
+V2 模型命令 `execute` 与 `run_isolated_read_command` 等待真实执行终态，不再提供模型命令查询/取消工具。Terminal 宿主负责查询与停止原进程；Run 取消仍传递原信号。会话绑定 run、thread、执行路径、工作区及原权限，资源租约与运行收尾覆盖实际执行。重启遗留运行标记未知，禁止重放启动。旧历史保留原 schema 与回执，但旧协议执行、审批和调度不能恢复。
 
 派发前取消仅在原效果预留确认未开始时，以同一事务写入 `not_started` / `not_applied` 终态；无进程结果，原调用不会重放。已经派发或无法确认的命令继续保留未知效果，等待可信核验。
 
-`edit_file` 的 `roc-file-edit-v2` 保留单次精确替换，增加同一工作区文件的 `edits` 列表与可选 `expected_version`。所有替换依次校验后仅发布一次；任一替换校验失败不发布，版本冲突拒绝覆盖。事务回执包含前后 SHA-256 与每项替换次数；`expected_version` 接受先前事务的完整 64 位十六进制哈希，缺失时省略，不能使用 `read_file` 的短版本值。只读文件权限仍拒绝两种编辑形式。旧 manifest 继续使用旧编辑 schema；多文件没有全局原子性承诺。
+`edit_file` 的 `roc-file-edit-v3` 只接受同一文件的 `edits` 列表与可选 `expected_version`；单次替换也须传长度为 1 的列表，不再接受顶层 `old_string/new_string`。所有替换依次校验后仅发布一次；任一替换校验失败不发布，版本冲突拒绝覆盖。事务回执包含前后 SHA-256 与每项替换次数；`expected_version` 接受先前事务的完整 64 位十六进制哈希，缺失时省略，不能使用 `read_file` 的短版本值。只读文件权限仍拒绝事务编辑。旧 manifest 及编辑回执只保留历史读取；多文件没有全局原子性承诺。
 
 事务在发布前明确发现版本冲突、无匹配或重复匹配时，返回 `state: rejected`、`effectOutcome: not_applied` 及具体错误，允许重读并修正后再次调用。该结果表示拒绝已完成，文件没有发布；通用异常、读取失败和开始发布后的错误仍按实际副作用处理，不能推断为未写入。
 
@@ -106,7 +106,7 @@ Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件�
 
 通用提示要求先确定所问的答案单位和范围，再选择支持完整答案的最小充分证据。判断题遵循任务约定的标签；名单、数值和关系保留必要部分。该指导不截断模型回答，JSON 合法性也不能证明结论或引用具备语义支持。
 
-框架文件工具按当前 execution scope 的 capability manifest 装配。已知精确文件路径可直接读取；`ls` 用于发现未知路径。todo 工具及其操作说明仅在该 scope 授权 `write_todos` 时启用；禁用时保留框架同名覆盖点，防止模型 profile 重新追加该工具。框架记忆继续加载和缓存原有内容。Roc 替换框架默认记忆写入指导，具体内容按当前工具权限选择；用户文本、记忆内容和缓存元数据不变。模型可见性检查和运行时工具授权继续生效。
+框架文件工具按当前 execution scope 的 capability manifest 装配。已知精确文件路径可直接读取；`ls` 用于发现未知路径。V2 不注册 todo 工具及其操作说明，保留框架同名禁用覆盖点，防止模型 profile 重新追加该工具；历史记录不变。框架记忆继续加载和缓存原有内容。Roc 替换框架默认记忆写入指导，具体内容按当前工具权限选择；用户文本、记忆内容和缓存元数据不变。模型可见性检查和运行时工具授权继续生效。
 
 ### QASPER 评测合同
 
@@ -148,13 +148,15 @@ HTTP 408/425/429/5xx、网络或流式连接故障可触发有界重试。当前
 
 ```sh
 node --test tests/unit/context-prompt-policy.test.mjs tests/unit/context-summary.test.mjs tests/unit/run-capability-manifest.test.mjs tests/unit/run-usage-observer.test.mjs tests/unit/context-compaction-pipeline.test.mjs
-node --test tests/unit/tool-catalog.test.mjs tests/unit/tool-discovery.test.mjs tests/unit/dynamic-tool-menu.test.mjs tests/unit/tool-roles-runtime.test.mjs tests/unit/research-tool-consolidation.test.mjs tests/unit/research-batch-runtime.test.mjs
+node --test tests/unit/agent-cold-resume.test.mjs tests/unit/framework-capability-middleware.test.mjs tests/unit/knowledge-context-tools.test.mjs tests/unit/literature-import.test.mjs
+node evaluation/tasks/tool-exposure/check-v2-tool-groups.mjs <全新输出目录>
+node evaluation/tasks/tool-exposure/check-v2-builder-groups.mjs <另一个全新输出目录>
 node --test evaluation/tests/tool-choice.test.mjs
 node scripts/generate-tool-inventory.mjs --check
 ```
 
 工具数量与暴露范围由[工具清单](../evaluation/lib/tool-exposure/README.md)从实际工厂、注册、manifest 和模型边界生成；运行用量复用现有账本。修改工具后用 `pnpm evaluation:tool-inventory` 更新清单，再检查差异，不在文档手写固定总数。
 
-`pnpm evaluation:tool-exposure --output <全新输出目录> --repeats 3` 运行离线生产策略对照，输入、A–E 策略和质量门槛见[工具暴露评测合同](../evaluation/tasks/tool-exposure/README.md)。同目录的受控模型回放与生产运行循环分别记录实际模型调用和独立文件产物验证；stage inventory 独立记录角色工具、冻结输入与 worker effect 身份。离线菜单召回、少量模型 smoke 与完整质量门禁分别报告，不能用 schema 字节减少代替任务质量或恢复成功。
+`pnpm evaluation:tool-exposure --output <全新输出目录> --repeats 3` 运行冻结 V1 的离线 A–E 工程对照；评价器从固定 Git 提交加载全部旧源码，生产包不包含双版本运行时。V2 固定组使用独立 live runner，输入与证据边界见[工具暴露评测合同](../evaluation/tasks/tool-exposure/README.md)。同目录的受控模型回放与生产运行循环分别记录实际模型调用和独立文件产物验证；stage inventory 独立记录角色工具、冻结输入与 worker effect 身份。离线菜单召回、少量模型 smoke 与完整质量门禁分别报告，不能用 schema 字节减少代替任务质量或恢复成功。
 
 工具选择回放依赖实际模型请求和响应。比较前固定模型、任务和配置，按[评测指南](../evaluation/README.md)核对工具首选、调用顺序、参数、输入 token 和产物验收。历史实施计划与单次验收结果从 Git 历史查阅，不作为当前通过结论。

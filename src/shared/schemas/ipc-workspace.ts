@@ -329,6 +329,15 @@ export const shellExecutionResultSchema = z
   })
   .strict();
 
+export const confirmedShellExecutionRequestSchema = shellExecutionIpcRequestSchema.extend({executionId: z.uuid()}).strict();
+export const confirmedShellCancellationRequestSchema = z.object({executionId: z.uuid()}).strict();
+export const confirmedShellCancellationResultSchema = z.object({requested: z.boolean()}).strict();
+
+export const confirmedShellExecutionResultSchema = z.discriminatedUnion('confirmed', [
+  z.object({confirmed: z.literal(false), result: z.null()}).strict(),
+  z.object({confirmed: z.literal(true), result: shellExecutionResultSchema}).strict()
+]);
+
 export const shellConfirmationRequestSchema = z
   .object({
     title: z.string(),

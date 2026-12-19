@@ -64,11 +64,11 @@ export const researchProposalListSchema = z.strictObject({
 export const researchProposalRejectSchema = researchProposalGetSchema.extend({
   expectedHash: hash, requestId: id, reason: z.string().trim().min(1).max(4000)
 });
-export const researchProposalOriginSchema = z.strictObject({
+export const researchProposalOriginSchema = z.discriminatedUnion('kind', [z.strictObject({
   kind: z.literal('chat'), runId: id, threadId: id, manifestHash: hash,
   operationId: id, idempotencyKey: id, toolCallId: id, toolName: id,
   canonicalToolIdentity: id, toolVersion: id
-});
+}), z.strictObject({kind: z.literal('human'), actor: researchRelationReviewerSchema, operationId: id, idempotencyKey: id})]);
 export const researchProposalSnapshotSchema = z.strictObject({
   schemaVersion: z.literal(1), id, request: researchProposalCreateSchema, requestHash: hash,
   origin: researchProposalOriginSchema, materialHash: hash, recordedAt: z.iso.datetime()

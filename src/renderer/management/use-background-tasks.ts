@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { BackgroundTask, BackgroundTaskPreview, ScheduledTaskRun, SchedulerStatus } from '../../shared/types';
+import type { BackgroundTask, HostBackgroundTaskPreview, ScheduledTaskRun, SchedulerStatus } from '../../shared/types';
 import type { AsyncStatus } from '../app/use-async-resource';
 import { errorMessage } from '../app/loaded-state';
 import type { RocClient } from '../shared/roc-client';
@@ -38,10 +38,8 @@ import {
  *
  * ## The create flow is preview-first
  *
- * `tasks.createBackgroundTaskPreview` returns the facts the user is being asked to accept —
- * `scheduled`, `cronExpression`, `nextRunAt`, `riskLevel`, `requiresConfirmation` — and the same
- * request object is then sent to `createBackgroundTask`. Nothing in between is recomputed here,
- * so what was previewed is what gets created.
+ * 宿主 previewCreation 返回待确认事实和单次 previewId；commitCreation
+ * 只提交该 ID，不允许替换输入，过期、已消费或重启后的预览必须重新确认。
  */
 
 type ActionArgs = [action: Exclude<TaskListAction, 'cancel'>, taskId: string] |
@@ -70,7 +68,7 @@ export type BackgroundTasksStore = {
   startEdit: (task: BackgroundTask) => void;
   cancelEdit: () => void;
   setDraft: (next: TaskDraft) => void;
-  preview: BackgroundTaskPreview | null;
+  preview: HostBackgroundTaskPreview | null;
   previewPending: boolean;
   previewError: string | null;
   runPreview: () => Promise<boolean>;
@@ -95,7 +93,7 @@ export function useBackgroundTasks(client: RocClient, workspacePath: string | nu
   const [mode, setMode] = useState<'create' | 'edit' | null>(null);
   const editingId = useRef<string | null>(null);
   const [draft, setDraftState] = useState<TaskDraft | null>(null);
-  const [preview, setPreview] = useState<BackgroundTaskPreview | null>(null);
+  const [preview, setPreview] = useState<HostBackgroundTaskPreview | null>(null);
   const [previewPending, setPreviewPending] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -104,7 +102,7 @@ export function useBackgroundTasks(client: RocClient, workspacePath: string | nu
   const [actionError, setActionError] = useState<string | null>(null);
   const operationLock = useRef(false);
   const baseline = useRef<TaskDraft | null>(null);
-  const previewInput = useRef<ReturnType<typeof toPreviewRequest> | null>(null);
+  const previewInput = useRef<string | null>(null);
   const busy = pending || previewPending || actionPending;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(baseline.current);
 
@@ -274,7 +272,7 @@ export function useBackgroundTasks(client: RocClient, workspacePath: string | nu
         return false;
       }
       setPreview(result.data);
-      previewInput.current = input;
+      previewInput.current = result.data.previewId;
       return true;
     } catch (caught) {
       if (mountedRef.current) setPreviewError(errorMessage(caught));
@@ -287,12 +285,14 @@ export function useBackgroundTasks(client: RocClient, workspacePath: string | nu
 
   const create = useCallback(async (): Promise<boolean> => {
     const input = previewInput.current;
-    if (operationLock.current || input === null || draft === null || workspacePath === null || issues.length > 0) {
+    if (operationLock.current || input === null || preview?.workspacePath !== workspacePath || draft === null || workspacePath === null || issues.length > 0) {
       return false;
     }
     operationLock.current = true;
     setPending(true);
     setMutationError(null);
+    previewInput.current = null;
+    setPreview(null);
     try {
       const result = await createBackgroundTask(client, input);
       if (!mountedRef.current) return false;
@@ -315,7 +315,7 @@ export function useBackgroundTasks(client: RocClient, workspacePath: string | nu
       operationLock.current = false;
       if (mountedRef.current) setPending(false);
     }
-  }, [client, draft, issues.length, reload, workspacePath]);
+  }, [client, draft, issues.length, preview, reload, workspacePath]);
 
   const update = useCallback(async (): Promise<boolean> => {
     const taskId = editingId.current;

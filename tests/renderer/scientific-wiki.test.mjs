@@ -10,10 +10,10 @@ import {build} from 'esbuild';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {loadScientificSearchApi} from '../unit/fixtures/scientific-search-fixture.mjs';
-import {scientificWikiFixture, scientificWikiCandidates} from '../unit/fixtures/scientific-wiki-fixture.mjs';
+import {scientificWikiFixture, scientificWikiCandidates, wikiModelFactory, wikiExplanationFixture} from '../unit/fixtures/scientific-wiki-fixture.mjs';
 import {scientificComparisonFixture} from '../unit/fixtures/scientific-comparison-fixture.mjs';
 
-let api, services, structured, explanation, directory, app, page, windowId, active;
+let api, services, structured, explanation, synthesis, directory, app, page, windowId, active;
 const fixtures = [], errors = [], calls = [], holds = [];
 let artifacts;
 const rows = () => page.getByTestId('wiki-scientific-row');
@@ -26,12 +26,12 @@ function deferred() {
 }
 
 before(async () => {
-  [api, services, structured, explanation] = await Promise.all([loadScientificSearchApi(),
-    ...['scientific-extraction-service', 'wiki-scientific-synthesis', 'wiki-scientific-explanation'].map(name =>
+  [api, services, structured, explanation, synthesis] = await Promise.all([loadScientificSearchApi(),
+    ...['scientific-extraction-service', 'wiki-scientific-synthesis', 'wiki-scientific-explanation', 'wiki-synthesis'].map(name =>
       importTypeScriptModule(`src/main/plugins/research/${name}.ts`,
         {platform: 'node', external: ['@napi-rs/canvas'], tempDir: '.runtime/tmp'}))]);
   directory = await mkdtemp(join(tmpdir(), 'roc-scientific-wiki-ui-'));
-  artifacts = join(directory, 'captures');
+  artifacts = join(process.env.ROC_UI_AUDIT_DIR ?? directory, 'scientific-wiki');
   await mkdir(artifacts, {recursive: true});
   await buildViteRenderer({directory, script: `
     import React from 'react';import {createRoot} from 'react-dom/client';import {flushSync} from 'react-dom';
@@ -45,7 +45,7 @@ before(async () => {
     const root=createRoot(document.getElementById('root'));
     const methods=['searchWikiKnowledge','readWikiPaperKnowledge','resolveDocumentParse','getDocumentContent',
       'previewDocument','listReadingHighlights','searchWiki','readWiki','createWiki','saveWiki','compileWiki',
-      'rollbackWiki','wikiHistory','wikiRevision','listClaims','compareClaims','readWikiSection','resynthesizeWiki','retryWikiPaper'];
+      'rollbackWiki','wikiHistory','wikiRevision','listClaims','compareClaims','readWikiSection','resynthesizeWiki','retryWikiPaper','prepareWikiAssistant','prepareWikiSynthesis','submitWikiSynthesis','updateWikiSources'];
     const client={api:{research:Object.fromEntries(methods.map(method=>[method,input=>window.fromMain(method,input)]))}};
     let generation=0;
     function Harness({surface,state}) {
@@ -378,7 +378,7 @@ test('persisted scientific sections expose references; human rewrites retain dep
     .pluck().get(value.page.id, value.page.revision), before);
 });
 
-test('persisted explanations distinguish provenance, model advice and human review and hand off exact source-update context', async () => {
+test('persisted explanations distinguish provenance, model advice and human review and open an exact host source-update review', async () => {
   const f = await scene('workspace', {}, scientificComparisonFixture);
   const knowledge = (await f.readAll()).slice(0, 2), basis = {knowledge};
   const references = knowledge.map((read, index) => ({kind: 'fact', source: f.sources[index], id: read.knowledge.facts[0].id}));
@@ -420,12 +420,17 @@ test('persisted explanations distinguish provenance, model advice and human revi
   await expect(fullRecord).toBeHidden();
   await expect(recordTrigger).toBeFocused();
   await section.getByRole('button', {name: '用新论文更新此节', exact: true}).focus(); await page.keyboard.press('Enter');
-  const prompt = await page.evaluate(() => window.promptForAssistant);
-  assert.match(prompt, /research_wiki_update_sources/); assert.match(prompt, /research_wiki_resynthesize/);
-  assert.ok(prompt.includes(JSON.stringify({projectId: f.project.id, pageId: value.page.id,
-    sectionIds: ['scientific:comparison'], expectedRevision: value.page.revision, expectedBasisDigest: value.basisDigest,
-    existingPaperKnowledgeSources: value.current.sections.find(item => item.id === 'scientific:comparison').paperKnowledgeSources})));
-  assert.equal((await f.wiki.readCurrent(f.project.id, value.page.id)).page.revision, value.page.revision, 'Assistant handoff must not itself mutate sources');
+  const review = page.getByTestId('wiki-synthesis-review');
+  await review.waitFor();
+  await expect(review.getByRole('checkbox', {name: 'UI explanation', exact: true})).toBeChecked();
+  assert.equal(await review.getByRole('group', {name: '目标章节', exact: true}).getByRole('checkbox').count(), 1);
+  assert.match(await review.innerText(), new RegExp(`依据修订 r${value.page.revision}`));
+  assert.equal(await page.evaluate(() => window.promptForAssistant), undefined);
+  await review.getByRole('button', {name: '取消草稿', exact: true}).click();
+  assert.deepEqual((await f.wiki.readCurrent(f.project.id, value.page.id)).current.sections
+    .find(item => item.id === 'scientific:comparison').paperKnowledgeSources,
+  value.current.sections.find(item => item.id === 'scientific:comparison').paperKnowledgeSources);
+  assert.equal((await f.wiki.readCurrent(f.project.id, value.page.id)).page.revision, value.page.revision, 'Opening and cancelling host review must not mutate sources');
   await first.getByText('科研事实与原始来源', {exact: true}).click();
   const auditSource = await readFile('scripts/ui-audit/clip-audit.js', 'utf8');
   for (const theme of ['light', 'dark']) {
@@ -528,4 +533,102 @@ test('light/dark, wide/narrow, keyboard focus and clip audit cover collapsed/exp
   await mount(f, 'graph');
   await page.getByRole('button', {name: '科研实体关系', exact: true}).click();
   await page.getByTestId('wiki-scientific-panel').waitFor(); await rows().first().waitFor();
+});
+
+async function hostScene() {
+  const f = await scene(), publishKnowledge = f.publishKnowledge;
+  // scene 已发布过一次；再次构造来源变更必须显式建立新代次，不能 claim 已完成作业。
+  f.publishKnowledge = () => publishKnowledge(true);
+  const value = await f.stalePage();
+  f.modelCalls = [];
+  f.wiki.configureSynthesis(synthesis.createWikiSynthesizer(wikiModelFactory(async call => {
+    f.modelCalls.push(call.options.name);
+    if (f.modelHold) await f.modelHold.promise;
+    const explained = wikiExplanationFixture(call); if (explained) return explained;
+    const input = JSON.parse(call.messages[1].content);
+    const fact = input.entries.find(entry => entry.kind === 'fact' && entry.value.factType === 'experimental_result');
+    assert.ok(fact); assert.doesNotMatch(call.messages[1].content, /Old unreviewed interpretation|Keep the human note/);
+    return {sections: input.targets.map(target => ({id: target.id, goal: `Explain ${target.title}`, statements: [fact.ref]}))};
+  })));
+  await mount(f, 'workspace');
+  await page.getByTestId('wiki-page-row').filter({hasText: 'Scientific topic'}).click();
+  await page.getByRole('button', {name: '后 10 节', exact: true}).click();
+  return {f, value, section: page.getByTestId('wiki-page-detail').locator('.knowledge-section')
+    .filter({has: page.getByRole('heading', {name: 'results', exact: true})})};
+}
+const hostWrites = f => f.db.prepare('SELECT count(*) FROM research_wiki_revisions').pluck().get();
+
+test('V2 Wiki host preview blocks duplicate generation and navigation; discard leaves original bytes unchanged', async () => {
+  const {f, value, section} = await hostScene(), before = hostWrites(f);
+  f.modelHold = deferred();
+  await section.getByRole('button', {name: '更新此助手章节', exact: true}).click();
+  const review = page.getByTestId('wiki-synthesis-review');
+  await review.getByRole('button', {name: '生成草稿', exact: true}).click();
+  await expect.poll(() => f.modelCalls.length).toBe(1);
+  await expect(page.getByRole('button', {name: '主张与证据', exact: true})).toBeDisabled();
+  await expect(review.getByRole('button', {name: '取消草稿', exact: true})).toBeDisabled();
+  await review.getByRole('button', {name: /正在生成章节草稿/}).evaluate(button => button.click());
+  assert.equal(f.modelCalls.length, 1); assert.equal(hostWrites(f), before);
+  f.modelHold.release(); f.modelHold = null;
+  await review.getByTestId('wiki-synthesis-diff').waitFor();
+  assert.equal(f.modelCalls.length, 3); assert.match(await review.getByTestId('wiki-synthesis-diff').innerText(), /原始数值：90/);
+  assert.equal(hostWrites(f), before);
+  await review.getByRole('button', {name: '取消草稿', exact: true}).click();
+  await page.getByTestId('literature-editor-discard').getByRole('button', {name: '放弃录入并继续', exact: true}).click();
+  await expect(review).toHaveCount(0); assert.equal(hostWrites(f), before);
+  assert.equal((await f.wiki.readCurrent(f.project.id, value.page.id)).current.sections.find(item => item.id === 'results').body,
+    value.current.sections.find(item => item.id === 'results').body);
+});
+
+test('V2 Wiki host rejects stale reviewed drafts, refreshes explicitly and returns a saved unreviewed revision', async () => {
+  const {f, value, section} = await hostScene();
+  await section.getByRole('button', {name: '更新此助手章节', exact: true}).click();
+  const review = page.getByTestId('wiki-synthesis-review');
+  await review.getByRole('button', {name: '生成草稿', exact: true}).click(); await review.getByTestId('wiki-synthesis-diff').waitFor();
+  api.withResearchHumanContext({capability: 'research.wiki.save', projectId: f.project.id, windowId},
+    () => f.wiki.save(f.saveInput(value, {id: 'human', title: 'Human note', body: 'Newer human note.', evidenceIds: [], claimIds: [], links: []}), 'human'));
+  const changed = hostWrites(f);
+  await review.getByRole('button', {name: '保存审核后的草稿', exact: true}).click();
+  await review.getByText('页面已更新，请刷新后重试。', {exact: true}).waitFor();
+  assert.equal(hostWrites(f), changed); await expect(review.getByTestId('wiki-synthesis-diff')).toBeVisible();
+  await review.getByRole('button', {name: '读取最新修订', exact: true}).click(); await expect(review.getByTestId('wiki-synthesis-diff')).toHaveCount(0);
+  await review.getByRole('button', {name: '生成草稿', exact: true}).click(); await review.getByTestId('wiki-synthesis-diff').waitFor();
+  for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({width: 380, height: 850}); await page.evaluate(theme => document.documentElement.dataset.theme = theme, theme);
+    assert.equal(await page.evaluate(() => document.body.scrollWidth > innerWidth), false);
+    await page.screenshot({path: join(artifacts, `host-diff-${theme}-380.png`)});
+  }
+  await page.setViewportSize({width: 1100, height: 850}); await page.evaluate(() => document.documentElement.dataset.theme = 'light');
+  await review.getByRole('button', {name: '保存审核后的草稿', exact: true}).click();
+  const receipt = page.getByTestId('wiki-write-receipt'); await expect(receipt).toContainText('已保存生成草稿');
+  const stored = await f.wiki.readCurrent(f.project.id, value.page.id);
+  await expect(receipt).toContainText(`r${stored.page.revision}`); assert.equal(hostWrites(f), changed + 1);
+  assert.equal(stored.current.sections.find(item => item.id === 'human').body, 'Newer human note.');
+  assert.equal(stored.current.sections.find(item => item.id === 'results').scientificExplanation.statements[0].scientificApproval, 'unreviewed');
+});
+
+test('V2 Wiki host source selection cancels without writes and retries inference from its actual receipt without reenrollment', async () => {
+  const {f, value, section} = await hostScene(), before = hostWrites(f);
+  await section.getByRole('button', {name: '用新论文更新此节', exact: true}).click();
+  let review = page.getByTestId('wiki-synthesis-review');
+  await review.getByRole('group', {name: '已发布的原始来源', exact: true}).getByRole('checkbox').first().check();
+  await review.getByRole('button', {name: '取消草稿', exact: true}).click();
+  await page.getByTestId('literature-editor-discard').getByRole('button', {name: '放弃录入并继续', exact: true}).click();
+  assert.equal(hostWrites(f), before);
+  await section.getByRole('button', {name: '用新论文更新此节', exact: true}).click(); review = page.getByTestId('wiki-synthesis-review');
+  await review.getByRole('group', {name: '已发布的原始来源', exact: true}).getByRole('checkbox').first().check();
+  f.failMethod = 'prepareWikiSynthesis';
+  await review.getByRole('button', {name: '登记来源并生成草稿', exact: true}).click();
+  await review.getByText('科研来源读取失败注入', {exact: true}).waitFor();
+  const sourcePage = await f.wiki.readCurrent(f.project.id, value.page.id);
+  await expect(review.getByTestId('wiki-source-receipt')).toContainText(`r${sourcePage.page.revision}`);
+  assert.equal(hostWrites(f), before + 1);
+  assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'updateWikiSources').length, 1);
+  f.failMethod = null;
+  await review.getByRole('button', {name: '生成草稿', exact: true}).click(); await review.getByTestId('wiki-synthesis-diff').waitFor();
+  const preparation = calls.filter(call => call.projectId === f.project.id && call.method === 'prepareWikiSynthesis').at(-1);
+  assert.equal(preparation.input.expectedRevision, sourcePage.page.revision); assert.equal(preparation.input.expectedBasisDigest, sourcePage.basisDigest);
+  await review.getByRole('button', {name: '保存审核后的草稿', exact: true}).click(); await page.getByTestId('wiki-write-receipt').waitFor();
+  assert.equal(calls.filter(call => call.projectId === f.project.id && call.method === 'updateWikiSources').length, 1);
+  assert.equal(hostWrites(f), before + 2); assert.equal(f.db.prepare('SELECT count(*) FROM research_claims').pluck().get(), 0);
 });

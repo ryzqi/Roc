@@ -59,7 +59,7 @@ function validateReviewCoverage(run: ResearchStageRun, input: ScientificReviewIn
       if (source === undefined || source.referenceStatus !== 'recorded' ||
           reference.sourceDigest !== relationSourceDigest(source) || reference.end > source.evidence.excerpt.length ||
           source.evidence.excerpt.slice(reference.start, reference.end) !== reference.quote) {
-        throw new ScientificReviewOutputError('research_scientific_locator_invalid', `Use list_evidence and inspect_evidence_source for this frozen evidenceId. To cite a shorter passage, pass its exact verbatim text as quote to inspect_evidence_source, then copy the returned excerptPage.reference exactly, including sourceDigest, start, end and quote. These are UTF-16 offsets within evidence.excerpt, not JSON or source-file offsets. Never shorten quote while retaining the whole-page start/end. Check referenceStatus is recorded. Do not guess or repair offsets. Invalid evidenceId: ${reference.evidenceId}.`);
+        throw new ScientificReviewOutputError('research_scientific_locator_invalid', `Use inspect_evidence with view: evidence and inspect_evidence_source for this frozen evidenceId. To cite a shorter passage, pass its exact verbatim text as quote to inspect_evidence_source, then copy the returned excerptPage.reference exactly, including sourceDigest, start, end and quote. These are UTF-16 offsets within evidence.excerpt, not JSON or source-file offsets. Never shorten quote while retaining the whole-page start/end. Check referenceStatus is recorded. Do not guess or repair offsets. Invalid evidenceId: ${reference.evidenceId}.`);
       }
     }
   };

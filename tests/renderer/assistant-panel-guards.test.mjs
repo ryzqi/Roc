@@ -802,7 +802,7 @@ test('persisted checkpoint continuation guards duplicate requests, preserves ref
 for (const approval of [
   {kind: 'tool', name: 'shell_command', args: {command: 'pwd'}, testId: 'assistant-approval'},
   {kind: 'task', name: 'update_background_task', args: {taskId: 'task-42', reason: '更新目标', patch: {goal: '更新本地任务'}}, testId: 'assistant-task-approval'},
-   {kind: 'gate', name: 'research_approve_gate', args: {projectId: 'fixture-project', stage: 'reading', artifactLinks: [{
+   {kind: 'gate', name: 'research.gate.review', args: {projectId: 'fixture-project', stage: 'reading', artifactLinks: [{
      projectId: 'fixture-project', artifactId: 'reading-a', expectedVersion: 'a'.repeat(64),
      title: '阅读笔记', kind: 'reading_notes'
    }]}, testId: 'assistant-gate'}
@@ -813,7 +813,9 @@ test(`actual assistant ${approval.kind} approval retains focus and shows pending
     emitRunEvent({type: 'run_started', runId: 'approval-run', threadId: 'a',
       providerId: 'p', modelId: 'm', mode: 'run', createdAt: 'now'});
     emitRunEvent({type: 'run_interrupted', runId: 'approval-run', threadId: 'a', interruptId: 'approval-a',
-      payload: {kind: 'approval', request: {actionRequests: [{name: approval.name, args: approval.args}],
+      payload: {kind: 'approval', request: {toolProtocolVersion: 2,
+        operation: approval.kind === 'gate' ? 'research.gate.review' : approval.kind === 'task' ? 'background.task.update' : 'tool.review',
+        actionRequests: [{name: approval.name, args: approval.args}],
         reviewConfigs: [{actionName: approval.name, allowedDecisions: ['approve', 'reject']}]}}});
   }, approval);
   await expect(page.getByTestId('assistant-composer-input')).toBeDisabled();

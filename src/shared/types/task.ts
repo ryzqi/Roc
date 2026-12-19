@@ -2,6 +2,7 @@ import type { z } from 'zod';
 
 import type {
   activeTaskItemSchema,
+  hostBackgroundTaskPreviewSchema,
   backgroundTaskPreviewRequestSchema,
   backgroundTaskPreviewSchema,
   backgroundTaskSchema,
@@ -99,6 +100,7 @@ export type TaskDeleteThreadResult = z.infer<typeof taskDeleteThreadResultSchema
 export type BackgroundTaskTrigger = z.infer<typeof backgroundTaskTriggerSchema>;
 export type BackgroundTaskPreviewRequest = z.infer<typeof backgroundTaskPreviewRequestSchema>;
 export type BackgroundTaskPreview = z.infer<typeof backgroundTaskPreviewSchema>;
+export type HostBackgroundTaskPreview = z.infer<typeof hostBackgroundTaskPreviewSchema>;
 export type BackgroundTask = z.infer<typeof backgroundTaskSchema>;
 export type ActiveTaskItem = z.infer<typeof activeTaskItemSchema>;
 export type ScheduledTaskRun = z.infer<typeof scheduledTaskRunSchema>;

@@ -12,6 +12,8 @@ import type {
   SkillSnapshot
 } from '../../shared/types';
 import type { ConfigService } from '../services/config-service';
+import type {SelfConfigService} from '../services/self-config/self-config-service';
+import type {ShellConfirmationRequest, ShellConfirmationResult} from '../../shared/types';
 import { logWarn, wrapIpc } from '../services/errors';
 import { listRemoteModels } from '../services/remote-model-catalog';
 import type { ProviderRuntimeService } from '../services/provider-runtime-service';
@@ -35,6 +37,11 @@ export type HookSettingsBridge = {
   };
 };
 
+export type SelfConfigHostBridge = {
+  selfConfigService: SelfConfigService;
+  confirm: (request: ShellConfirmationRequest) => Promise<ShellConfirmationResult>;
+};
+
 export function registerSettingsIpc(
   timedHandle: TimedHandle,
   configService: ConfigService,
@@ -42,7 +49,8 @@ export function registerSettingsIpc(
   providerRuntimeService: ProviderRuntimeService,
   kernelSettings: KernelSettingsBridge,
   controls: Pick<AppWindowControls, 'getHostIntegrationStatus' | 'syncHostSettings'>,
-  hooks?: HookSettingsBridge
+  hooks?: HookSettingsBridge,
+  selfConfig?: SelfConfigHostBridge
 ): void {
   timedHandle(ipcChannels.settingsGet, () =>
     wrapIpc(() => buildSettingsSnapshotAsync(configService, secretService, kernelSettings, controls, hooks))
@@ -102,6 +110,22 @@ export function registerSettingsIpc(
       return { providerId, stored: false as const };
     })
   );
+  timedHandle(ipcChannels.settingsInspect, () => wrapIpc(async () => {
+    if (selfConfig === undefined) throw new Error('self_config_host_unavailable');
+    return JSON.stringify({describe: selfConfig.selfConfigService.describe(), read: await selfConfig.selfConfigService.read()}, null, 2);
+  }));
+  timedHandle(ipcChannels.settingsDryRunHook, (_event, request: {handlerId: string}) => wrapIpc(async () => {
+    if (selfConfig === undefined) throw new Error('self_config_host_unavailable');
+    const result = await selfConfig.selfConfigService.dryRun({handlerId: request.handlerId, confirm: async (context) => {
+      const approval = await selfConfig.confirm({
+        title: '试运行 Hook',
+        message: `事件：${context.event}\n工作目录：${context.cwd}\n命令：${context.command}\n超时：${context.timeoutSeconds} 秒\n信任状态：${context.trustState}\n将运行已保存命令，但不会自动信任或保存配置。`,
+        confirmLabel: '试运行', cancelLabel: '取消'
+      });
+      return approval.confirmed;
+    }});
+    return JSON.stringify(result, null, 2);
+  }));
   timedHandle(ipcChannels.settingsHooksGet, () =>
     wrapIpc(async () => {
       if (hooks === undefined) {

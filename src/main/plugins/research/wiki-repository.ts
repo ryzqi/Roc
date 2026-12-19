@@ -2,9 +2,9 @@ import {createHash, randomUUID} from 'node:crypto';
 import type {Database} from 'better-sqlite3';
 import type {z} from 'zod';
 import {
-  wikiCreateSchema, wikiSaveSchema, wikiRollbackSchema, wikiRevisionSchema, wikiSummarySchema, wikiSectionSchema, wikiSectionReadSchema, wikiResynthesizeSchema, wikiUpdateSourcesSchema,
+  wikiCreateSchema, wikiSaveSchema, wikiRollbackSchema, wikiRevisionSchema, wikiSummarySchema, wikiSectionSchema, wikiSectionReadSchema, wikiResynthesizeSchema, wikiSynthesisDraftSchema, wikiUpdateSourcesSchema,
   type WikiSection, type WikiDependency, type WikiRevision, type WikiPage, type WikiSummary, type WikiSearchResult,
-  type WikiPaperKnowledgeSource, type WikiSearchFilters, type WikiTemplate
+  type WikiPaperKnowledgeSource, type WikiSearchFilters, type WikiTemplate, type WikiSynthesisDraft
 } from '../../../shared/schemas/research-wiki-pages';
 import {requireResearchHuman} from '../../services/research-human-context';
 import type {ResearchEvidenceRepository} from './evidence-repository';
@@ -43,7 +43,7 @@ export class ResearchWikiRepository {
   private paperKnowledge: WikiPaperKnowledgeProvider | null = null;
   private readonly knowledgeInvalidations = new Map<string, {basis: string; generation: string}>();
   private readonly synthesisController = new AbortController();
-  private readonly syntheses = new Set<Promise<WikiPage>>();
+  private readonly syntheses = new Set<Promise<WikiPage | WikiSynthesisDraft>>();
   readonly navigation: ResearchWikiSearch;
   private readonly sourceIdentity: ResearchWikiSourceIdentity;
   constructor(private readonly db: Database, private readonly evidence: ResearchEvidenceRepository,
@@ -638,7 +638,29 @@ export class ResearchWikiRepository {
     try {return await task;} finally {this.syntheses.delete(task);}
   }
 
+  /** 模型只生成具体章节；预览不发布修订，提交必须由有效窗口明确发起。 */
+  async prepareSynthesis(input: z.infer<typeof wikiResynthesizeSchema>, requestSignal = new AbortController().signal): Promise<WikiSynthesisDraft> {
+    const request = wikiResynthesizeSchema.parse(input);
+    const signal = AbortSignal.any([requestSignal, this.synthesisController.signal, AbortSignal.timeout(60000)]);
+    signal.throwIfAborted();
+    const trace = this.compilationTrace(this.row(request.projectId, request.pageId), `synthesis-preview:${randomUUID()}`);
+    const task = trace.run('wiki_compile', () => this.prepareSynthesisImpl(request, signal),
+      {inputCount: request.sectionIds.length, unit: 'sections'}, () => request.sectionIds.length);
+    this.syntheses.add(task);
+    try {return await task;} finally {this.syntheses.delete(task);}
+  }
+
+  async submitSynthesis(input: WikiSynthesisDraft, signal = new AbortController().signal): Promise<WikiPage> {
+    const request = wikiSynthesisDraftSchema.parse(input);
+    requireResearchHuman('research.wiki.synthesis.submit', request.projectId);
+    return this.applySynthesis(request, signal);
+  }
+
   private async resynthesizeImpl(request: z.infer<typeof wikiResynthesizeSchema>, signal: AbortSignal): Promise<WikiPage> {
+    return this.applySynthesis(await this.prepareSynthesisImpl(request, signal), signal);
+  }
+
+  private async prepareSynthesisImpl(request: z.infer<typeof wikiResynthesizeSchema>, signal: AbortSignal): Promise<WikiSynthesisDraft> {
     const page = await this.readCurrent(request.projectId, request.pageId, signal);
     if (page.page.revision !== request.expectedRevision) throw new Error('wiki_revision_conflict');
     if (page.basisDigest !== request.expectedBasisDigest) throw new Error('wiki_basis_changed');
@@ -663,17 +685,36 @@ export class ResearchWikiRepository {
     if (proposals.length !== sections.length || new Set(proposals.map(section => section.id)).size !== sections.length ||
         proposals.some(section => !request.sectionIds.includes(section.id))) throw new Error('wiki_section_selection_changed');
     if (scientific) for (const section of proposals) assertScientificWikiSection(section, scientific);
-    // Read the actual PDF/IR bytes again after inference, then keep only synchronous fences in the publication transaction.
-    const currentScientific = scientific
-      ? await this.readScientificBasis(request.projectId, knowledgeSources, signal) : undefined;
+    // 推断后重新读取真实 PDF/IR；预览和提交各自复核，预览不是写入授权。
+    if (scientific) {
+      const currentScientific = await this.readScientificBasis(request.projectId, knowledgeSources, signal);
+      for (const section of proposals) assertScientificWikiSection(section, currentScientific);
+    }
     const verified = await this.readCurrent(request.projectId, request.pageId, signal);
     if (verified.page.id !== page.page.id || verified.page.revision !== request.expectedRevision || verified.basisDigest !== request.expectedBasisDigest) throw new Error('wiki_basis_changed');
+    signal.throwIfAborted();
+    return wikiSynthesisDraftSchema.parse({projectId: request.projectId, pageId: request.pageId,
+      expectedRevision: request.expectedRevision, expectedBasisDigest: request.expectedBasisDigest, sections: proposals});
+  }
+
+  private async applySynthesis(request: WikiSynthesisDraft, signal: AbortSignal): Promise<WikiPage> {
+    signal.throwIfAborted();
+    const page = await this.readCurrent(request.projectId, request.pageId, signal);
+    if (page.page.revision !== request.expectedRevision) throw new Error('wiki_revision_conflict');
+    if (page.basisDigest !== request.expectedBasisDigest) throw new Error('wiki_basis_changed');
+    const targets = request.sections.map(section => page.current?.sections.find(current => current.id === section.id));
+    if (targets.some(section => !section || section.owner !== 'assistant' || section.status !== 'stale')) throw new Error('wiki_stale_assistant_required');
+    const documents = new Set(targets.flatMap(section => section?.paperKnowledgeSources?.map(source => source.documentId) ?? []));
+    const sources = this.knowledgeSources(page.current!.sections.filter(section => section.status === 'current'))
+      .filter(source => documents.size === 0 || documents.has(source.documentId));
+    const currentScientific = sources.length ? await this.readScientificBasis(request.projectId, sources, signal) : undefined;
+    // 保存事务沿用原有来源、人工章节、关联与版本守卫，任一章节失败则全部回滚。
     signal.throwIfAborted();
     return this.db.transaction(() => {
       signal.throwIfAborted();
       let current = this.read(request.projectId, request.pageId);
       if (current.page.revision !== request.expectedRevision || current.basisDigest !== request.expectedBasisDigest) throw new Error('wiki_basis_changed');
-      for (const section of proposals) current = this.save({
+      for (const section of request.sections) current = this.save({
         projectId: request.projectId, pageId: request.pageId, expectedRevision: current.page.revision,
         expectedBasisDigest: current.basisDigest, section}, 'assistant', currentScientific);
       return current;

@@ -1,3 +1,4 @@
+import {researchDiagramHostRequestSchema, researchDiagramResultSchema} from './schemas/research-diagrams';
 import * as writingContext from './schemas/research-writing-context';
 import * as search from './search';
 import {paperDeepKnowledgeRequestSchema} from './schemas/research-paper-deep-knowledge';
@@ -59,7 +60,7 @@ import { z } from 'zod';
 import {rerankerConfigSchema, rerankerSaveSchema} from './schemas/research-reranker';
 import {researchResponseMatrixSaveSchema, researchResponseMatrixReceiptSchema, researchResponseMatrixInspectSchema,
   researchResponseMatrixInspectionSchema, researchResponseMatrixHistorySchema, researchResponseMatrixHistoryResultSchema} from './schemas/research-response-matrix';
-import {researchProposalGetSchema, researchProposalListSchema, researchProposalRejectSchema,
+import {researchProposalCreateSchema, researchProposalGetSchema, researchProposalListSchema, researchProposalRejectSchema,
   researchProposalInspectionSchema, researchProposalListResultSchema} from './schemas/research-proposals';
 import {researchManuscriptSyncInspectSchema, researchManuscriptSyncAttachSchema, researchManuscriptSyncApplySchema,
   researchManuscriptSyncInspectionSchema} from './schemas/research-manuscript-sync';
@@ -119,7 +120,7 @@ import {
 import {
   researchReviewScreeningPlanCreateSchema, researchReviewScreeningPlanGetSchema, researchReviewScreeningPlanInspectionSchema,
   researchReviewScreeningDecisionSaveSchema, researchReviewScreeningDecisionInspectionSchema, researchReviewScreeningDecisionHistorySchema,
-  researchReviewScreeningSuggestionListSchema, researchReviewScreeningSuggestionInspectionSchema,
+  researchReviewScreeningSuggestionListSchema, researchReviewScreeningSuggestionInspectionSchema, researchReviewScreeningSuggestionCreateSchema,
   researchReviewScreeningPhaseGetSchema, researchReviewScreeningFrozenPhaseSchema,
   researchReviewScreeningArbitrationSaveSchema, researchReviewScreeningArbitrationInspectionSchema, researchReviewScreeningArbitrationHistorySchema,
   researchReviewScreeningFreezeRequestSchema
@@ -226,6 +227,8 @@ import {
 import {
   activeTaskItemSchema,
   appStatusSchema,
+  backgroundTaskCommitRequestSchema,
+  hostBackgroundTaskPreviewSchema,
   backgroundTaskPreviewRequestSchema,
   backgroundTaskPreviewSchema,
   backgroundTaskSchema,
@@ -350,7 +353,8 @@ import {
   researchModelsSelectRequestSchema, researchModelsDownloadRequestSchema, researchModelsImportRequestSchema,
   researchModelsRemoveRequestSchema
 } from './schemas/research-production';
-import { researchProseLintReportSchema, researchProseLintRequestSchema } from './schemas/research-prose';
+import { researchProseLintReportSchema, researchProseLintRequestSchema, researchTexLintRequestSchema } from './schemas/research-prose';
+import {referenceCheckRequestSchema, referenceCheckReportSchema} from './schemas/research-reference-check';
 import { researchNotebookFileRequestSchema, researchNotebookImportRequestSchema, researchNotebookGetRequestSchema,
   researchNotebookListRequestSchema, researchNotebookPreviewSchema, researchNotebookImportedSchema,
   researchNotebookListResultSchema } from './schemas/research-notebooks';
@@ -428,6 +432,10 @@ import {
   shellConfirmationResultSchema,
   shellExecutionIpcRequestSchema,
   shellExecutionResultSchema,
+  confirmedShellExecutionResultSchema,
+  confirmedShellExecutionRequestSchema,
+  confirmedShellCancellationRequestSchema,
+  confirmedShellCancellationResultSchema,
   terminalSessionAttachmentSchema,
   terminalSessionAttachRequestSchema,
   terminalSessionDetachRequestSchema,
@@ -518,7 +526,7 @@ type IpcEventMetadata = {
   readonly channel: `roc:${string}`;
   readonly domain: string;
   readonly method: string;
-  readonly contract: { readonly payload: { parse(value: unknown): unknown } };
+  readonly contract: { readonly payload: IpcParser<unknown> };
 };
 
 function methodContract<TArgs extends unknown[], TResult>(
@@ -581,6 +589,8 @@ export const ipcRegistry = {
     request({ key: 'tasksGetThreadMessages', channel: 'roc:tasks:get-thread-messages', domain: 'tasks', method: 'getThreadMessages', kind: 'plugin', capabilityName: 'task.thread.messages.list', inputTransform: first, contract: methodContract(oneArg(taskMessageHistoryRequestSchema), taskMessageHistoryPageSchema) }),
     request({ key: 'tasksListBackgroundTasks', channel: 'roc:tasks:list-background-tasks', domain: 'tasks', method: 'listBackgroundTasks', kind: 'plugin', capabilityName: 'task.background.list', inputTransform: none, contract: methodContract(noArgs, backgroundTaskSchema.array()) }),
     request({ key: 'tasksDeleteThread', channel: 'roc:tasks:delete-thread', domain: 'tasks', method: 'deleteThread', kind: 'plugin', capabilityName: 'task.thread.delete', inputTransform: first, contract: methodContract(oneArg(taskDeleteThreadRequestSchema), taskDeleteThreadResultSchema) }),
+    request({ key: 'tasksPreviewCreation', channel: 'roc:tasks:preview-creation', domain: 'tasks', method: 'previewCreation', kind: 'plugin', capabilityName: 'task.background.previewCreation', inputTransform: first, contract: methodContract(oneArg(backgroundTaskPreviewRequestSchema), hostBackgroundTaskPreviewSchema) }),
+    request({ key: 'tasksCommitCreation', channel: 'roc:tasks:commit-creation', domain: 'tasks', method: 'commitCreation', kind: 'plugin', capabilityName: 'task.background.commitCreation', inputTransform: first, contract: methodContract(oneArg(backgroundTaskCommitRequestSchema), backgroundTaskSchema) }),
     request({ key: 'tasksCreateBackgroundPreview', channel: 'roc:tasks:create-background-preview', domain: 'tasks', method: 'createBackgroundTaskPreview', kind: 'plugin', capabilityName: 'task.background.preview', inputTransform: first, contract: methodContract(oneArg(backgroundTaskPreviewRequestSchema), backgroundTaskPreviewSchema) }),
     request({ key: 'tasksCreateBackgroundTask', channel: 'roc:tasks:create-background-task', domain: 'tasks', method: 'createBackgroundTask', kind: 'plugin', capabilityName: 'task.background.create', inputTransform: first, contract: methodContract(oneArg(backgroundTaskPreviewRequestSchema), backgroundTaskSchema) }),
     request({ key: 'tasksPauseBackgroundTask', channel: 'roc:tasks:pause-background-task', domain: 'tasks', method: 'pauseBackgroundTask', kind: 'plugin', capabilityName: 'task.background.pause', inputTransform: id('id'), contract: methodContract(stringArg, backgroundTaskSchema) }),
@@ -628,6 +638,8 @@ export const ipcRegistry = {
     request({ key: 'settingsTestProvider', channel: 'roc:settings:test-provider', domain: 'settings', method: 'testProvider', kind: 'direct', contract: methodContract(oneArg(providerTestRequestSchema), providerTestResultSchema) }),
     request({ key: 'settingsSetProviderSecret', channel: 'roc:settings:set-provider-secret', domain: 'settings', method: 'setProviderSecret', kind: 'direct', contract: methodContract(oneArg(providerSecretSetRequestSchema), providerSecretSetResultSchema) }),
     request({ key: 'settingsClearProviderSecret', channel: 'roc:settings:clear-provider-secret', domain: 'settings', method: 'clearProviderSecret', kind: 'direct', contract: methodContract(stringArg, providerSecretClearResultSchema) }),
+    request({key: 'settingsInspect', channel: 'roc:settings:inspect', domain: 'settings', method: 'inspect', kind: 'direct', contract: methodContract(noArgs, z.string())}),
+    request({key: 'settingsDryRunHook', channel: 'roc:settings:dry-run-hook', domain: 'settings', method: 'dryRunHook', kind: 'direct', contract: methodContract(oneArg(z.object({handlerId: z.string().min(1).max(128)}).strict()), z.string())}),
     request({ key: 'settingsHooksGet', channel: 'roc:settings:hooks:get', domain: 'settings', method: 'getHooks', kind: 'direct', contract: methodContract(noArgs, rocHookConfigSnapshotSchema) }),
     request({ key: 'settingsHooksSave', channel: 'roc:settings:hooks:save', domain: 'settings', method: 'saveHooks', kind: 'direct', contract: methodContract(oneArg(settingsSaveHookConfigRequestSchema), rocHookConfigSnapshotSchema) }),
     request({ key: 'settingsHooksTrust', channel: 'roc:settings:hooks:trust', domain: 'settings', method: 'trustHook', kind: 'direct', contract: methodContract(oneArg(settingsTrustHookRequestSchema), rocHookConfigSnapshotSchema) }),
@@ -703,6 +715,8 @@ export const ipcRegistry = {
     request({key: 'researchWikiUpdateSources', channel: 'roc:research:wiki-update-sources', domain: 'research', method: 'updateWikiSources', kind: 'plugin', capabilityName: 'research.wiki.updateSources', inputTransform: first, contract: methodContract(oneArg(wikiPages.wikiUpdateSourcesSchema), wikiPages.wikiPageSchema)}),
     request({key: 'researchWikiRelations', channel: 'roc:research:wiki-relations', domain: 'research', method: 'readWikiRelations', kind: 'plugin', capabilityName: 'research.wiki.relations', inputTransform: first, contract: methodContract(oneArg(wikiPages.wikiPageRequestSchema), wikiPages.wikiRelationProjectionsSchema)}),
     request({key: 'researchWikiResynthesize', channel: 'roc:research:wiki-resynthesize', domain: 'research', method: 'resynthesizeWiki', kind: 'plugin', capabilityName: 'research.wiki.resynthesize', inputTransform: first, contract: methodContract(oneArg(wikiPages.wikiResynthesizeSchema), wikiPages.wikiPageSchema)}),
+    request({key: 'researchWikiSynthesisPrepare', channel: 'roc:research:wiki-synthesis-prepare', domain: 'research', method: 'prepareWikiSynthesis', kind: 'plugin', capabilityName: 'research.wiki.synthesis.prepare', inputTransform: first, contract: methodContract(oneArg(wikiPages.wikiResynthesizeSchema), wikiPages.wikiSynthesisDraftSchema)}),
+    request({key: 'researchWikiSynthesisSubmit', channel: 'roc:research:wiki-synthesis-submit', domain: 'research', method: 'submitWikiSynthesis', kind: 'plugin', capabilityName: 'research.wiki.synthesis.submit', inputTransform: first, contract: methodContract(oneArg(wikiPages.wikiSynthesisDraftSchema), wikiPages.wikiPageSchema)}),
     request({key: 'researchWikiPaperRetry', channel: 'roc:research:wiki-paper-retry', domain: 'research', method: 'retryWikiPaper', kind: 'plugin', capabilityName: 'research.wiki.paper.retry', inputTransform: first, contract: methodContract(oneArg(wikiPages.wikiPageRequestSchema), wikiPages.wikiPageSchema)}),
     request({key: 'researchWikiPaperKnowledge', channel: 'roc:research:wiki-paper-knowledge', domain: 'research', method: 'readWikiPaperKnowledge', kind: 'plugin', capabilityName: 'research.wiki.paper.knowledge', inputTransform: first, contract: methodContract(oneArg(paperCardKnowledgeReadRequestSchema), paperCardKnowledgeSchema)}),
     request({key: 'researchWikiCreate', channel: 'roc:research:wiki-create', domain: 'research', method: 'createWiki', kind: 'plugin', capabilityName: 'research.wiki.create', inputTransform: first, contract: methodContract(oneArg(wikiPages.wikiCreateSchema), wikiPages.wikiPageSchema)}),
@@ -755,6 +769,8 @@ export const ipcRegistry = {
     request({key: 'researchReviewScreeningArbitrations', channel: 'roc:research:review-screening-arbitrations', domain: 'research', method: 'getReviewScreeningArbitrationHistory', kind: 'plugin', capabilityName: 'research.reviewScreening.arbitrations', inputTransform: first, contract: methodContract(oneArg(researchReviewScreeningArbitrationHistorySchema), researchReviewScreeningArbitrationInspectionSchema.array())}),
     request({key: 'researchReviewScreeningSave', channel: 'roc:research:review-screening-save', domain: 'research', method: 'saveReviewScreeningDecision', kind: 'plugin', capabilityName: 'research.reviewScreening.save', inputTransform: first, contract: methodContract(oneArg(researchReviewScreeningDecisionSaveSchema), researchReviewScreeningDecisionInspectionSchema)}),
     request({key: 'researchReviewScreeningHistory', channel: 'roc:research:review-screening-history', domain: 'research', method: 'getReviewScreeningDecisionHistory', kind: 'plugin', capabilityName: 'research.reviewScreening.history', inputTransform: first, contract: methodContract(oneArg(researchReviewScreeningDecisionHistorySchema), researchReviewScreeningDecisionInspectionSchema.array())}),
+    request({key: 'researchReviewScreeningSubmitSuggestion', channel: 'roc:research:review-screening-submit-suggestion', domain: 'research', method: 'submitReviewScreeningSuggestion', kind: 'plugin', capabilityName: 'research.reviewScreening.submitSuggestion', inputTransform: first, contract: methodContract(oneArg(researchReviewScreeningSuggestionCreateSchema), researchReviewScreeningSuggestionInspectionSchema)}),
+    request({key: 'researchReviewFullTextSubmitSuggestion', channel: 'roc:research:review-fulltext-submit-suggestion', domain: 'research', method: 'submitReviewFullTextSuggestion', kind: 'plugin', capabilityName: 'research.reviewFullTextScreening.submitSuggestion', inputTransform: first, contract: methodContract(oneArg(researchReviewFullTextSuggestionCreateSchema), researchReviewFullTextSuggestionInspectionSchema)}),
     request({key: 'researchReviewScreeningSuggestions', channel: 'roc:research:review-screening-suggestions', domain: 'research', method: 'listReviewScreeningSuggestions', kind: 'plugin', capabilityName: 'research.reviewScreening.suggestions', inputTransform: first, contract: methodContract(oneArg(researchReviewScreeningSuggestionListSchema), researchReviewScreeningSuggestionInspectionSchema.array())}),
     request({key: 'researchReviewScreeningPhase', channel: 'roc:research:review-screening-phase', domain: 'research', method: 'getReviewScreeningPhase', kind: 'plugin', capabilityName: 'research.reviewScreening.phase', inputTransform: first, contract: methodContract(oneArg(researchReviewScreeningPhaseGetSchema), researchReviewScreeningFrozenPhaseSchema)}),
     request({key: 'researchReviewScreeningCreatePlan', channel: 'roc:research:review-screening-createPlan', domain: 'research', method: 'createReviewScreeningPlan', kind: 'plugin', capabilityName: 'research.reviewScreening.createPlan', inputTransform: first, contract: methodContract(oneArg(researchReviewScreeningPlanCreateSchema), researchReviewScreeningPlanInspectionSchema)}),
@@ -825,6 +841,7 @@ export const ipcRegistry = {
     request({key: 'researchJournalSave', channel: 'roc:research:journal-save', domain: 'research', method: 'saveJournalCompliance', kind: 'plugin', capabilityName: 'research.journalCompliance.save', inputTransform: first, contract: methodContract(oneArg(researchJournalSaveSchema), researchJournalReceiptSchema)}),
     request({key: 'researchJournalInspect', channel: 'roc:research:journal-inspect', domain: 'research', method: 'inspectJournalCompliance', kind: 'plugin', capabilityName: 'research.journalCompliance.inspect', inputTransform: first, contract: methodContract(oneArg(researchJournalInspectSchema), researchJournalInspectionSchema)}),
     request({key: 'researchJournalHistory', channel: 'roc:research:journal-history', domain: 'research', method: 'getJournalComplianceHistory', kind: 'plugin', capabilityName: 'research.journalCompliance.history', inputTransform: first, contract: methodContract(oneArg(researchJournalHistorySchema), researchJournalHistoryResultSchema)}),
+    request({key: 'researchProposalSubmit', channel: 'roc:research:proposal-submit', domain: 'research', method: 'submitResearchProposal', kind: 'plugin', capabilityName: 'research.proposals.submit', inputTransform: first, contract: methodContract(oneArg(researchProposalCreateSchema), researchProposalInspectionSchema)}),
     request({key: 'researchProposalList', channel: 'roc:research:proposal-list', domain: 'research', method: 'listResearchProposals', kind: 'plugin', capabilityName: 'research.proposals.list', inputTransform: first, contract: methodContract(oneArg(researchProposalListSchema), researchProposalListResultSchema)}),
     request({key: 'researchProposalGet', channel: 'roc:research:proposal-get', domain: 'research', method: 'getResearchProposal', kind: 'plugin', capabilityName: 'research.proposals.get', inputTransform: first, contract: methodContract(oneArg(researchProposalGetSchema), researchProposalInspectionSchema)}),
     request({key: 'researchProposalReject', channel: 'roc:research:proposal-reject', domain: 'research', method: 'rejectResearchProposal', kind: 'plugin', capabilityName: 'research.proposals.reject', inputTransform: first, contract: methodContract(oneArg(researchProposalRejectSchema), researchProposalInspectionSchema)}),
@@ -905,6 +922,7 @@ export const ipcRegistry = {
     request({key: 'researchZoteroSyncPage', channel: 'roc:research:zotero-sync-page', domain: 'research', method: 'captureZoteroSyncPage', kind: 'plugin', capabilityName: 'research.zotero.syncPage', inputTransform: first, contract: methodContract(oneArg(zoteroSyncPageIpcSchema), zoteroSyncCapturedPageSchema)}),
     request({key: 'researchZoteroSyncControl', channel: 'roc:research:zotero-sync-control', domain: 'research', method: 'controlZoteroSync', kind: 'plugin', capabilityName: 'research.zotero.syncControl', inputTransform: first, contract: methodContract(oneArg(zoteroSyncControlIpcSchema), zoteroSyncSchema)}),
     request({key: 'researchZoteroSyncAcknowledge', channel: 'roc:research:zotero-sync-acknowledge', domain: 'research', method: 'acknowledgeZoteroSync', kind: 'plugin', capabilityName: 'research.zotero.syncAcknowledge', inputTransform: first, contract: methodContract(oneArg(zoteroSyncAcknowledgeIpcSchema), zoteroSyncSchema)}),
+    request({key: 'researchDiagramRender', channel: 'roc:research:diagram-render', domain: 'research', method: 'renderDiagram', kind: 'plugin', capabilityName: 'research.diagrams.renderFromHost', inputTransform: first, contract: methodContract(oneArg(researchDiagramHostRequestSchema), researchDiagramResultSchema)}),
     request({ key: 'researchLiteratureCancelImport', channel: 'roc:research:literature-cancel-import', domain: 'research', method: 'cancelLiteratureImport', kind: 'plugin', capabilityName: 'research.library.cancelImportOperation', inputTransform: first, contract: methodContract(oneArg(literatureCancelImportSchema), literatureImportResultSchema) }),
     request({ key: 'researchKnowledgeJobs', channel: 'roc:research:knowledge-jobs', domain: 'research', method: 'knowledgeJobs', kind: 'plugin', capabilityName: 'research.knowledge.jobs', inputTransform: first, contract: methodContract(oneArg(knowledgeJobsListSchema), knowledgeJobSchema.array()) }),
     request({ key: 'researchKnowledgeRetry', channel: 'roc:research:knowledge-retry', domain: 'research', method: 'retryKnowledgeJob', kind: 'plugin', capabilityName: 'research.knowledge.retry', inputTransform: first, contract: methodContract(oneArg(knowledgeJobRetrySchema), z.object({queued:z.literal(true)})) }),
@@ -969,6 +987,8 @@ export const ipcRegistry = {
     request({ key: 'researchTemplateCompile', channel: 'roc:research:template-compile', domain: 'research', method: 'compileTemplate', kind: 'plugin', capabilityName: 'research.template.compile', inputTransform: first, contract: methodContract(oneArg(researchTemplateCompileRequestSchema), researchTemplateSchema) }),
     request({ key: 'researchToolchainStatus', channel: 'roc:research:toolchain-status', domain: 'research', method: 'getToolchainStatus', kind: 'plugin', capabilityName: 'research.toolchain.status', inputTransform: none, contract: methodContract(noArgs, researchToolchainStatusSchema) }),
     request({ key: 'researchProseLint', channel: 'roc:research:prose-lint', domain: 'research', method: 'lintManuscript', kind: 'plugin', capabilityName: 'research.prose.lint', inputTransform: first, contract: methodContract(oneArg(researchProseLintRequestSchema), researchProseLintReportSchema) }),
+    request({key: 'researchTexLint', channel: 'roc:research:tex-lint', domain: 'research', method: 'lintTex', kind: 'plugin', capabilityName: 'research.prose.lintTex', inputTransform: first, contract: methodContract(oneArg(researchTexLintRequestSchema), researchProseLintReportSchema)}),
+    request({key: 'researchReferenceCheck', channel: 'roc:research:reference-check', domain: 'research', method: 'checkReferences', kind: 'plugin', capabilityName: 'research.library.checkReferences', inputTransform: first, contract: methodContract(oneArg(referenceCheckRequestSchema), referenceCheckReportSchema)}),
     request({ key: 'researchModelsStatus', channel: 'roc:research:models-status', domain: 'research', method: 'getModelsStatus', kind: 'plugin', capabilityName: 'research.models.status', inputTransform: none, contract: methodContract(noArgs, researchModelsStatusSchema) }),
     request({ key: 'researchModelsSelect', channel: 'roc:research:models-select', domain: 'research', method: 'selectModels', kind: 'plugin', capabilityName: 'research.models.select', inputTransform: first, contract: methodContract(oneArg(researchModelsSelectRequestSchema), researchModelsStatusSchema) }),
     request({ key: 'researchModelsImport', channel: 'roc:research:models-import', domain: 'research', method: 'importModels', kind: 'plugin', capabilityName: 'research.models.import', inputTransform: first, contract: methodContract(oneArg(researchModelsImportRequestSchema), researchModelsStatusSchema) }),
@@ -1135,6 +1155,8 @@ export const ipcRegistry = {
     request({ key: 'terminalDetachSession', channel: 'roc:terminal:detach-session', domain: 'terminal', method: 'detachSession', kind: 'plugin', capabilityName: 'terminal.detachSession', inputTransform: first, contract: methodContract(oneArg(terminalSessionDetachRequestSchema), closedResultSchema) }),
     request({ key: 'rtkStatus', channel: 'roc:rtk:status', domain: 'rtk', method: 'status', kind: 'plugin', capabilityName: 'rtk.status', inputTransform: none, contract: methodContract(noArgs, rtkStatusSchema) }),
     request({ key: 'shellExecute', channel: 'roc:shell:execute', domain: 'shell', method: 'execute', kind: 'plugin', capabilityName: 'shell.execute', inputTransform: first, contract: methodContract(oneArg(shellExecutionIpcRequestSchema), shellExecutionResultSchema) }),
+    request({key: 'shellExecuteConfirmed', channel: 'roc:shell:execute-confirmed', domain: 'shell', method: 'executeConfirmed', kind: 'plugin', capabilityName: 'shell.executeConfirmed', inputTransform: first, contract: methodContract(oneArg(confirmedShellExecutionRequestSchema), confirmedShellExecutionResultSchema)}),
+    request({key: 'shellCancelConfirmed', channel: 'roc:shell:cancel-confirmed', domain: 'shell', method: 'cancelConfirmed', kind: 'plugin', capabilityName: 'shell.cancelConfirmed', inputTransform: first, contract: methodContract(oneArg(confirmedShellCancellationRequestSchema), confirmedShellCancellationResultSchema)}),
     request({ key: 'shellConfirm', channel: 'roc:shell:confirm', domain: 'shell', method: 'confirm', kind: 'direct', contract: methodContract(oneArg(shellConfirmationRequestSchema), shellConfirmationResultSchema) })
   ],
   events: [

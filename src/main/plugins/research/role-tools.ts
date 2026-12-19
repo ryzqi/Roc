@@ -6,11 +6,8 @@ import { z } from 'zod';
 import {isRecord} from '../../../shared/records';
 
 import { createLiteratureTools } from '../agent/literature-tools';
-import { researchOwnedExperimentStartSchema, researchExperimentEnvironmentRequestSchema,
-  researchExperimentEnvironmentSchema, researchExperimentFileRequestSchema,
-  researchWorkspaceFileSaveRequestSchema } from '../../../shared/schemas/research-experiments';
-import { researchOwnedFigureStartSchema, researchFigureRendererEnvironmentSchema } from '../../../shared/schemas/research-figures';
-import { researchOwnedExportPrepareSchema } from '../../../shared/schemas/research-exports';
+import {researchWorkspaceFileSaveRequestSchema} from '../../../shared/schemas/research-experiments';
+import {roleExperimentStartSchema, roleFigureStartSchema, roleExportPrepareSchema} from './role-production-schemas';
 import {claimComparisonToolSchema} from '../../../shared/schemas/research-claim-comparison';
 import { researchProductionInputContentSchema, researchProductionInputReadSchema, researchProductionInputSchema,
   type ResearchProductionInput } from '../../../shared/schemas/research-production-inputs';
@@ -25,7 +22,6 @@ import {relationClaimHash, relationSourceDigest} from './evidence-relation-repos
 import {knowledgeSearchView} from './knowledge-consumption';
 import {createScientificTools} from '../agent/scientific-tools';
 import {createRoleDeepKnowledgeTools} from './role-deep-knowledge-tools';
-import { researchPythonEnvironmentReceiptSchema, researchPythonEnvironmentStatusSchema } from '../../../shared/schemas/research-python-environments';
 import {createWritingOperations, prepareWritingInput, writingInput as writingRequest, writingCheck} from '../../services/deep-agent/tools/definitions/writing';
 import {writingContextResultSchema} from '../../../shared/schemas/research-writing-context';
 import {paperDeepKnowledgeRequestSchema} from '../../../shared/schemas/research-paper-deep-knowledge';
@@ -65,11 +61,18 @@ export function createResearchRoleTools(input: {
     return artifact;
   };
   const requireProductionInput = (artifactId: string) => {
+    assertActive();
+    const approved = input.context.inputs.find(entry => entry.artifact.id === artifactId);
+    if (approved === undefined) {
+      if (input.context.scientificInput !== undefined) requireInput(artifactId);
+      effects().requireOwnedProductionInput(input.run.id, input.run.projectId, artifactId);
+      return false;
+    }
     const entry = requireInput(artifactId);
     if (!['experiment_run', 'figure', 'export_package'].includes(entry.artifact.kind)) {
       throw new ToolInputParsingException(`research_production_artifact_required: artifact ${artifactId} has kind ${entry.artifact.kind}. Production tools accept only experiment_run, figure, or export_package inputs. Use read_artifact for manuscript and other structured artifact content; use read_workspace_file for project source files.`);
     }
-    return entry;
+    return true;
   };
   const effects = () => {
     assertActive();
@@ -82,7 +85,7 @@ export function createResearchRoleTools(input: {
   const frozenEvidence = (evidenceId: string) => {
     const source = scientificInput?.evidence.find(source => source.evidence.id === evidenceId);
     if (source === undefined) {
-      throw new ToolInputParsingException('research_evidence_not_in_run_inputs: use list_evidence to obtain an exact evidenceId from this review\'s frozen inputs. IDs from manuscript references or other project material may not be available to this review.');
+      throw new ToolInputParsingException('research_evidence_not_in_run_inputs: use inspect_evidence with view: evidence to obtain an exact evidenceId from this review\'s frozen inputs. IDs from manuscript references or other project material may not be available to this review.');
     }
     return source;
   };
@@ -175,15 +178,27 @@ export function createResearchRoleTools(input: {
       schema: z.object({evidenceId: z.string().min(1), offset: z.number().int().nonnegative(),
         limit: z.number().int().min(1).max(8000),
         quote: z.string().min(1).max(8000).nullable().optional()}).strict()})),
-    compare_claims: () => roleResults.claimComparison.bind(tool(async request => {
+    inspect_evidence: () => roleResults.evidenceInspection.bind(tool(async request => {
+      if (request.view === 'comparison') {
       assertActive();
       if (scientificInput && [request.leftClaimId, request.rightClaimId].some(id => !scientificInput.claims.some(claim => claim.id === id))) {
         throw new ToolInputParsingException('research_claim_not_in_run_inputs');
       }
-      return roleResults.claimComparison.parse(input.repository.evidence.compare({...request, projectId: input.run.projectId}));
-    }, {name: 'compare_claims', description: '按两个准确主张版本比较实验条件；不同条件不能判为矛盾，unknown 不可判定。相反结论只返回未审核冲突候选，不确认科学关系。',
-      schema: claimComparisonToolSchema})),
-    list_evidence_relations: () => roleResults.relations.bind(tool(async ({claimId, offset, limit}) => {
+      const result = roleResults.claimComparison.parse(input.repository.evidence.compare({...request, projectId: input.run.projectId}));
+
+        return roleResults.evidenceInspection.parse({view: request.view, result});
+      }
+      const {offset, limit} = request;
+      if (request.view === 'evidence') {
+      assertActive();
+      const result = roleResults.evidenceList.parse(scientificInput === undefined
+        ? input.repository.evidence.listPage(input.run.projectId, offset, limit, 2000)
+        : {total: scientificInput.evidence.length, items: scientificInput.evidence.slice(offset, offset + limit)
+          .map(source => evidencePreview(source.evidence, 2000))});
+
+        return roleResults.evidenceInspection.parse({view: request.view, result});
+      }
+      const {claimId} = request;
       assertActive();
       if (scientificInput !== undefined && claimId !== null && !scientificInput.claims.some(claim => claim.id === claimId)) {
         throw new ToolInputParsingException('research_claim_not_in_run_inputs: use an exact claim ID from this review\'s frozen manuscript, available through read_artifact. Use claimId: null to list only frozen relations and obtain their claim IDs. Historical IDs and shortened prefixes are not available in this review.');
@@ -199,34 +214,39 @@ export function createResearchRoleTools(input: {
           throw error;
         }
       })();
-      return roleResults.relations.parse({total: relations.length, items: relations.slice(offset, offset + limit).map(relation => ({
+      const result = roleResults.relations.parse({total: relations.length, items: relations.slice(offset, offset + limit).map(relation => ({
         id: relation.id, claimId: relation.claimId, claimVersion: relation.claimVersion,
         evidenceId: relation.evidenceId, kind: relation.kind, status: relation.status, condition: relation.condition,
         version: relation.version, sourceDigest: relation.sourceDigest, proposer: relation.proposer,
         reviewer: relation.reviewer, reviewedAt: relation.reviewedAt, invalidatedReason: relation.invalidatedReason,
         excerpt: relation.source.evidence.excerpt.slice(0, 2000), excerptChars: relation.source.evidence.excerpt.length
       }))});
-    }, {name: 'list_evidence_relations', description: '分页读取本项目真实主张关系。claimId传null读取全部关系，或传返回的准确主张ID；不能传evidenceId或artifactId。proposed是推断，historical未经语义审核，confirmed仅表示所列用户审核了捕获版本；不能把关联或模型解释当作人工确认。',
-      schema: z.object({claimId: z.string().min(1).nullable(), offset: z.number().int().nonnegative(),
-        limit: z.number().int().min(1).max(20)}).strict()})),
+
+      return roleResults.evidenceInspection.parse({view: request.view, result});
+    }, {name: 'inspect_evidence', description: '只读本阶段证据视图：evidence 分页返回 ID、定位和预览；relations 按 claimId（null 表示全部）读真实关系；comparison 按两个主张的准确版本比较条件，unknown 不可判定。冻结审阅仅限固定输入。候选、历史关联和模型解释不是人工确认；原文引文用 inspect_evidence_source。',
+      schema: z.discriminatedUnion('view', [
+        z.strictObject({view: z.literal('evidence'), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(20)}),
+        z.strictObject({view: z.literal('relations'), claimId: z.string().min(1).nullable(), offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(20)}),
+        claimComparisonToolSchema.safeExtend({view: z.literal('comparison')})
+      ])})),
     inspect_production_input: () => roleResults.productionPage.bind(tool(async ({ artifactId, section, offset, limit }) => {
-      requireProductionInput(artifactId);
-      const result = researchProductionInputSchema.parse(await input.capabilities.invoke('research.artifacts.inspectProduction', {
-        projectId: input.run.projectId, artifactId
-      }));
+      const approved = requireProductionInput(artifactId);
+      const result = researchProductionInputSchema.parse(approved
+        ? await input.capabilities.invoke('research.artifacts.inspectProduction', {projectId: input.run.projectId, artifactId})
+        : await effects().inspectOwnedProductionInput(input.run.id, input.run.projectId, artifactId));
       assertActive();
       if (result.artifact.id !== artifactId || result.artifact.projectId !== input.run.projectId) throw new Error('research_production_project_mismatch');
       const resultPage = roleResults.productionPage.parse({ artifactId, section, ...page(JSON.stringify(productionSection(result, section)), offset, limit) });
       if (section === 'summary') handoff.observe('inspect_production_input', offset, resultPage);
       return resultPage;
-    }, { name: 'inspect_production_input', description: '仅查看本次已批准 experiment_run、figure、export_package 输入的实际运行、文件清单或环境摘要；稿件使用 read_artifact。section 选择 summary、files 或 environment，结果按字符分页。',
+    }, { name: 'inspect_production_input', description: '仅查看本次已批准 experiment_run、figure、export_package 输入或本节点刚发布工件的实际运行、文件清单或环境摘要；稿件使用 read_artifact。section 选择 summary、files 或 environment，结果按字符分页。',
       schema: z.object({ artifactId: z.string().min(1), section: z.enum(['summary', 'files', 'environment']),
         offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
     read_production_input_file: () => roleResults.productionFile.bind(tool(async ({ artifactId, area, path, offset, limit }) => {
-      requireProductionInput(artifactId);
-      const content = await input.capabilities.invoke('research.artifacts.readProductionFile', {
-        projectId: input.run.projectId, artifactId, area, path
-      }).catch((error: unknown) => {
+      const approved = requireProductionInput(artifactId);
+      const request = {projectId: input.run.projectId, artifactId, area, path};
+      const content = await (approved ? input.capabilities.invoke('research.artifacts.readProductionFile', request)
+        : effects().readOwnedProductionFile(input.run.id, request)).catch((error: unknown) => {
         assertActive();
         if (error instanceof Error && error.message === 'research_production_file_not_found') {
           throw new ToolInputParsingException('research_production_file_not_found: area/path must exactly match a file in this approved artifact manifest. Use inspect_production_input with section: "files" to obtain the actual area/path; do not infer paths from prose or evidence titles. No file content was read.');
@@ -239,7 +259,7 @@ export function createResearchRoleTools(input: {
       const binary = result.encoding === 'base64' || result.content.includes('\0') || result.file.path.toLowerCase().endsWith('.pdf');
       if (binary) return roleResults.productionFile.parse({ artifactId, file: result.file, binary: true, message: '此文件为二进制；使用对应预览检查视觉内容。' });
       return roleResults.productionFile.parse({ artifactId, file: result.file, binary: false, ...page(result.content, offset, limit) });
-    }, { name: 'read_production_input_file', description: '仅按 inspect_production_input 的文件清单读取已批准 experiment_run、figure、export_package 输入中的文本日志、数据或源码。稿件使用 read_artifact，项目源码使用 read_workspace_file。area/path 必须来自清单；二进制只返回元数据。',
+    }, { name: 'read_production_input_file', description: '仅按 inspect_production_input 的文件清单读取已批准 experiment_run、figure、export_package 输入或本节点刚发布工件中的文本日志、数据或源码。稿件使用 read_artifact，项目源码使用 read_workspace_file。area/path 必须来自清单；二进制只返回元数据。',
       schema: z.object({ artifactId: z.string().min(1), area: researchProductionInputReadSchema.shape.area, path: researchProductionInputReadSchema.shape.path,
         offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
     read_review_report: () => roleResults.reviewReport.bind(tool(async ({ artifactId, offset, limit }) => {
@@ -292,14 +312,6 @@ export function createResearchRoleTools(input: {
       return roleResults.capturedEvidence.parse({ ...evidence, excerpt: evidence.excerpt.slice(0, 8000), excerptChars: evidence.excerpt.length });
     }, { name: 'capture_evidence', description: '将核对过的可定位 chunkId 存为证据，返回 id（evidenceId）。用读取时的 indexedVersion 填 expectedIndexedVersion 锁定版本。笔记或无定位片段不可捕获。',
       schema: researchEvidenceCaptureRequestSchema.omit({projectId: true}) })),
-    list_evidence: () => roleResults.evidenceList.bind(tool(async ({ offset, limit }) => {
-      assertActive();
-      return roleResults.evidenceList.parse(scientificInput === undefined
-        ? input.repository.evidence.listPage(input.run.projectId, offset, limit, 2000)
-        : {total: scientificInput.evidence.length, items: scientificInput.evidence.slice(offset, offset + limit)
-          .map(source => evidencePreview(source.evidence, 2000))});
-    }, { name: 'list_evidence', description: '分页读已保存证据的 ID、定位及至多 2000 字符预览；冻结评审限于固定输入。核对逐字引文用 inspect_evidence_source。',
-      schema: z.object({ offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(20) }).strict() })),
     read_artifact: () => roleResults.artifactPage.bind(tool(async ({ artifactId, offset, limit }) => {
       const artifact = requireInput(artifactId);
       const claims = scientificInput?.manuscript.artifactId === artifactId
@@ -321,102 +333,23 @@ export function createResearchRoleTools(input: {
       return roleResults.workspaceWrite.parse(after({ path: file.path, sha256: file.sha256, size: file.size, revision: file.revision }));
     }, { name: 'save_workspace_file', description: '按 expectedHash 写入当前项目脚本或数据。新建传 null；冲突或取消后的迟到写入会被拒绝。',
       schema: researchWorkspaceFileSaveRequestSchema.omit({projectId: true}) })),
-    prepare_python_environment: () => roleResults.pythonOperation.bind(tool(async ({requestId}) => {
-      return roleResults.pythonOperation.parse(after(await effects().preparePythonEnvironment(input.run.id, input.run.projectId, requestId, input.signal)));
-    }, {name: 'prepare_python_environment', description: '使用 uv 准备当前项目统一的 Python 3.14.10 环境，可能下载运行时和依赖。依赖须在 pyproject.toml 与 uv.lock 中声明；禁止 pip、全局安装或绕过准备直接修改 .venv。返回操作状态；同一 requestId 不重复执行。随后读取 get_python_environment_status，只有 ready 的 environmentRef 可用于实验。项目和运行身份由服务绑定。',
-      schema: z.strictObject({requestId: z.string().trim().min(1).max(300)})})),
-    get_python_environment_status: () => roleResults.pythonStatus.bind(tool(async () => {
-      assertActive();
-      const status = researchPythonEnvironmentStatusSchema.parse(await input.capabilities.invoke(
-        'research.pythonEnvironments.status', {projectId: input.run.projectId}));
-      return roleResults.pythonStatus.parse(after(status));
-    }, {name: 'get_python_environment_status', description: '只读获取当前项目 Python 准备阶段、错误和成功回执。活动操作需等待；ready 后使用 operation.environmentRef，不采用失败操作之前的历史回执。', schema: z.strictObject({})})),
-    cancel_python_environment: () => roleResults.pythonOperation.bind(tool(async ({operationId}) => {
-      return roleResults.pythonOperation.parse(after(await effects().cancelPythonEnvironment(input.run.id, input.run.projectId, operationId)));
-    }, {name: 'cancel_python_environment', description: '取消当前运行自己发起的 Python 环境准备并等待子进程退出。不能取消其他运行、人工或系统创建的操作。',
-      schema: z.strictObject({operationId: z.string().trim().min(1).max(300)})})),
-    list_python_environments: () => roleResults.pythonEnvironments.bind(tool(async ({ offset, limit }) => {
-      assertActive();
-      const environments = researchPythonEnvironmentReceiptSchema.array().parse(await input.capabilities.invoke(
-        'research.pythonEnvironments.list', { projectId: input.run.projectId })).reverse();
-      assertActive();
-      return roleResults.pythonEnvironments.parse({ total: environments.length, items: environments.slice(offset, offset + limit).map(({ snapshot, snapshotHash }) => ({
-        runtime: { kind: 'python', environmentId: snapshot.id, expectedHash: snapshotHash },
-        version: snapshot.version, platform: snapshot.platform, architecture: snapshot.architecture,
-        recordedAt: snapshot.recordedAt, codeHash: snapshot.codeHash, lockFiles: snapshot.lockFiles
-      })) });
-    }, { name: 'list_python_environments', description: '只读列出项目已保存的 Python 环境回执，不安装、不探测、不写文件。先 prepare_python_environment 并读取 get_python_environment_status 确认 ready，再用该 environmentRef 预览实验环境。',
-      schema: z.strictObject({ offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(10) }) })),
-    inspect_experiment_environment: () => roleResults.experimentEnvironment.bind(tool(async ({ runtime, offset, limit }) => {
-      assertActive();
-      const environment = researchExperimentEnvironmentSchema.parse(await input.capabilities.invoke('research.experiment.environment', {
-        projectId: input.run.projectId, runtime
-      }));
-      assertActive();
-      if (JSON.stringify(environment.runtime) !== JSON.stringify(runtime)) throw new Error('research_experiment_runtime_mismatch');
-      return roleResults.experimentEnvironment.parse({ runtime: environment.runtime, expectedEnvironmentHash: environment.hash, version: environment.version,
-        platform: environment.platform, architecture: environment.architecture,
-        ...page(JSON.stringify(environment), offset, limit) });
-    }, { name: 'inspect_experiment_environment', description: '在本项目重新核验实验环境，返回 start_experiment 的 expectedEnvironmentHash 和分页环境报告。Python runtime 必须使用 list_python_environments 返回的环境身份；探针不安装依赖或创建实验。失败需解决环境后重新预览。',
-      schema: z.strictObject({ runtime: researchExperimentEnvironmentRequestSchema.shape.runtime,
-        offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }) })),
-    start_experiment: () => roleResults.experiment.bind(tool(async (request) => {
-      const started = await effects().startExperiment(input.run.id, input.run.projectId, request);
-      return roleResults.experiment.parse(after(summarizeExperiment(started)));
-    }, { name: 'start_experiment', description: '启动当前项目的脚本实验。Python 先 prepare_python_environment，等状态 ready 后预览环境，明确 source:{kind:"file",path} 或冻结 Notebook 的 source:{kind:"notebook",notebookId,expectedHash,subsetVersion:1}、sourceVersion:1、uint32 seed、arguments 和 expectedEnvironmentHash。项目和运行身份由服务绑定；同一冻结节点的相同业务参数返回已有结果，requestId 变化不重复执行。',
-      schema: researchOwnedExperimentStartSchema })),
-    inspect_figure_environment: () => roleResults.figureEnvironment.bind(tool(async () => {
-      assertActive();
-      const environment = researchFigureRendererEnvironmentSchema.parse(await input.capabilities.invoke('research.figure.environment', {
-        projectId: input.run.projectId
-      }));
-      return roleResults.figureEnvironment.parse(after({ ...environment, expectedEnvironmentHash: environment.hash }));
-    }, { name: 'inspect_figure_environment', description: '读取当前项目真实 Vega-Lite 渲染环境；将 expectedEnvironmentHash 原样用于 start_figure。实验环境或文件的哈希不能代替渲染环境哈希。此查询不创建图稿。',
-      schema: z.strictObject({}) })),
-    start_figure: () => roleResults.figure.bind(tool(async (request) => {
-      const started = await effects().startFigure(input.run.id, input.run.projectId, request);
-      return roleResults.figure.parse(after(summarizeFigure(started)));
-    }, { name: 'start_figure', description: '启动当前项目的 Vega-Lite 图稿渲染，sourcePath 为 .vl.json。先用 inspect_figure_environment 读取 expectedEnvironmentHash。若来自已生成的结果图源，同时原样传入 expectedSourceHash。项目和运行身份由服务绑定，同一冻结节点的相同业务参数返回已有运行。',
-      schema: researchOwnedFigureStartSchema })),
-    get_experiment: () => roleResults.experimentRead.bind(tool(async ({ experimentId, fileOffset = 0, file }) => {
-      const execution = (() => {
-        try {
-          return effects().getExperiment(input.run.id, input.run.projectId, experimentId);
-        } catch (error) {
-          assertActive();
-          if (error instanceof Error && error.message === 'research_experiment_not_found') {
-            throw new ToolInputParsingException('research_experiment_not_found: use the exact full experimentId returned by start_experiment. Short prefixes and IDs copied from source comments are not valid.');
-          }
-          throw error;
-        }
-      })();
-      const summary = { ...summarizeExperiment(execution), files: execution.files.slice(fileOffset, fileOffset + 50),
-        nextFileOffset: fileOffset + 50 < execution.files.length ? fileOffset + 50 : null };
-      if (file === undefined) return roleResults.experimentRead.parse(after(summary));
-      const result = await effects().readExperimentFile(input.run.id, input.run.projectId, experimentId,
-        { area: file.area, path: file.path });
-      assertActive();
-      if (result.encoding !== 'utf8') throw new ToolInputParsingException('research_experiment_text_required: select a UTF-8 text file from files.');
-      return roleResults.experimentRead.parse(after({ ...summary, file: { ...result.file, ...page(result.content, file.offset, file.limit) } }));
-    }, { name: 'get_experiment', description: '读取本次阶段创建的脚本实验状态与文件列表，每页50项；fileOffset续读列表。可选file按字符分页读取真实input/output/log文本。failed、cancelled、interrupted为终态，停止轮询并读取log/stderr.txt诊断；成功后读取输出核验。拒绝二进制。',
-      schema: z.object({ experimentId: z.string().min(1), fileOffset: z.number().int().nonnegative().optional(),
-        file: researchExperimentFileRequestSchema.omit({ projectId: true, runId: true }).extend({
-          offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000)
-        }).optional() }).strict() })),
-    get_figure: () => roleResults.figure.bind(tool(async ({ runId }) => {
-      return roleResults.figure.parse(after(summarizeFigure(effects().getFigure(input.run.id, input.run.projectId, runId))));
-    }, { name: 'get_figure', description: '使用 start_figure 返回的 runId 查询本次阶段创建的图稿。返回真实状态、错误、文件数和工件关联，不含二进制。failed、cancelled、interrupted 为终态，应停止轮询。',
-      schema: z.object({ runId: z.string().min(1) }).strict() })),
-    publish_experiment: () => roleResults.experiment.bind(tool(async ({ experimentId }) => {
-      const published = await effects().publishExperiment(input.run.id, input.run.projectId, experimentId);
-      return roleResults.experiment.parse(after(summarizeExperiment(published)));
-    }, { name: 'publish_experiment', description: '发布本次运行完成的实验。取消或替换后的迟到发布会被拒绝。',
-      schema: z.object({ experimentId: z.string().min(1) }).strict() })),
-    publish_figure: () => roleResults.figurePublication.bind(tool(async ({ runId, replacesFigureId }) => {
-      const published = await effects().publishFigure(input.run.id, input.run.projectId, runId, replacesFigureId);
-      return roleResults.figurePublication.parse(after({ figureId: published.id, artifactId: published.artifactId, runId: published.runId, status: published.status, replacesFigureId: published.replacesFigureId }));
-    }, { name: 'publish_figure', description: '使用 get_figure 已确认 completed 的 runId 发布本次阶段图稿。首次发布必须传 replacesFigureId: null（JSON null，不能传字符串"null"）；替换时传本项目真实草稿的 figureId，不能传 runId 或 artifactId。取消后不能发布。',
-      schema: z.object({ runId: z.string().min(1), replacesFigureId: z.string().min(1).nullable() }).strict() })),
+    start_experiment: () => roleResults.experimentCompletion.bind(tool(async request => {
+      const {preparation, execution} = await effects().executeExperiment(input.run.id, input.run.projectId, request, input.signal);
+      return roleResults.experimentCompletion.parse(after(execution === null
+        ? {experimentId: null, requestId: request.requestId, ownerRunId: input.run.id, status: 'failed',
+          error: preparation?.errorCode, artifactId: null, fileCount: 0, files: [], environment: null, environmentPreparation: preparation, diagnostics: []}
+        : {...summarizeExperiment(execution), files: execution.files, environment: execution.environment, environmentPreparation: preparation,
+          diagnostics: await effects().readCompletionDiagnostics(input.run.id, input.run.projectId, execution)}));
+    }, {name: 'start_experiment', description: '执行并等待本项目脚本实验，宿主准备当前环境、核验后启动并只发布 completed 结果。返回终态、真实环境、文件清单和错误；工件仍须人工审核。Python 依赖仅通过项目 pyproject.toml/uv.lock 声明；保留 source、seed 和参数，不选择历史解释器。用返回 artifactId 和文件清单读取本节点已发布输出。同一冻结节点的相同业务输入重放回执，不重复执行；环境准备失败不启动实验。', schema: roleExperimentStartSchema})),
+    start_figure: () => roleResults.figureCompletion.bind(tool(async ({replacesFigureId, ...request}) => {
+      const environment = await effects().inspectFigureEnvironment(input.run.id, input.run.projectId);
+      const completed = await effects().completeFigure(input.run.id, input.run.projectId,
+        {...request, expectedEnvironmentHash: environment.hash}, replacesFigureId, input.signal);
+      const figure = completed.artifactId === null ? null : input.repository.figures.forArtifact(input.repository.getArtifact(completed.artifactId));
+      return roleResults.figureCompletion.parse(after({...summarizeFigure(completed), files: completed.files,
+        environment: completed.environment, figureId: figure?.id ?? null, replacesFigureId,
+        diagnostics: await effects().readCompletionDiagnostics(input.run.id, input.run.projectId, completed)}));
+    }, {name: 'start_figure', description: '执行并等待本项目 Vega-Lite 图稿。sourcePath 是 .vl.json，派生图源保留 expectedSourceHash。宿主核验渲染环境，等待并仅发布成功结果；返回真实状态、文件和 figureId，仍待人工审核。replacesFigureId 必须显式传 null 或本项目真实待替换图稿ID，不猜测目标。用 artifactId 读取本节点输出；失败保留错误，取消等待原作业退出。', schema: roleFigureStartSchema})),
     read_template_file: () => roleResults.templateRead.bind(tool(async ({ templateId, path, offset, limit }) => {
       const file = await effects().readTemplateFile(input.run.id, input.run.projectId, { templateId, path });
       return roleResults.templateRead.parse(after({ path: file.path, sha256: file.sha256, ...page(file.content, offset, limit) }));
@@ -433,20 +366,11 @@ export function createResearchRoleTools(input: {
       return roleResults.templateCompile.parse(after({ templateId: template.id, revision: template.revision, status: template.status, errors: template.errors }));
     }, { name: 'compile_template', description: '编译当前项目模板。取消后的迟到编译结果不会写回。',
       schema: z.object({ templateId: z.string().min(1) }).strict() })),
-    prepare_export: () => roleResults.export.bind(tool(async (request) => {
-      const started = await effects().prepareExport(input.run.id, input.run.projectId, request);
-      return roleResults.export.parse(after(summarizeExport(started)));
-    }, { name: 'prepare_export', description: '准备当前项目的最终导出。项目和运行身份由服务绑定；同一冻结节点的相同业务参数返回已有作业。',
-      schema: researchOwnedExportPrepareSchema })),
-    get_export: () => roleResults.export.bind(tool(async ({ exportId }) => {
-      return roleResults.export.parse(after(summarizeExport(effects().getExport(input.run.id, input.run.projectId, exportId))));
-    }, { name: 'get_export', description: '读取本次运行创建的导出作业状态。',
-      schema: z.object({ exportId: z.string().min(1) }).strict() })),
-    publish_export: () => roleResults.export.bind(tool(async ({ exportId, replacesExportId }) => {
-      const published = await effects().publishExport(input.run.id, input.run.projectId, exportId, replacesExportId);
-      return roleResults.export.parse(after(summarizeExport(published)));
-    }, { name: 'publish_export', description: '把本次运行准备好的导出关联到审核闸门。不能交付最终文件或宣称已批准。',
-      schema: z.object({ exportId: z.string().min(1), replacesExportId: z.string().min(1).nullable() }).strict() }))
+    prepare_export: () => roleResults.exportCompletion.bind(tool(async ({replacesExportId, ...request}) => {
+      const completed = await effects().completeExport(input.run.id, input.run.projectId, request, replacesExportId, input.signal);
+      return roleResults.exportCompletion.parse(after({...summarizeExport(completed), files: completed.files,
+        replacesExportId: completed.replacesExportId}));
+    }, {name: 'prepare_export', description: '准备并等待本项目最终导出，宿主核验来源、模板和显式替换目标，成功后仅关联到人工审核闸门。replacesExportId 必须传 null 或本项目真实待替换导出ID。返回终态、错误、真实文件与 artifactId；不能交付文件或宣称人工批准。相同冻结输入复用原回执。', schema: roleExportPrepareSchema}))
   };
   for (const entry of createRoleDeepKnowledgeTools({projectId: input.run.projectId,
     frozen: input.context.scientificInput !== undefined, signal: input.signal, repository: input.repository,
@@ -459,7 +383,7 @@ export function createResearchRoleTools(input: {
   const literatureTools = createLiteratureTools(input.capabilities, {
     owner: `stage:${literatureOwner.id}`, projectId: input.run.projectId, runId: input.run.id, signal: input.signal, assertActive,
     ...(input.run.stage === 'retrieval' ? {searchStrategy: requireConfirmedSearchStrategy(input.repository, input.context)} : {})
-  }, { search: 'search_literature', read: 'read_literature_search', add: 'add_literature', importStatus: 'get_literature_import', cancel: 'cancel_literature_import' });
+  }, { search: 'search_literature', read: 'read_literature_search', add: 'add_literature' });
   for (const entry of literatureTools) factories[entry.name] = () => entry;
   return input.run.toolNames.map((name) => {
     const factory = factories[name];
@@ -492,36 +416,28 @@ export function createResearchRoleTools(input: {
       // Worker effects can replay without invoking the tool body; authorization must also fence that path.
       guardKnowledgeEffect();
       let identityArgs: unknown = args;
-      if (name === 'publish_figure') {
-        const request = z.object({runId: z.string().min(1), replacesFigureId: z.string().min(1).nullable()}).strict().parse(args);
-        // Resolve semantic input errors before reserving a mutation effect. Ownership failures stay fatal.
-        effects().getFigure(input.run.id, input.run.projectId, request.runId);
-        if (request.replacesFigureId !== null) {
-          try {
-            input.repository.figures.get(input.run.projectId, request.replacesFigureId);
-          } catch (error) {
-            assertActive();
-            if (error instanceof Error && error.message === 'research_figure_not_found') {
-              throw new ToolInputParsingException('research_figure_not_found: replacesFigureId must be an exact existing draft figureId in this project. For a new publication use JSON null, not the string "null", a runId, or an artifactId. No publication was attempted.');
-            }
-            throw error;
-          }
-        }
-      }
       if (name === 'start_experiment' || name === 'start_figure') {
-        const request = name === 'start_experiment'
-          ? researchOwnedExperimentStartSchema.parse(args) : researchOwnedFigureStartSchema.parse(args);
-        // Reject a stale proposal before opening a host effect. The service still checks at start.
-        if (name === 'start_figure' && request.expectedEnvironmentHash !== undefined) {
-          const environment = await effects().inspectFigureEnvironment(input.run.id, input.run.projectId);
-          assertActive();
-          if (request.expectedEnvironmentHash !== environment.hash) {
-            throw new ToolInputParsingException('research_figure_environment_changed: call inspect_figure_environment and copy its expectedEnvironmentHash exactly before retrying start_figure. No figure was started.');
+        const request = name === 'start_experiment' ? roleExperimentStartSchema.parse(args) : roleFigureStartSchema.parse(args);
+        // 先拒绝无效目标；不能在预留宿主效果之后再发现参数错误。
+        if (name === 'start_figure') {
+          const figure = roleFigureStartSchema.parse(args);
+          if (figure.replacesFigureId !== null) {
+            try {input.repository.figures.get(input.run.projectId, figure.replacesFigureId);}
+            catch (error) {if (!(error instanceof Error)) throw error;
+              throw new ToolInputParsingException(`${error.message}: replacesFigureId must be a real figure ID in this project or JSON null. No render or publication has started.`);}
           }
         }
         const inputFiles = await effects().readStartInputIdentity(input.run.id, input.run.projectId, request);
         assertActive();
         identityArgs = {...request, inputFiles};
+      }
+      if (name === 'prepare_export') {
+        const request = roleExportPrepareSchema.parse(args);
+        if (request.replacesExportId !== null) {
+          try {input.repository.exports.get(input.run.projectId, request.replacesExportId);}
+          catch (error) {if (!(error instanceof Error)) throw error;
+            throw new ToolInputParsingException(`${error.message}: replacesExportId must be a real export ID in this project or JSON null. No export has started.`);}
+        }
       }
       let executed = false;
       const result = await input.repository.tasks.workerEffects.execute(name, identityArgs, effectClass, () => {
@@ -577,7 +493,7 @@ export function createResearchRoleTools(input: {
           throw new Error('research_deep_tool_binding_invalid');
         }
       }
-      return result;
+      return after(result);
     }, {name, description: original.description, schema: original.schema, metadata: isRecord(metadata) ? metadata : undefined});
   });
 }
@@ -587,8 +503,7 @@ const workerEffectClasses: Partial<Record<string, import('../../services/deep-ag
   request_paper_deep_knowledge: 'workspace_mutation', save_workspace_file: 'workspace_mutation',
   save_template_file: 'workspace_mutation', compile_template: 'host_execution',
   start_experiment: 'host_execution', start_figure: 'host_execution', prepare_export: 'host_execution',
-  publish_experiment: 'workspace_mutation', publish_figure: 'workspace_mutation', publish_export: 'workspace_mutation',
-  search_literature: 'network_read', add_literature: 'workspace_mutation', cancel_literature_import: 'workspace_mutation'
+  search_literature: 'network_read', add_literature: 'workspace_mutation'
 };
 
 function page(content: string, offset: number, limit: number) {

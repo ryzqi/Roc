@@ -3,7 +3,7 @@ import {after, before, test} from 'node:test';
 import {createHash} from 'node:crypto';
 import {createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {ideaCanvasContentFixture, ideaPlanBodyFixture} from './fixtures/research-idea-plan.mjs';
-import {proposalChat} from './fixtures/research-proposal-origin.mjs';
+import {proposalHost} from './fixtures/research-proposal-origin.mjs';
 
 let api;
 before(async () => {api = await loadResearchTestApi();});
@@ -15,7 +15,7 @@ function scene() {
   const artifact = f.repository.createArtifact({projectId: f.project.id, stage: 'ideation', kind: 'idea_canvas',
     title: 'Proposal baseline', path: null});
   const canvas = f.repository.ideas.save({artifactId: artifact.id, expectedVersion: null, ...ideaCanvasContentFixture()});
-  const {runId, threadId, manifest, snapshot, receipts, operation: start} = proposalChat(api, f);
+  const {actor, operation: start} = proposalHost(api, f);
   const requestBase = {projectId: f.project.id, artifactId: artifact.id,
     expectedArtifactVersion: f.repository.inspectArtifact({projectId: f.project.id, artifactId: artifact.id, expectedVersion: null}).snapshot.version,
     rationale: 'A concrete method proposal for human review', basis: [], proposal: {kind: 'idea_plan', payload: {
@@ -28,54 +28,55 @@ function scene() {
   }
   const first = operation();
   const create = (request = first.request, context = first.context) =>
-    api.runWithCapabilityOperationContext(context, () => f.repository.proposals.create(request));
+    context.submit(() => f.repository.proposals.create(request));
   const human = action => api.withResearchHumanContext({projectId: f.project.id, windowId: 72, capability: 'research.proposals.reject'}, action);
-  return {...f, artifact, canvas, runId, threadId, manifest, snapshot, requestBase, operation, create, human, receipts, ...first};
+  return {...f, artifact, canvas, actor, requestBase, operation, create, human, ...first};
 }
 
-test('proposal persists actual execution attribution, replays once, and never writes a human method review', async () => {
+test('host proposal persists actual actor attribution, replays once, and never writes a human method review', async () => {
   const f = scene();
   try {
     const saved = f.create();
     assert.equal(saved.freshness, 'current'); assert.equal(saved.status, 'pending'); assert.equal(saved.rejection, null);
-    assert.equal(saved.snapshot.origin.runId, f.runId); assert.equal(saved.snapshot.origin.threadId, f.threadId);
+    assert.equal(saved.snapshot.origin.kind, 'human'); assert.deepEqual(saved.snapshot.origin.actor, f.actor);
     assert.equal(saved.snapshotHash, digest(saved.snapshot));
     assert.equal(f.db.prepare('SELECT count(*) FROM research_idea_plan_versions').pluck().get(), 0);
     const changes = f.db.prepare('SELECT total_changes()').pluck().get();
     assert.deepEqual(f.create(), saved);
     assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(), changes);
-    assert.ok(f.receipts.every(receipt => receipt.capabilityName === 'research.proposals.create'));
+    assert.equal(f.agentDb.prepare('SELECT count(*) FROM agent_tool_effects').pluck().get(), 0);
     assert.throws(() => f.create({...f.request, rationale: 'Changed retry'}), /research_proposal_request_conflict/u);
     assert.throws(() => f.repository.proposals.create(f.request), /research_proposal_operation_required/u);
     assert.throws(() => f.create({...f.request, origin: saved.snapshot.origin}), /Unrecognized key/u);
   } finally {await f.close();}
 });
 
-test('operation identity, lease, live run, project, revocation and manifest each gate creation', async () => {
-  for (const failure of ['operation', 'attempt', 'lease', 'tool', 'terminal', 'project', 'fence', 'execution_path', 'manifest', 'scope', 'effect']) {
-    const f = scene();
-    try {
-      const context = {...f.context};
-      if (failure === 'operation') context.operationId = 'invented';
-      if (failure === 'attempt') context.attemptId = 'expired';
-      if (failure === 'lease') context.leaseGeneration++;
-      if (failure === 'tool') context.toolName = 'other-tool';
-      if (failure === 'terminal') f.agentDb.prepare("UPDATE agent_runs SET status='completed' WHERE id=?").run(f.runId);
-      if (failure === 'project') f.agentDb.prepare("UPDATE agent_threads SET research_project_id='other' WHERE id=?").run(f.threadId);
-      if (failure === 'fence') new api.ExecutionGrantBroker(f.agentDb).revokeRun(f.runId);
-      if (failure === 'execution_path') f.agentDb.prepare("UPDATE agent_tool_effects SET execution_path='subagent/reader' WHERE run_id=?").run(f.runId);
-      if (['manifest', 'scope', 'effect'].includes(failure)) {
-        const changed = structuredClone(f.snapshot), {manifestHash: _hash, ...body} = changed.capabilityManifest;
-        body.tools = body.tools.flatMap(tool => tool.modelVisibleName !== f.context.toolName ? [tool] : failure === 'manifest' ? [] :
-          [{...tool, ...(failure === 'scope' ? {executionScopes: ['subagent']} : {effectClass: 'none'})}]);
-        changed.capabilityManifest = {...body, manifestHash: digest(body)};
-        changed.frozenInputs.manifestHash = changed.capabilityManifest.manifestHash;
-        f.agentDb.prepare('UPDATE agent_runs SET snapshot_json=? WHERE id=?').run(JSON.stringify(changed), f.runId);
-      }
-      assert.throws(() => f.create(f.request, context), /research_(proposal|dispatch)_/u, failure);
-      assert.equal(f.db.prepare('SELECT count(*) FROM research_proposals').pluck().get(), 0);
-    } finally {await f.close();}
-  }
+test('host submission fences capability, project, sender, forged origin and former model effect credentials', async () => {
+  const f = scene();
+  try {
+    for (const context of [
+      {projectId: f.project.id, windowId: 72, capability: 'research.proposals.reject'},
+      {projectId: 'foreign', windowId: 72, capability: 'research.proposals.submit'},
+      {projectId: f.project.id, windowId: 0, capability: 'research.proposals.submit'}
+    ]) assert.throws(() => api.withResearchHumanContext(context, () => f.repository.proposals.create(f.request)),
+      error => error.code === 'research_sender_required' || error.message === 'research_proposal_operation_required');
+    const model = {capabilityName: 'research.proposals.create', capabilityVersion: '1.0.0',
+      toolName: 'research_propose_change', toolVersion: '1.0.0', toolCallId: 'old-call',
+      canonicalToolIdentity: 'old-proposal', operationId: 'old-operation', attemptId: 'old-attempt',
+      idempotencyKey: f.request.requestId, leaseGeneration: 1};
+    for (const change of [{}, {operationId: 'invented'}, {attemptId: 'expired'}, {leaseGeneration: 2},
+      {toolName: 'other-tool'}, {toolVersion: 'v1'}, {canonicalToolIdentity: 'other'}, {toolCallId: 'other'},
+      {capabilityName: 'research.proposals.submit'}, {idempotencyKey: 'other'}]) {
+      assert.throws(() => api.runWithCapabilityOperationContext({...model, ...change},
+        () => f.repository.proposals.create(f.request)), /research_proposal_operation_required/u);
+    }
+    assert.throws(() => f.create({...f.request, origin: {kind: 'human', actor: f.actor}}), /Unrecognized key/u);
+    assert.equal(f.db.prepare('SELECT count(*) FROM research_proposals').pluck().get(), 0);
+    const saved = f.create();
+    assert.throws(() => api.withResearchHumanContext({projectId: f.project.id, windowId: 73,
+      capability: 'research.proposals.submit'}, () => f.repository.proposals.create(f.request)), /research_proposal_request_conflict/u);
+    assert.deepEqual(f.create(), saved);
+  } finally {await f.close();}
 });
 
 test('strict domain contracts reject stale baselines, wrong kinds, targets, parents and cross-project basis', async () => {

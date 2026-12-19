@@ -41,10 +41,13 @@ test('actual role SDK refuses a model networking request before invoking effects
   const f = createResearchFixture(api, 'experiment', directory);
   let starts = 0;
   const service = {
+    async inspect() {return {hash: 'a'.repeat(64)};},
     async start(input) {
       starts += 1;
       return f.repository.experiments.create(input, f.project.workspacePath, f.project.workspacePath, '/tmp/roc-policy-fixture');
-    }
+    },
+    async wait(projectId, runId) {f.repository.experiments.finish(projectId, runId,
+      {status: 'failed', files: [], exitCode: 1, error: 'fixture_execution_failure'});}
   };
   const effects = new api.ResearchProductionEffectService(f.repository, undefined, service);
   const tools = createResearchTestRoleTools(api, {
@@ -54,9 +57,11 @@ test('actual role SDK refuses a model networking request before invoking effects
   try {
     const start = tools.find(tool => tool.name === 'start_experiment');
     assert.ok(start);
-    await assert.rejects(start.invoke({ type: 'tool_call', id: 'network-forbidden', name: start.name, args: request('enabled') }));
+    const {runtime: _hostRuntime, ...offline} = request('disabled');
+    await assert.rejects(start.invoke({ type: 'tool_call', id: 'network-forbidden', name: start.name,
+      args: {...offline, network: 'enabled'} }));
     assert.equal(starts, 0); assert.equal(f.repository.experiments.list(f.project.id, 20).length, 0);
-    await start.invoke({ type: 'tool_call', id: 'offline-approved', name: start.name, args: request('disabled') });
+    await start.invoke({ type: 'tool_call', id: 'offline-approved', name: start.name, args: offline });
     assert.equal(starts, 1);
     assert.equal(f.repository.experiments.list(f.project.id, 20)[0].request.network, 'disabled');
   } finally { f.close(); await rm(directory, { recursive: true, force: true }); }

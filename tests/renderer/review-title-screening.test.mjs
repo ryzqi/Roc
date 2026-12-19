@@ -14,7 +14,7 @@ import {createReviewScreeningPlanFixture} from '../unit/fixtures/research-review
 
 let api, directory, app, page, active, windowId;
 const fixtures = [], errors = [], calls = [];
-const artifacts = join(process.cwd(), '.artifacts/research-optimization/pr09-a7c2b-ui');
+const artifacts = process.env.ROC_REVIEW_HOST_ARTIFACTS ?? join(process.cwd(), '.artifacts/research-optimization/pr09-a7c2b-ui');
 const channels = {
   listReviewProtocols: 'roc:research:review-protocol-list', getReviewProtocol: 'roc:research:review-protocol-get',
   getReviewProtocolHistory: 'roc:research:review-protocol-history', listReviewSearches: 'roc:research:review-search-list',
@@ -25,7 +25,8 @@ const channels = {
   freezeReviewDeduplication: 'roc:research:review-deduplication-freeze',
   createReviewScreeningPlan: 'roc:research:review-screening-createPlan', getReviewScreeningPlan: 'roc:research:review-screening-getPlan',
   getReviewScreeningPhase:'roc:research:review-screening-phase',saveReviewScreeningDecision:'roc:research:review-screening-save',
-  getReviewScreeningDecisionHistory:'roc:research:review-screening-history',listReviewScreeningSuggestions:'roc:research:review-screening-suggestions'
+  getReviewScreeningDecisionHistory:'roc:research:review-screening-history',listReviewScreeningSuggestions:'roc:research:review-screening-suggestions',
+  submitReviewScreeningSuggestion:'roc:research:review-screening-submit-suggestion'
 };
 const tid = id => page.getByTestId(id);
 before(async () => {
@@ -82,7 +83,10 @@ before(async () => {
 after(async () => {
   if (page !== undefined && !page.isClosed()) await page.evaluate(()=>window.unmount?.());
   try {await app?.close();} finally {
-    for (const f of fixtures) await f.dispose();
+    for (const [index, f] of fixtures.entries()) {
+      if (process.env.ROC_REVIEW_HOST_ARTIFACTS) writeFileSync(join(artifacts, `research-${index}.sqlite`), f.db.serialize());
+      await f.dispose();
+    }
     api?.dispose(); if (directory) rmSync(directory, {recursive: true, force: true});
   }
   assert.deepEqual(errors, []);
@@ -102,6 +106,7 @@ async function fixture(options) {
   f.phase={...f.get,phase:'title_abstract'};
   f.target=(index,requestId)=>({...f.get,expectedPlanHash:f.plan.snapshotHash,hitId:f.corpus.snapshot.hits[index].id,phase:'title_abstract',requestId});
   f.decision=(index,reviewerId,requestId,outcome=include,extra={})=>({...f.target(index,requestId),reviewerId,outcome,consideredSuggestion:null,parentDecisionId:null,expectedParentHash:null,revisionReason:null,...extra});
+  f.registry = registry;
   f.bridge = api.createPluginCapabilityAdapter({invokeCapability: (name, input) => registry.invoke(name, input)});
   fixtures.push(f); return f;
 }
@@ -146,6 +151,44 @@ async function save() {
   await tid('artifact-review-title-save').click();await tid('artifact-review-title-current').waitFor();
 }
 const audit = label => auditReviewInspector(page, artifacts, label);
+
+test('host binds assistant outcome to the selected hit, records the real actor, and never makes a human decision', async () => {
+  const f = await fixture(); await mount(f); await select(f);
+  await page.getByLabel('助手筛选草稿', {exact: true}).fill(JSON.stringify(uncertain));
+  f.loseReply = 'submitReviewScreeningSuggestion';
+  await tid('review-suggestion-draft-submit').click();
+  await expect(page.getByRole('alert').filter({hasText: 'Synthetic actual commit reply lost'})).toBeVisible();
+  await tid('review-suggestion-draft-submit').click();
+  await tid('artifact-review-title-suggestion').waitFor();
+  const requests = calls.filter(call => call.method === 'submitReviewScreeningSuggestion');
+  assert.equal(requests.length, 2); assert.deepEqual(requests[0].input, requests[1].input);
+  const suggestions = f.decisions.listSuggestions({...f.get, phase: 'title_abstract', hitId: f.corpus.snapshot.hits[0].id, offset: 0, limit: 30});
+  assert.equal(suggestions.length, 1); assert.equal(suggestions[0].snapshot.origin.kind, 'host_draft');
+  const differentActor = await f.bridge.invoke('research.submitReviewScreeningSuggestion', [requests[0].input], windowId + 1);
+  assert.equal(differentActor.ok, false);
+  assert.equal(f.decisions.listSuggestions({...f.get, phase: 'title_abstract', hitId: f.corpus.snapshot.hits[0].id, offset: 0, limit: 30}).length, 1);
+  assert.equal(suggestions[0].snapshot.origin.actor.id, `window:${windowId}`);
+  assert.deepEqual(suggestions[0].snapshot.request.outcome, uncertain);
+  assert.equal(f.freezing.getPhase(f.phase).items[0].decisions.length, 0);
+  await audit('host-suggestion-independent');
+  await tid('artifact-review-title-consider').click(); await fill(uncertain); await save();
+  const decision = f.freezing.getPhase(f.phase).items[0].decisions[0];
+  assert.deepEqual(decision.snapshot.request.consideredSuggestion, {id: suggestions[0].snapshot.id, expectedHash: suggestions[0].snapshotHash});
+  assert.equal(decision.snapshot.actor.id, `window:${windowId}`);
+});
+
+test('host suggestion rejects forged target fields and malformed drafts before invoking a capability', async () => {
+  const f = await fixture(); await mount(f); await select(f);
+  const before = calls.filter(call => call.method === 'submitReviewScreeningSuggestion').length;
+  await page.getByLabel('助手筛选草稿', {exact: true}).fill(JSON.stringify({...uncertain, projectId: 'other-project'}));
+  await tid('review-suggestion-draft-submit').click();
+  await expect(page.getByRole('alert').filter({hasText: '草稿'})).toBeVisible();
+  assert.equal(calls.filter(call => call.method === 'submitReviewScreeningSuggestion').length, before);
+  await assert.rejects(() => f.registry.invoke('research.reviewScreening.submitSuggestion', {...f.target(0, 'no-human'), outcome: uncertain}));
+  const denied = await f.bridge.invoke('research.submitReviewScreeningSuggestion', [{...f.target(0, 'stale-host'), outcome: uncertain, expectedPlanHash: '0'.repeat(64)}], windowId);
+  assert.equal(denied.ok, false);
+  assert.equal(f.decisions.listSuggestions({...f.get, phase: 'title_abstract', hitId: f.corpus.snapshot.hits[0].id, offset: 0, limit: 30}).length, 0);
+});
 
 
 

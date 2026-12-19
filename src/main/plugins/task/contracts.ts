@@ -1,5 +1,7 @@
 export { enabledCapabilitiesSchema } from '../../../shared/schemas/agent';
 export {
+  backgroundTaskCommitRequestSchema,
+  hostBackgroundTaskPreviewSchema,
   backgroundTaskPreviewRequestSchema,
   backgroundTaskPreviewSchema,
   backgroundTaskSchema,

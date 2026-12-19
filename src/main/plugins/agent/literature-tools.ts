@@ -3,9 +3,8 @@ import { z } from 'zod';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 import { literatureAddSchema, literatureCancelImportSchema, literatureGetImportToolSchema, literatureReadSearchSchema,
   literatureSearchToolSchema, literatureSearchResultSchema, literatureImportResultSchema, literatureCandidateSchema,
-  literatureQueryPlanInputSchema, literatureSearchInputSchema, type LiteratureCandidate } from '../../../shared/schemas/literature-import';
-import {planLiteratureQueries} from '../research/literature-query-planner';
-import {changePaperAcquisitionToolSchema, listPaperAcquisitionToolSchema, listPaperAcquisitionResultSchema,
+  type LiteratureCandidate } from '../../../shared/schemas/literature-import';
+import {listPaperAcquisitionToolSchema, listPaperAcquisitionResultSchema,
   paperAcquisitionJobSchema, type PaperAcquisitionJob} from '../../../shared/schemas/literature-acquisition';
 import type { RocCapabilityRegistry } from '../../kernel/types';
 import { withLiteratureContext, assertLiteratureActive, type LiteratureExecutionContext } from '../../services/literature-context';
@@ -19,18 +18,12 @@ const candidatePreviewSchema = literatureCandidateSchema.extend({
   }))
 });
 const searchViewSchema = literatureSearchResultSchema.extend({candidates: z.array(candidatePreviewSchema)});
-const queryPlanResult = defineToolResult(z.strictObject({version: z.literal(1), mode: z.enum(['quick', 'deep']), originalQuery: z.string(),
-  routing: literatureSearchResultSchema.shape.planning.unwrap(),
-  queries: z.array(literatureSearchInputSchema.safeExtend({sources: literatureSearchInputSchema.shape.sources.unwrap()})),
-  maximumProviderPages: z.number().int().nonnegative(), time: z.strictObject({asOf: z.string(),
-    rule: z.enum(['explicit_bounds', 'rolling_calendar_years_utc']), dateFrom: z.string().nullable(), dateTo: z.string().nullable()})
-}), {discovery: {domain: 'literature', taskTags: ['discovery', 'planning']}});
 const importReceiptSchema = literatureImportResultSchema.extend({statusScope: z.literal('metadata_import'),
   metadataImported: z.number().int().nonnegative(), reportingInstruction: z.string()});
 
 /** Context is captured by the main-process factory, never accepted as a model argument. */
 export function createLiteratureTools(capabilities: RocCapabilityRegistry, context: LiteratureExecutionContext,
-  names: { search: string; read: string; add: string; cancel: string; importStatus?: string }): StructuredToolInterface[] {
+  names: { search: string; read: string; add: string; cancel?: string; importStatus?: string }): StructuredToolInterface[] {
   const searchResult = defineToolResult(searchViewSchema, {
     discovery: {domain: 'literature', taskTags: ['discovery'], aliases: ['文献检索', 'literature search'],
       produces: ['literature.searchId', 'literature.candidateId']},
@@ -89,14 +82,10 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
       name: names.importStatus, description: '按原 operationId 或 requestId 分页查本会话的元数据导入回执。completed 只指元数据，全文另查后台状态。',
       schema: literatureGetImportToolSchema
     }))] : []),
-    cancelResult.bind(tool(async (input) => importReceipt(await invoke('research.library.cancelImportOperation', input)), {
+    ...(names.cancel ? [cancelResult.bind(tool(async (input) => importReceipt(await invoke('research.library.cancelImportOperation', input)), {
       name: names.cancel, description: '请求取消未完成的元数据导入，不回滚已提交项或停止全文任务。返回当前回执，按原 operationId 检查终态。', schema: literatureCancelImportSchema.omit({ projectId: true })
-    })),
-    ...(strategy === undefined ? [queryPlanResult.bind(tool(input => {
-      assertLiteratureActive(context);
-      return queryPlanResult.parse(planLiteratureQueries(input));
-    }, {name: `${names.search}_plan`, schema: literatureQueryPlanInputSchema,
-      description: '生成有界文献查询计划，不请求网络、不导入。quick 保留原查询；deep 最多3个互补术语展开查询，返回固定来源、日期和最大来源页预算。recentYears 按 asOf 或当前 UTC 日期解释滚动年数。执行返回的 queries 可逐条取得独立搜索回执；不声称已覆盖主题或提高召回。'}))] : [])
+    }))] : []),
+
   ];
 }
 
@@ -106,10 +95,6 @@ function importReceipt(value: unknown) {
     metadataImported: result.counts.created + result.counts.linked + result.counts.alreadyPresent,
     reportingInstruction: 'status/counts 是元数据回执；processingQueued 是提交时排队数，不是全文完成数。'});
 }
-
-export const literatureProcessingToolNames = {
-  retry: 'research_retry_literature_processing', cancel: 'research_cancel_literature_processing'
-} as const;
 
 const literatureStatusSchema = z.object({
   metadataImport: literatureGetImportToolSchema.optional().describe('本会话的导入账本；operationId/requestId 二选一，独立分页。提供后自动用回执中的 acquisitionBatchId 查询后台批次。'),
@@ -161,11 +146,7 @@ export function createLiteratureProcessingTools(capabilities: RocCapabilityRegis
     handles: result => 'jobs' in result.processing && result.processing.jobs.length
       ? ['literature.jobId', 'literature.generation', 'literature.libraryItemId'] : []
   });
-  const jobResult = (action: 'retry' | 'cancel') => defineToolResult(paperAcquisitionJobSchema, {
-    discovery: {domain: 'literature', taskTags: ['processing', action], prerequisites: ['research:research_literature_status'],
-      consumes: ['literature.jobId', 'literature.generation']}
-  });
-  const invoke = async (capability: string, input: object): Promise<unknown> => {
+  const invoke = async (capability: string, input: Record<string, unknown>): Promise<unknown> => {
     assertLiteratureActive(context);
     const result = await withLiteratureContext(context, () => capabilities.invoke(capability, {...input, projectId: context.projectId}));
     assertLiteratureActive(context);
@@ -208,14 +189,7 @@ export function createLiteratureProcessingTools(capabilities: RocCapabilityRegis
       ]}},
       description: '只读元数据导入与后台全文状态。metadataImport 按原 operationId/requestId 查回执并关联批次；processing 直接筛选后台任务。无参数读当前项目任务。unknown 未观测，只有后台 ready 表示该篇全文链路完成。'
     })),
-    jobResult('retry').bind(tool(async input => paperAcquisitionJobSchema.parse(await invoke('research.library.retryAcquisition', input)), {
-      name: literatureProcessingToolNames.retry, schema: changePaperAcquisitionToolSchema,
-      description: '用户要求重试失败、受阻、不可获取或已取消的后台文献任务时调用。先查询，传准确 jobId 和 generation；返回新 generation 及后台排队状态，不等待完成。保留已获取的 PDF 和已有阶段结果。版本冲突应重新查询，不能盲目重放。'
-    })),
-    jobResult('cancel').bind(tool(async input => paperAcquisitionJobSchema.parse(await invoke('research.library.cancelAcquisition', input)), {
-      name: literatureProcessingToolNames.cancel, schema: changePaperAcquisitionToolSchema,
-      description: '仅用户明确要求取消该篇后台处理时调用。先查询并传准确 jobId/generation，按返回状态确认取消。保留元数据、已下载 PDF 和已生成工件；会话结束不是取消授权。版本冲突应重新查询。'
-    }))
+
   ];
 }
 

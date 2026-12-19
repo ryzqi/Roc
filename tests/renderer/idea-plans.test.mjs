@@ -11,7 +11,6 @@ import {_electron, expect} from './fixtures/electron.mjs';
 import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {createResearchFixture, loadResearchTestApi} from '../unit/fixtures/research-test-kit.mjs';
 import {ideaCanvasContentFixture, ideaPlanBodyFixture} from '../unit/fixtures/research-idea-plan.mjs';
-import {proposalChat} from '../unit/fixtures/research-proposal-origin.mjs';
 
 let api, directory, app, page, active, windowId;
 const fixtures = [], calls = [], errors = [];
@@ -105,17 +104,16 @@ function fixture() {
     canvas: {version: canvas.version, contentHash: canvas.contentHash},
     parent: parent === null ? null : {versionId: parent.version.id, versionHash: parent.versionHash},
     revisionReason: parent === null ? null : `Explicit revision ${id}`, body}));
-  const propose = (body, rationale) => {
-    const {runId, threadId, manifest, operation} = proposalChat(api, f);
-    const tool = api.createManifestAuthorizedResearchTools({researchProjectId: f.project.id, runId, threadId,
-      abortSignal: new AbortController().signal, capabilityManifest: manifest,
-      executionGrantBroker: new api.ExecutionGrantBroker(f.agentDb), capabilities: registry})
-      .find(tool => tool.name === 'research_propose_change');
+  const propose = async (body, rationale) => {
     const {version} = f.repository.inspectArtifact({projectId: f.project.id, artifactId, expectedVersion: null}).snapshot;
-    const request = {artifactId, expectedArtifactVersion: version, rationale, basis: [],
+    const request = {projectId: f.project.id, requestId: crypto.randomUUID(), artifactId, expectedArtifactVersion: version, rationale, basis: [],
       proposal: {kind: 'idea_plan', payload: {artifactId, canvas: {version: canvas.version, contentHash: canvas.contentHash},
         parent: null, revisionReason: null, body}}};
-    return api.runWithCapabilityOperationContext(operation(request), () => tool.invoke(request));
+    const reply = await bridge.invoke('research.submitResearchProposal', [request], windowId);
+    assert.equal(reply.ok, true, JSON.stringify(reply));
+    assert.equal(reply.data.snapshot.origin.kind, 'human');
+    assert.equal(reply.data.snapshot.origin.actor.id, `window:${windowId}`);
+    return reply.data;
   };
   return {...f, artifactId, canvas, bridge, save, propose};
 }

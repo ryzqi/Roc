@@ -1,4 +1,5 @@
 import {DetailsMotion} from '../shared/DetailsMotion';
+import {ResearchSnapshotHandoff} from '../shared/ResearchSnapshotHandoff';
 import {ChoiceField} from '../shared/ChoiceField';
 import {useRef, useState} from 'react';
 import type {ResearchExportExecution} from '../../shared/schemas/research-exports';
@@ -120,6 +121,8 @@ function SubmissionReceipt({client, receipt, writable, onDirty, onPending}: Call
   const failed = record.preflight?.status === 'fail' || record.journalChecks.some(check => check.status === 'fail');
   return <section className="flex min-w-0 flex-col gap-3 pt-4" data-testid="artifact-submission-receipt">
     <h3 className="font-semibold">{record.mode === 'anonymous' ? '匿名投稿包' : '署名投稿包'}，{statusLabels[record.status]}</h3>
+    <ResearchSnapshotHandoff projectId={record.projectId} subject="投稿包与预检" version={recordHash}
+      snapshot={receipt} disabled={deliver.pending}/>
     {record.error === null ? null : <p role="alert" className="text-[var(--st-warn)]">{record.error}</p>}
     {record.preflight === null ? null : <>
       <p className="text-ink-muted tabular-nums">实际编译 PDF：{record.preflight.pdf.pages} 页</p>

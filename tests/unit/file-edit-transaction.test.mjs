@@ -37,12 +37,17 @@ async function fixture(name, content) {
   return {root, backend, routed, tool, read: () => readFile(join(root, 'draft.md'), 'utf8')};
 }
 
-test('single replacements use the native edit callable and retain structured occurrence counts', async () => {
+test('single replacements use the transaction callable and retain structured occurrence counts', async () => {
   const f = await fixture('native-single', 'one one');
-  const args = {file_path: '/workspace/draft.md', old_string: 'one', new_string: 'two', replace_all: true};
-  assert.deepEqual(await f.tool.invoke(args), {path: args.file_path, occurrences: 2});
+  const args = {file_path: '/workspace/draft.md', edits: [{old_string: 'one', new_string: 'two', replace_all: true}]};
+  const result = await f.tool.invoke(args);
+  assert.equal(result.path, args.file_path);
+  assert.equal(result.occurrences, 2);
+  assert.deepEqual(result.changes, [{index: 0, occurrences: 2}]);
+  assert.equal(result.previousVersion, hash('one one'));
+  assert.equal(result.version, hash('two two'));
   assert.equal(await f.read(), 'two two');
-  await assert.rejects(f.tool.invoke(args));
+  assert.equal((await f.tool.invoke(args)).effectOutcome, 'not_applied');
   assert.equal(await f.read(), 'two two');
 });
 
@@ -144,17 +149,19 @@ test('edit schema rejects mixed forms and unsafe routes before touching the back
   const f = await fixture('inputs', 'original');
   await assert.rejects(f.tool.invoke({file_path: '/workspace/draft.md', old_string: 'original', new_string: 'x',
     edits: [{old_string: 'original', new_string: 'y'}]}), /either edits|schema/i);
-  await assert.rejects(f.tool.invoke({file_path: '/workspace/../draft.md', old_string: 'original', new_string: 'x'}), /\.\./);
-  await assert.rejects(f.tool.invoke({file_path: '/skills/draft.md', old_string: 'original', new_string: 'x'}), /permission_denied/);
+  await assert.rejects(f.tool.invoke({file_path: '/workspace/../draft.md', edits: [{old_string: 'original', new_string: 'x'}]}), /\.\./);
+  await assert.rejects(f.tool.invoke({file_path: '/skills/draft.md', edits: [{old_string: 'original', new_string: 'x'}]}), /permission_denied/);
   assert.equal(await f.read(), 'original');
 });
 
-test('single and transactional replacements publish identical literal text and counts', async () => {
+test('single-entry transactions publish identical literal text and counts', async () => {
   const single = await fixture('single-literal', 'a.b a.b axb');
   const batch = await fixture('batch-literal', 'a.b a.b axb');
   const edit = {old_string: 'a.b', new_string: '$&$1', replace_all: true};
   const file_path = '/workspace/draft.md';
-  const one = await single.tool.invoke({file_path, ...edit});
+  await assert.rejects(single.tool.invoke({file_path, ...edit}), /schema/i);
+  assert.equal(await single.read(), 'a.b a.b axb');
+  const one = await single.tool.invoke({file_path, edits: [edit]});
   const many = await batch.tool.invoke({file_path, edits: [edit]});
   assert.equal(one.occurrences, many.occurrences);
   assert.equal(await single.read(), '$&$1 $&$1 axb');
@@ -181,14 +188,13 @@ test('v2 edits obey read-only host permissions even when the manifest authorizes
     const middleware = api.createCapabilityFilesystemMiddleware(f.routed, api.createRocReadOnlyFilesystemPermissions(), manifest, scope);
     const edit = middleware.tools.find(tool => tool.name === 'edit_file');
     assert.ok(edit, 'registration and filesystem authority remain separate');
-    for (const args of [{old_string: 'original', new_string: 'changed'},
-      {edits: [{old_string: 'original', new_string: 'changed'}]}]) {
-      await assert.rejects(edit.invoke({file_path: '/workspace/draft.md', ...args}), /permission_denied/);
-    }
+    await assert.rejects(edit.invoke({file_path: '/workspace/draft.md', old_string: 'original', new_string: 'changed'}), /schema/i);
+    await assert.rejects(edit.invoke({file_path: '/workspace/draft.md',
+      edits: [{old_string: 'original', new_string: 'changed'}]}), /permission_denied/);
   }
   const restricted = api.createCapabilityFilesystemMiddleware(f.routed,
     [{operations: ['write'], paths: ['/workspace/private/**'], mode: 'deny'}], manifest, 'main');
   await assert.rejects(restricted.tools.find(tool => tool.name === 'edit_file').invoke({file_path: '/workspace/draft.md',
-    old_string: 'original', new_string: 'changed'}), /permission_denied/);
+    edits: [{old_string: 'original', new_string: 'changed'}]}), /permission_denied/);
   assert.equal(await f.read(), 'original');
 });

@@ -1,3 +1,4 @@
+import {compileLegacyResearchManifest} from './fixtures/legacy-research-manifest.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {createHash} from 'node:crypto';
@@ -15,7 +16,7 @@ const hash = value => createHash('sha256').update(JSON.stringify(value)).digest(
 
 function chat(f, id = 'owned-query-parent', overrides = {}) {
   const runId = id, threadId = `${id}-thread`, timestamp = new Date().toISOString();
-  const manifest = api.compileRunCapabilityManifest({
+  const manifest = compileLegacyResearchManifest(api, {
     deleteFileApprovalMode: 'fully_automatic', mcpApprovalMode: 'fully_automatic', mcpServers: [],
     mode: 'chat', requestedCapabilities: {mcpServers: [], skills: []}, selfConfigAvailable: false,
     shellAllowedCommands: undefined, trustedHostAvailable: false, skills: [], workflowHint: null,
@@ -39,7 +40,7 @@ function chat(f, id = 'owned-query-parent', overrides = {}) {
   const grant = (request = f.request) => broker.consumeReviewSearchDispatch(
     broker.issueReviewSearchDispatch({runId, threadId, manifest, request}), request);
   const owner = (toolName = 'research_review_get_query') => broker.authorizeReviewSearchOwner({
-    runId, threadId, projectId: f.project.id, manifest, toolName
+    runId, threadId, projectId: f.project.id, manifest, operation:toolName==='research_review_cancel_query'?'review.search.cancel':'review.search.get'
   });
   return {runId, threadId, manifest, modelConfig: budget, snapshot, broker, controller, grant, owner};
 }
@@ -92,7 +93,7 @@ test('owned reads and cancellation require actual owner and frozen main scope; m
     assert.throws(() => f.reviews.cancelOwned({...request, requestId: 'stolen', expectedRevision: 1, note: 'stolen'},
       other.owner('research_review_cancel_query')), /owner_mismatch/u);
     assert.throws(() => f.reviews.cancelOwned({...request, requestId: 'read-only', expectedRevision: 1, note: 'read only'},
-      c.owner()), /owner_tool_mismatch/u);
+      c.owner()), /owner_operation_mismatch/u);
     assert.throws(() => f.reviews.start(f.request, {kind: 'user', id: c.runId}), /request_conflict/u);
     assert.throws(() => f.reviews.startOwned({...f.request, queryIndex: 1}, grant, c.controller.signal), /request_mismatch/u);
     const foreign = f.repository.createProject({title: 'Foreign', description: '', workspacePath: '/tmp/foreign-owned-query'});
@@ -298,7 +299,7 @@ test('disk restart preserves exact owner and task while interrupting a held quer
     assert.deepEqual(tasks.requireExecution('review_search', read.snapshot.id, f.project.id), start.association);
     const broker = new api.ExecutionGrantBroker(agentDb);
     const scope = broker.authorizeReviewSearchOwner({runId: c.runId, threadId: c.threadId, projectId: f.project.id,
-      manifest: c.manifest, toolName: 'research_review_get_query'});
+      manifest: c.manifest, operation:'review.search.get'});
     assert.deepEqual(restarted.getOwned({projectId: f.project.id, reviewSearchId: read.snapshot.id}, scope).search, read);
     assert.equal(calls, 0); assert.equal(f.errors.length, 0);
   } finally {await restarted?.shutdown(); db?.close(); agentDb?.close(); await f.dispose(); await rm(directory, {recursive: true, force: true});}

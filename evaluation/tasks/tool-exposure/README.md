@@ -1,5 +1,11 @@
 # Tool exposure benchmark
 
+## Version boundaries
+
+The offline A–E benchmark and controlled scripted-round replay are historical V1 engineering evaluations. `frozen-v1-source.mjs` loads the complete source and evaluation graph from Git commit `035a63a544e24b002be323d70481e0d257c4d2d9` into disposable bundles. A–E share that frozen candidate/manifest context; B additionally uses the earlier regex snapshot described below. “Production”, “current”, discovery and dynamic-menu in those historical sections refer to that frozen V1 source, not the working-tree V2 runtime. No retired implementation is bundled into the application or restored as an execution alias.
+
+The live production loop below evaluates the current V2 fixed-group `select_tools` policy only. It accepts D/E, not A/B/C; D/E are identical for these main-agent local tasks. A full paired frozen-V1/V2 model and recovery comparison is not supplied by these smoke tests. Do not compare different task/schema contracts as if they were paired trials.
+
 Run from the repository root:
 
 ```sh
@@ -199,8 +205,8 @@ The repository has reusable real-provider infrastructure in
 [`application-verifier.mjs`](../../lib/application-verifier.mjs) and task-specific
 execution grading in [`capability.mjs`](../../graders/capability.mjs).
 Those paths serve their own suite contracts; their existing outputs cannot be
-relabelled as benchmark model or task-success evidence. The live runner binds A–E
-to the production policy seam and checks each round's menu against the persisted
+relabelled as benchmark model or task-success evidence. The live runner binds D/E
+to the appropriate versioned policy seam and checks each live V2 round's menu against the persisted
 usage ledger, allowing menu changes without weakening registration or authority
 checks. Its local task verifiers establish complete synthetic file-task outcomes.
 The controlled replay instead binds fixed task/round/menu/protocol records and
@@ -260,7 +266,7 @@ to the capture; imported evidence files alone cannot mint a verified origin.
 
 ```sh
 node evaluation/lib/tool-exposure/live-cli.mjs --output evaluation/local/tool-exposure-live
-node evaluation/lib/tool-exposure/live-cli.mjs --output evaluation/local/tool-exposure-live-all --tasks local-read,local-write,local-atomic-edit,local-discovery-edit --strategies A,B,C,D,E
+node evaluation/lib/tool-exposure/live-cli.mjs --output evaluation/local/tool-exposure-live-repeat --tasks local-read,local-write,local-atomic-edit,local-discovery-edit --strategies D --repeats 3
 node --test evaluation/tests/tool-exposure-live.test.mjs
 ```
 
@@ -283,13 +289,7 @@ text around edits. An injected test host is permanently labelled
 `engineering-fixture`, never real-model evidence. Model-origin receipts in real
 runs are captured by the controlling host and matched to archived response bytes.
 
-Explicit A–E selection uses an evaluation-only policy wrapper inside the real
-runtime. A exposes the full authorized menu; B uses the frozen prior router; C
-uses production discovery with its recorded historical top-five setting; D/E use
-the current effective policy. All strategies retain the same frozen authority and
-production role registration. These main-agent local tasks cannot distinguish
-D/E child-role behavior. Per-round menu schemas are independently matched to the
-persisted model ledger; authority expansion or schema drift invalidates evidence.
+D/E use the current V2 fixed-group policy inside the real runtime. A/B/C are rejected before creating a trial or dispatching inference: they require a separately frozen V1 runtime, not a current factory with historical labels. The first request exposes the initial authorized group and `select_tools` when registered. A selector-only conversation group is omitted when executable groups exist; a selector-only fallback is preserved when no executable group is available. Each authorized group has a concise operation-purpose description. A selected group changes only the visible menu, never registered authority. These main-agent local tasks cannot distinguish D/E child-role behavior. Per-round menu schemas, group state and call sequence are independently matched to the persisted model ledger; authority expansion or schema drift invalidates evidence.
 
 This runtime smoke has its own `live-report.json`; it does not enter the scripted
 A–E acceptance matrix. Its release gate remains false because a complete holdout
@@ -308,6 +308,61 @@ Keep raw evidence while it is an input to an active comparison or independent
 rescoring. After review, remove unused batches according to the
 [retention rules](../../README.md#保留与验证); do not retain one-off acceptance
 summaries in this guide. Rerun into a new output directory for the current source.
+
+## Paired local tasks and frozen V1
+
+`--dataset paired-local` selects a shared business fixture for the live CLI and
+its frozen V1 counterpart. Prompts, initial file bytes and independent output
+oracles are identical; only the authorized discovery/selection tool name differs.
+The fixture's source hash is included in the protocol. The frozen CLI archives
+its compiled evaluation source and, when selected, the shared fixture beside the
+output directory. V1 factories and Workers come from the fixed Git baseline;
+resource references retain their module bases, while harness self-verification
+hashes the executing Worker bundle inside the sandbox. V1 is evaluation-only,
+not a shipping execution compatibility path. Always use new output directories.
+
+```sh
+ROC_WORKSPACE='/Users/Apple_501/Desktop/Roc/Roc'
+cd "$ROC_WORKSPACE"
+node "$ROC_WORKSPACE/evaluation/tasks/tool-exposure/live-v1-cli.mjs" \
+  --output "$ROC_WORKSPACE/evaluation/.artifacts/paired-v1" \
+  --dataset paired-local --strategies D --repeats 3
+node "$ROC_WORKSPACE/evaluation/lib/tool-exposure/live-cli.mjs" \
+  --output "$ROC_WORKSPACE/evaluation/.artifacts/paired-v2" \
+  --dataset paired-local --strategies D --repeats 3
+```
+
+Compare the same model, configured runtime limits, task matrix and fixture hash.
+A local success rate or observed P95 ratio is scoped evidence only: repetitions of
+four synthetic tasks are not an independent domain holdout and cannot establish
+the required 95% non-inferiority confidence bound. Keep earlier failures when
+comparing a later fix; do not rerun merely to select a favorable latency result.
+
+The native reliability E2E in
+`tests/integration/agent-reliability-faults.test.mjs` exercises six genuine SIGKILL
+boundaries and SQLite receipt reconciliation. Its default model is scripted.
+Opt into the real configured Roc model with `ROC_FAULT_REAL_MODEL=1`; use
+`ROC_FAULT_FROZEN_V1=1` to compile the historical production runtime instead.
+`ROC_FAULT_ARTIFACT_DIR` must name a new directory. Real-model mode retains the
+model identity, compiled runtime, provider dispatch/completion receipts, process
+exit proof and SQLite databases. Its streaming adapter preserves actual response
+content, tool IDs, arguments and usage; it does not script model answers or add a
+per-call/per-case deadline. The ambiguous `in_progress` boundary must remain
+blocked without dispatching a recovery model call.
+
+```sh
+ROC_FAULT_REAL_MODEL=1 \
+ROC_FAULT_ARTIFACT_DIR="$ROC_WORKSPACE/evaluation/.artifacts/recovery-v2" \
+  node --test --test-concurrency=1 "$ROC_WORKSPACE/tests/integration/agent-reliability-faults.test.mjs"
+ROC_FAULT_REAL_MODEL=1 ROC_FAULT_FROZEN_V1=1 \
+ROC_FAULT_ARTIFACT_DIR="$ROC_WORKSPACE/evaluation/.artifacts/recovery-v1" \
+  node --test --test-concurrency=1 "$ROC_WORKSPACE/tests/integration/agent-reliability-faults.test.mjs"
+```
+
+These checks establish native workspace-write recovery, not scientific domain
+holdout acceptance. The controlled replay, local paired runs, scripted native
+fault E2E, real-model recovery and complete domain acceptance remain separately
+classified.
 
 ## Metrics and acceptance
 

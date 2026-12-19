@@ -26,7 +26,6 @@ import type {
 import type { WorkflowHint } from '../../../shared/types';
 import { selectToolCards } from './tool-selection-policy';
 import { RESEARCH_TOOL_DESCRIPTORS } from './research-tools';
-import { RESEARCH_RUNTIME_TOOL_DESCRIPTORS } from './research-batch-runtime';
 import { selectRuntimeBaseToolDeclarations, type RuntimeBaseToolDeclaration } from '../../services/deep-agent/base-tool-declarations';
 import {FILE_EDIT_TOOL_VERSION} from '../../services/deep-agent/file-edit-tool';
 import {ROC_COMMAND_SESSION_TOOL_VERSION, ROC_COMMAND_TOOL_CONTRACTS} from '../../services/deep-agent/command-tool-contract';
@@ -126,7 +125,7 @@ export function compileRunCapabilityManifest(input: {
     selfConfigAvailable: input.selfConfigAvailable ?? false,
     shellAllowedCommands: input.shellAllowedCommands,
     trustedHostAvailable: input.trustedHostAvailable === true,
-    reservedToolNames: [...RESEARCH_TOOL_DESCRIPTORS, ...RESEARCH_RUNTIME_TOOL_DESCRIPTORS].map((descriptor) => descriptor.name)
+    reservedToolNames: RESEARCH_TOOL_DESCRIPTORS.map((descriptor) => descriptor.name)
   });
 
   const interruptOn = createInterruptPolicy({
@@ -299,10 +298,12 @@ function compileManifestTools(
     }
     names.add(card.name);
     const effectClass = resolveEffectClass(card);
+    let toolVersion = 'roc-agent-tool-v1';
+    if (commandToolNames.has(card.name)) toolVersion = ROC_COMMAND_SESSION_TOOL_VERSION;
+    if (card.capabilityType === 'mcp_tool') toolVersion = 'roc-mcp-adapter-v1';
     return {
       canonicalIdentity: card.id,
-      toolVersion: card.capabilityType === 'mcp_tool' ? 'roc-mcp-adapter-v1'
-        : commandToolNames.has(card.name) ? ROC_COMMAND_SESSION_TOOL_VERSION : 'roc-agent-tool-v1',
+      toolVersion,
       modelVisibleName: card.name,
       provenance: resolveProvenance(card),
       executionScopes: resolveExecutionScopes(card),
@@ -327,8 +328,7 @@ function createResearchManifestTools(input: {
   if (input.researchProjectId === null || input.mode === 'plan') {
     return [];
   }
-  return [...RESEARCH_TOOL_DESCRIPTORS, ...RESEARCH_RUNTIME_TOOL_DESCRIPTORS]
-    .map((descriptor) => ({
+  return RESEARCH_TOOL_DESCRIPTORS.map((descriptor) => ({
     canonicalIdentity: `research:${descriptor.name}`,
     toolVersion: 'roc-research-tool-v1',
     modelVisibleName: descriptor.name,
@@ -339,10 +339,7 @@ function createResearchManifestTools(input: {
     approvalPolicy: { kind: 'none' as const },
     idempotencyStrategy: descriptor.effectClass === 'none' ? ('none' as const) : ('tool_call' as const),
     reconcileStrategy: [
-      'research_add_literature', 'research_cancel_literature_import',
-      'research_retry_literature_processing', 'research_cancel_literature_processing',
-      'research_review_suggest_title', 'research_review_suggest_fulltext',
-      'research_review_execute_query', 'research_review_cancel_query'
+      'research_add_literature', 'research_cancel_literature_import'
     ].includes(descriptor.name)
       ? 'retry_safe' : resolveReconcileStrategy(descriptor.effectClass),
     resourceScope: descriptor.scope
@@ -358,10 +355,11 @@ function createRuntimeManifestTools(input: {
 
 function createRuntimeManifestTool(declaration: RuntimeBaseToolDeclaration): RunCapabilityManifestToolV1 {
   const { name: modelVisibleName, executionScopes, resourceScope, effectClass } = declaration;
+  let toolVersion = commandControlNames.has(modelVisibleName) ? ROC_COMMAND_SESSION_TOOL_VERSION : 'roc-runtime-tool-v1';
+  if (modelVisibleName === 'edit_file') toolVersion = FILE_EDIT_TOOL_VERSION;
   return {
     canonicalIdentity: `builtin:${modelVisibleName}`,
-    toolVersion: modelVisibleName === 'edit_file' ? FILE_EDIT_TOOL_VERSION
-      : commandControlNames.has(modelVisibleName) ? ROC_COMMAND_SESSION_TOOL_VERSION : 'roc-runtime-tool-v1',
+    toolVersion,
     modelVisibleName,
     provenance: { kind: 'builtin', source: 'roc' },
     executionScopes: [...executionScopes],
@@ -420,7 +418,7 @@ function resolveEffectClass(card: AgentCapabilityCard): RunCapabilityEffectClass
   if (card.id === 'builtin:run_trusted_host_command' || card.id === selfConfigCardId) {
     return 'host_execution';
   }
-  if (card.id === 'builtin:delete_file') {
+  if (card.id === 'builtin:delete') {
     return 'workspace_mutation';
   }
   if (card.id === 'web:web_read' || card.id === 'web:web_search') {
@@ -497,8 +495,8 @@ function createInterruptPolicy(input: {
   modelVisibleToolNames: Set<string>;
 }): AgentInterruptPolicy {
   const policy: AgentInterruptPolicy = {};
-  if (input.deleteFileApprovalMode === 'default' && input.modelVisibleToolNames.has('delete_file')) {
-    policy.delete_file = {
+  if (input.deleteFileApprovalMode === 'default' && input.modelVisibleToolNames.has('delete')) {
+    policy.delete = {
       allowedDecisions: [...deleteFileAllowedDecisions]
     };
   }

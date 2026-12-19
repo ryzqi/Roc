@@ -1922,11 +1922,11 @@ test('transcript follows a live review gate after opening a message taller than 
   await page.waitForFunction(() => document.querySelectorAll('[data-testid="assistant-message-assistant"]').length === 1);
   await page.evaluate(() => {
     renderGateTranscript([...gateMessages, {...liveGateMessage, isStreaming: false, interrupts: [{
-      kind: 'approval', interruptId: 'live-gate',
-      actionRequests: [{name: 'research_approve_gate', description: 'Review decision',
+      kind: 'approval', toolProtocolVersion: 2, operation: 'research.gate.review', interruptId: 'live-gate',
+      actionRequests: [{name: 'research.gate.review', description: 'Review decision',
         args: {projectId: 'project-review', stage: 'review', artifactLinks: [],
           reviewError: null, summary: 'Review is ready for a human decision.'}}],
-      reviewConfigs: [{actionName: 'research_approve_gate', allowedDecisions: ['approve', 'revise', 'reject']}]
+      reviewConfigs: [{actionName: 'research.gate.review', allowedDecisions: ['approve', 'revise', 'reject']}]
     }]}]);
   });
   await page.getByTestId('assistant-gate-stage').waitFor();

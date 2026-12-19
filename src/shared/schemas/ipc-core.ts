@@ -419,6 +419,13 @@ export const backgroundTaskPreviewSchema = backgroundTaskPreviewRequestSchema.ex
   enabledCapabilities: enabledCapabilitiesSchema.nullable()
 }).strict();
 
+export const hostBackgroundTaskPreviewSchema = backgroundTaskPreviewSchema.extend({
+  previewId: z.uuid(),
+  expiresAt: z.iso.datetime()
+}).strict();
+
+export const backgroundTaskCommitRequestSchema = z.object({previewId: z.uuid()}).strict();
+
 export const backgroundTaskSchema = z
   .object({
     id: z.string().trim().min(1),

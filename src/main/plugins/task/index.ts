@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { RocDomainError } from '../../services/errors';
 
 import {
   activeTaskItemSchema,
@@ -16,6 +18,7 @@ import {
 } from '../../../shared/schemas/ipc-core';
 import type {
   BackgroundTaskSummary,
+  BackgroundTaskPreviewRequest,
   ChatStartRunRequest,
   ChatStartRunResult,
   TaskDeleteThreadRequest,
@@ -31,6 +34,8 @@ import {
   resolveAgentRunThreadKind
 } from './agent-run-payloads';
 import {
+  backgroundTaskCommitRequestSchema,
+  hostBackgroundTaskPreviewSchema,
   backgroundTaskPreviewRequestSchema,
   backgroundTaskPreviewSchema,
   taskMessageHistoryPageSchema,
@@ -49,6 +54,8 @@ const idInputSchema = z.object({
 
 const taskCapabilityDescriptorByName = {
   'task.snapshot.get': descriptor('task.snapshot.get', z.object({}), taskSnapshotSchema),
+  'task.background.previewCreation': descriptor('task.background.previewCreation', backgroundTaskPreviewRequestSchema, hostBackgroundTaskPreviewSchema),
+  'task.background.commitCreation': descriptor('task.background.commitCreation', backgroundTaskCommitRequestSchema, backgroundTaskSchema),
   'task.background.preview': descriptor('task.background.preview', backgroundTaskPreviewRequestSchema, backgroundTaskPreviewSchema),
   'task.background.create': descriptor('task.background.create', backgroundTaskPreviewRequestSchema, backgroundTaskSchema),
   'task.background.update': descriptor('task.background.update', updateBackgroundTaskRequestSchema, backgroundTaskSchema),
@@ -233,8 +240,35 @@ function registerTaskCapabilities(
   deletionJournal: ThreadDeletionJournal,
   replayAgentOutbox: () => { appliedCount: number; lastSequence: number }
 ): void {
+  // 宿主预览只在当前进程保留：五分钟后需重新确认，消费后不可重放。
+  const previews = new Map<string, {request: BackgroundTaskPreviewRequest; expiresAt: number}>();
   const handlers = {
     'task.snapshot.get': async () => repository.getSnapshot(),
+    'task.background.previewCreation': async (input) => {
+      const request = backgroundTaskPreviewRequestSchema.parse(input);
+      const preview = repository.createBackgroundTaskPreview(request);
+      const previewId = randomUUID();
+      const expiresAt = Date.now() + 300_000;
+      previews.set(previewId, {request, expiresAt});
+      if (previews.size > 8) {
+        const oldest = previews.keys().next().value;
+        if (oldest !== undefined) previews.delete(oldest);
+      }
+      return {...preview, previewId, expiresAt: new Date(expiresAt).toISOString()};
+    },
+    'task.background.commitCreation': async (input) => {
+      const {previewId} = backgroundTaskCommitRequestSchema.parse(input);
+      const stored = previews.get(previewId);
+      previews.delete(previewId);
+      if (stored === undefined || stored.expiresAt <= Date.now()) {
+        const code = stored === undefined ? 'background_task_preview_unavailable' : 'background_task_preview_expired';
+        throw new RocDomainError({code, message: `${code}: 请重新预览并确认任务；不会自动重试创建。`, category: 'validation', retryable: false});
+      }
+      const task = repository.createBackgroundTask(stored.request);
+      scheduler.registerTask(task);
+      await publishTaskUpdated(context, {kind: 'task_created', taskId: task.id});
+      return task;
+    },
     'task.background.preview': async (input) =>
       repository.createBackgroundTaskPreview(backgroundTaskPreviewRequestSchema.parse(input)),
     'task.background.create': async (input) => {

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { cp, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import Database from 'better-sqlite3';
+import {frozenResearchToolsPlugin} from './frozen-research-tools.mjs';
 
 async function loadApi(productionWorkers) {
   const directory = mkdtempSync(join(tmpdir(), 'roc-research-contract-'));
@@ -19,7 +20,7 @@ async function loadApi(productionWorkers) {
     await build({
       entryPoints: ['tests/unit/fixtures/research-test-api.ts'],
       outfile, bundle: true, format: 'esm', platform: 'node', packages: 'external',
-      loader: { '.md': 'text', '.c': 'text' }, logLevel: 'silent'
+      loader: { '.md': 'text', '.c': 'text' }, logLevel: 'silent', plugins: [frozenResearchToolsPlugin()]
     });
     const api = await import(outfile);
     return { ...api, modulePath: outfile, dispose: () => rmSync(directory, { recursive: true, force: true }) };
@@ -77,9 +78,9 @@ export function withResearchTestWorker(api, repository, runId, projectId, work) 
 }
 
 /** Run both tool construction and invocation in the same explicitly claimed test worker. */
-export function createResearchTestRoleTools(api, input) {
+export function createResearchTestRoleTools(api, input, factory = api.createResearchRoleTools) {
   const worker = work => withResearchTestWorker(api, input.repository, input.run.id, input.run.projectId, work);
-  return worker(() => api.createResearchRoleTools(input)).map(tool => {
+  return worker(() => factory(input)).map(tool => {
     const invoke = tool.invoke.bind(tool);
     tool.invoke = (...args) => worker(() => invoke(...args));
     return tool;

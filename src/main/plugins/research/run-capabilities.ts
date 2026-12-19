@@ -10,6 +10,7 @@ import type { ResearchStageRuntime } from './stage-runtime';
 import type { ResearchReviewRepository } from './review-repository';
 import type { ExecutionGrantBroker } from '../../services/deep-agent/execution-grant-broker';
 import { researchDispatchReference } from '../../services/research-dispatch-context';
+import {hasResearchHumanContext} from '../../services/research-human-context';
 
 const capabilities = {
   cycle: descriptor('research.workflow.reviewCycle', researchStagePoliciesRequestSchema, researchReviewCycleSchema.nullable()),
@@ -33,6 +34,7 @@ export function registerResearchRunCapabilities(context: RocPluginContext, repos
   register(capabilities.policies, (request) => repository.listPolicies(request.projectId));
   register(capabilities.savePolicy, (request) => repository.savePolicy(request));
   register(capabilities.start, (request) => {
+    if (hasResearchHumanContext('research.workflow.startRun', request.projectId)) return runtime.startHuman(request);
     const reference = researchDispatchReference();
     if (reference === undefined) throw new Error('research_dispatch_grant_required');
     return runtime.start(request, grants.consumeResearchDispatch(reference, request));

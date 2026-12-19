@@ -1,3 +1,4 @@
+import {ReviewSuggestionDraft} from './ReviewSuggestionDraft';
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useRef, useState} from 'react';
@@ -59,7 +60,13 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
         onClick={() => {if (!editor.isLocked()) setEditing(true);}}>修订此审核人决定</button>}
     </section>}
     <section className="flex flex-col gap-2 pt-4" data-testid="artifact-review-full-suggestions">
-      <h4 className="font-medium">独立模型建议</h4>
+      <h4 className="font-medium">独立助手建议</h4>
+      <ReviewSuggestionDraft key={`${plan.snapshotHash}:${binding.snapshotHash}:${hitId}`}
+        writable={writable && binding.referenceStatus === 'current' && !save.pending}
+        onPending={onPending} onSaved={suggestions.reload} onSubmit={(outcome, requestId) =>
+          client.api.research.submitReviewFullTextSuggestion({projectId, corpusId, expectedPlanHash: plan.snapshotHash,
+            expectedTitleFreezeHash: titleFreezeHash, bindingId: binding.snapshot.id, expectedBindingHash: binding.snapshotHash,
+            hitId, phase: 'full_text', requestId, outcome})} />
       <button type="button" className={`${button} self-start`} disabled={save.pending || editor.locked || suggestions.status === 'loading'}
         onClick={() => {if (!editor.isLocked()) suggestions.reload();}}>重读模型建议</button>
       {suggestions.status !== 'loading' ? null : <p role="status">正在读取原始建议…</p>}
@@ -70,7 +77,7 @@ export function ReviewFullTextDecision({client, protocol, plan, titleFreezeHash,
           <p>建议 {screeningDecisions[item.snapshot.request.outcome.decision]}</p>
           <p className="text-ink-muted">{item.sourceCurrent ? '当前来源建议' : '历史来源建议，不适用于当前绑定'}</p>
           <p className="break-words">{item.snapshot.request.outcome.reason}</p>
-          <DetailsMotion><summary className="cursor-default text-ink-muted">建议准则与工具来源</summary>
+          <DetailsMotion><summary className="cursor-default text-ink-muted">建议准则与记录来源</summary>
             <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
               {JSON.stringify({outcome: item.snapshot.request.outcome, origin: item.snapshot.origin, recordedAt: item.snapshot.recordedAt}, null, 2)}
             </pre>

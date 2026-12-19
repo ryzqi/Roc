@@ -6,7 +6,7 @@
   "description": "多源查找文献并建立可追溯的证据集。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "7e61cfcd9c324e22058bf13b708a7130788ef241f665df968a970262dc2de8fc"
+    "hash": "8fa330ae86c7304db9340d004f2bcfc48ef9b248360aee1bd7605ee6dffb40bc"
   },
   "references": [],
   "license": {
@@ -20,7 +20,7 @@
     "kind": "project",
     "origin": "Roc/resources/research-skills/retrieval",
     "revision": "s05-1.2.0",
-    "hash": "7e61cfcd9c324e22058bf13b708a7130788ef241f665df968a970262dc2de8fc"
+    "hash": "8fa330ae86c7304db9340d004f2bcfc48ef9b248360aee1bd7605ee6dffb40bc"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",

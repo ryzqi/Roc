@@ -169,7 +169,7 @@ test('real gate graph preserves semantic refusal as a new interrupt and accepts 
         f.review(f.relations()[0]);
         contradiction = f.review(f.propose('contradicts'));
       }
-      const tools = api.createResearchTools({projectId: f.project.id, signal: new AbortController().signal,
+      const tools = api.createLegacyGateTools({projectId: f.project.id, signal: new AbortController().signal,
         dispatchReviewQuery: async () => assert.fail('unexpected owned query dispatch'), dispatchStage: async () => assert.fail('human gate cannot dispatch a model'),
         capabilities: {invoke: async (name, input) => {
           if (name === 'research.workflow.get') return f.repository.getWorkflow(f.project.id);

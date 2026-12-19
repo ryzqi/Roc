@@ -32,6 +32,7 @@ export const frozenExecutionInputsSchema = z.object({
 export const executionOriginSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('conversation'), runId: id, grantId: id, requestHash: hash }).strict(),
   z.object({ kind: z.literal('main'), action: z.enum(['start', 'retry', 'review', 'owned']), requestId: id }).strict(),
+  z.object({ kind: z.literal('human'), requestId: id, actor: z.object({kind: z.literal('user'), id}).strict() }).strict(),
   z.object({ kind: z.literal('historical'), auditId: id, reason: id }).strict()
 ]);
 

@@ -1,4 +1,5 @@
 import {artifactPageRequestSchema} from './research-read-pages';
+import {requireResearchHuman} from '../../services/research-human-context';
 import { registerResearchWikiCapabilities } from './wiki-capabilities';
 import { createPaperCardGenerator, paperCardDerivation } from './paper-card-service';
 import { createWikiSynthesizer } from './wiki-synthesis';
@@ -233,6 +234,7 @@ export async function registerResearchWorkflow(
   });
   context.capabilities.register(pluginId, workbenchCapabilities.transitionWorkflow, async input => {
     const request = researchWorkflowTransitionRequestSchema.parse(input);
+    if (request.action === 'approve' || request.action === 'reject') requireResearchHuman('research.workflow.transition', request.projectId);
     // Approve/reject publish inside the synchronous repository transaction after validation.
     if (request.action !== 'approve' && request.action !== 'reject') recordCapabilityOperationReceipt();
     const snapshot = await applyResearchWorkflowTransition({ request, gate: humanGate, runtime, exports: researchExports });

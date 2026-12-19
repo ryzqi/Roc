@@ -907,7 +907,7 @@ test('terminal clear preserves the connected PTY and still forwards subsequent i
   await page.waitForFunction(() => window.terminalInputs.map(item => item.data).join('').includes('pwd'));
   await page.evaluate(() => window.emitExit({sessionId: 'terminal-fixture', exitCode: 0}));
   await expect(page.getByTestId('terminal-clear')).toBeDisabled();
-  await expect(page.getByRole('status')).toContainText('已退出');
+  await expect(page.getByTestId('terminal-view').locator('header').getByRole('status')).toHaveText('已退出');
 });
 
 test('hidden terminal releases xterm DOM and reconnects with retained output without closing its PTY', async () => {

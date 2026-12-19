@@ -1,3 +1,4 @@
+import {compileLegacyResearchManifest} from './fixtures/legacy-research-manifest.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { BaseChatModel } from '@langchain/core/language_models/chat_models';
@@ -69,7 +70,7 @@ test('dispatch attaches already recorded chat calls once and shares usage with i
     const createdAt = new Date().toISOString();
     const runId = 'chat-modelConfig-parent';
     const threadId = 'chat-modelConfig-thread';
-    const manifest = api.compileRunCapabilityManifest({
+    const manifest = compileLegacyResearchManifest(api, {
       deleteFileApprovalMode: 'fully_automatic', mcpApprovalMode: 'fully_automatic', mcpServers: [],
       mode: 'chat', requestedCapabilities: { mcpServers: [], skills: [] }, selfConfigAvailable: false,
       shellAllowedCommands: undefined, trustedHostAvailable: false, skills: [], workflowHint: null, researchProjectId: f.project.id
@@ -443,7 +444,7 @@ test('actual stage createAgent corrects an evidence ID passed as a claim and con
   class Model extends BaseChatModel {
     _llmType() { return 'invalid-claim-reference-fixture'; }
     bindTools(tools) {
-      const responseTool = tools.find(tool => (tool.function?.name ?? tool.name) !== 'list_evidence_relations');
+      const responseTool = tools.find(tool => (tool.function?.name ?? tool.name) !== 'inspect_evidence');
       responseToolName = responseTool.function?.name ?? responseTool.name;
       return this;
     }
@@ -458,12 +459,12 @@ test('actual stage createAgent corrects an evidence ID passed as a claim and con
       if (requests === 3) {
         const corrected = messages.find(message => message.tool_call_id === 'relations-corrected');
         assert.notEqual(corrected?.status, 'error');
-        assert.deepEqual(JSON.parse(String(corrected.content)), {total: 0, items: []});
+        assert.deepEqual(JSON.parse(String(corrected.content)), {view:'relations',result:{total:0,items:[]}});
       }
       assert.ok(requests <= 3, 'The model must correct the ID and finish after reading valid relations');
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [requests === 1
-        ? {id: 'invalid-reference', name: 'list_evidence_relations', args: {claimId: 'evidence_6558788c-e6cc-400a-b615-5fd0f197943f', offset: 0, limit: 20}, type: 'tool_call'}
-        : requests === 2 ? {id: 'relations-corrected', name: 'list_evidence_relations', args: {claimId: null, offset: 0, limit: 20}, type: 'tool_call'}
+        ? {id: 'invalid-reference', name: 'inspect_evidence', args: {view: 'relations', claimId: 'evidence_6558788c-e6cc-400a-b615-5fd0f197943f', offset: 0, limit: 20}, type: 'tool_call'}
+        : requests === 2 ? {id: 'relations-corrected', name: 'inspect_evidence', args: {view: 'relations', claimId: null, offset: 0, limit: 20}, type: 'tool_call'}
         : {id: 'output-corrected', name: responseToolName, args: output, type: 'tool_call'}]})}]};
     }
   }
@@ -472,7 +473,7 @@ test('actual stage createAgent corrects an evidence ID passed as a claim and con
     assert.deepEqual(context.inputs, []);
     const tools = f.withWorker(() => api.createResearchRoleTools({run: f.run, context, repository: f.repository,
       capabilities: {invoke: async () => assert.fail('Invalid reference must never read a capability')},
-      signal: new AbortController().signal})).filter(tool => tool.name === 'list_evidence_relations');
+      signal: new AbortController().signal})).filter(tool => tool.name === 'inspect_evidence');
     const executor = api.createResearchRoleExecutor({async createDefaultModelHandle() {
       return {providerId: 'fixture-provider', modelId: 'fixture-model', langChainHandle: {model: new Model({maxRetries: 0})}};
     }}, f.ledger);

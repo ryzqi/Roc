@@ -1,3 +1,4 @@
+import {compileLegacyResearchManifest} from './fixtures/legacy-research-manifest.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {createHash} from 'node:crypto';
@@ -11,7 +12,7 @@ const hash = value => createHash('sha256').update(JSON.stringify(value)).digest(
 
 function connect(f, id = 'query-tool-parent', signal = new AbortController().signal, wrap = operation => operation()) {
   const runId = id, threadId = `${id}-thread`, time = new Date().toISOString();
-  const manifest = api.compileRunCapabilityManifest({
+  const manifest = compileLegacyResearchManifest(api, {
     deleteFileApprovalMode: 'fully_automatic', mcpApprovalMode: 'fully_automatic', mcpServers: [],
     mode: 'chat', requestedCapabilities: {mcpServers: [], skills: []}, selfConfigAvailable: false,
     shellAllowedCommands: undefined, trustedHostAvailable: false, skills: [], workflowHint: null,
@@ -45,10 +46,14 @@ function connect(f, id = 'query-tool-parent', signal = new AbortController().sig
     manifest.tools.filter(tool => tool.canonicalIdentity.startsWith('research:') &&
       api.RESEARCH_TOOL_DESCRIPTORS.some(descriptor => descriptor.name === tool.modelVisibleName))
       .map(tool => tool.modelVisibleName).sort());
+  const legacy = api.createLegacyReviewQueryTools({projectId:f.project.id,signal,
+    dispatchReviewQuery:query=>api.dispatchReviewQuery({query,projectId:f.project.id,runId,threadId,manifest,broker,
+      capabilities:{invoke:(...args)=>wrap(()=>registry.invoke(...args))},signal})});
+  for(const entry of legacy) assert.equal(tools.some(tool=>tool.name===entry.name),false);
   return {runId, threadId, manifest, snapshot, broker, registry,
-    start: tools.find(tool => tool.name === 'research_review_execute_query'),
-    get: tools.find(tool => tool.name === 'research_review_get_query'),
-    cancel: tools.find(tool => tool.name === 'research_review_cancel_query')};
+    start: legacy.find(tool => tool.name === 'research_review_execute_query'),
+    get: legacy.find(tool => tool.name === 'research_review_get_query'),
+    cancel: legacy.find(tool => tool.name === 'research_review_cancel_query')};
 }
 
 const selection = f => {
@@ -69,7 +74,7 @@ async function call(tool, args, key) {
   return {message: result, data: JSON.parse(result.content)};
 }
 
-test('actual SDK query tools execute and read exact frozen receipts with trusted task identity and retained link artifacts', async () => {
+test('historical SDK query tools retain frozen receipts and task links without restoring V2 model entries', async () => {
   const f = createReviewSearchFixture(api), c = connect(f);
   try {
     const started = await call(c.start, selection(f), 'actual-query-operation'), result = started.data;
@@ -197,7 +202,10 @@ test('main tool assembly without a broker refuses owned query dispatch before an
       capabilities: {invoke: async () => assert.fail('no broker means no dispatch')}, abortSignal: new AbortController().signal
     });
     const before = f.changes();
-    await assert.rejects(call(tools.find(tool => tool.name === c.start.name), selection(f), 'missing-broker'), /research_dispatch_broker_required/u);
+    assert.equal(tools.some(tool=>tool.name===c.start.name),false);
+    const [legacy] = api.createLegacyReviewQueryTools({projectId:f.project.id,signal:new AbortController().signal,
+      dispatchReviewQuery:async()=>{throw new Error('research_dispatch_broker_required');}});
+    await assert.rejects(call(legacy, selection(f), 'missing-broker'), /research_dispatch_broker_required/u);
     assert.equal(f.changes(), before); assert.equal(f.calls.length, 0); assert.equal(f.tasks.taskForChat(c.runId), null);
   } finally {await f.dispose();}
 });

@@ -1,4 +1,5 @@
 import {createHash, randomUUID} from 'node:crypto';
+import {sameReviewSuggestionOrigin} from './review-suggestion-origin';
 import type {Database} from 'better-sqlite3';
 import {
   researchReviewScreeningDecisionSaveSchema, researchReviewScreeningDecisionSnapshotSchema, researchReviewScreeningDecisionInspectionSchema,
@@ -85,10 +86,7 @@ export class ResearchReviewScreeningDecisions {
       if (replay !== undefined) {
         if (replay.corpus_id !== request.corpusId) throw new Error('research_review_request_conflict');
         const previous = this.inspectSuggestion(replay, plan), existing = previous.snapshot.origin;
-        if (previous.snapshot.requestHash !== requestHash || existing.operationId !== origin.operationId ||
-            existing.idempotencyKey !== origin.idempotencyKey || existing.toolCallId !== origin.toolCallId ||
-            existing.canonicalToolIdentity !== origin.canonicalToolIdentity || existing.toolVersion !== origin.toolVersion ||
-            existing.capabilityVersion !== origin.capabilityVersion) {
+        if (previous.snapshot.requestHash !== requestHash || !sameReviewSuggestionOrigin(existing, origin)) {
           throw new Error('research_review_request_conflict');
         }
         return previous;

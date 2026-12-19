@@ -8,10 +8,9 @@ import {claimComparisonSchema} from '../../../shared/schemas/research-claim-comp
 import {researchProductionInputFileSchema} from '../../../shared/schemas/research-production-inputs';
 import {researchExperimentExecutionSchema, researchExperimentFileSchema, researchExperimentEnvironmentSchema,
   researchWorkspaceFileSchema} from '../../../shared/schemas/research-experiments';
-import {researchFigureRunSchema, researchFigurePublicationSchema, researchFigureRendererEnvironmentSchema} from '../../../shared/schemas/research-figures';
+import {researchFigureRunSchema, researchFigureRendererEnvironmentSchema} from '../../../shared/schemas/research-figures';
 import {researchExportExecutionSchema} from '../../../shared/schemas/research-exports';
-import {researchPythonEnvironmentOperationSchema, researchPythonEnvironmentSnapshotSchema,
-  researchPythonEnvironmentStatusSchema} from '../../../shared/schemas/research-python-environments';
+import {researchPythonEnvironmentOperationSchema} from '../../../shared/schemas/research-python-environments';
 import {writingContextResultSchema, writingGroundingResultSchema, writingImpactResultSchema} from '../../../shared/schemas/research-writing-context';
 import {knowledgeSearchResultViewSchema} from '../agent/research-tool-results';
 import {knowledgeContextResultSchema} from '../../../shared/schemas/research-knowledge-context';
@@ -28,7 +27,13 @@ const figure = researchFigureRunSchema.pick({ownerRunId: true, status: true, err
 const exportSummary = researchExportExecutionSchema.pick({ownerRunId: true, status: true, error: true, artifactId: true, approval: true})
   .extend({exportId: id, requestId: id});
 const relation = researchEvidenceRelationSchema.shape;
-const environment = researchPythonEnvironmentSnapshotSchema.shape;
+const relationsSchema = z.strictObject({total: count, items: z.array(z.strictObject({
+    id: relation.id, claimId: relation.claimId, claimVersion: relation.claimVersion, evidenceId: relation.evidenceId,
+    kind: relation.kind, status: relation.status, condition: relation.condition, version: relation.version,
+    sourceDigest: relation.sourceDigest, proposer: relation.proposer, reviewer: relation.reviewer,
+    reviewedAt: relation.reviewedAt, invalidatedReason: relation.invalidatedReason, excerpt: z.string(), excerptChars: count}))});
+const evidenceListSchema = z.strictObject({total: count, items: z.array(evidence)});
+const diagnostics = z.array(z.strictObject({file: researchExperimentFileSchema, content: z.string(), totalChars: count, truncated: z.boolean()}));
 
 /** Exact model-facing projections; pagination content stays text with its original byte/offset semantics. */
 export const roleResults = {
@@ -44,11 +49,12 @@ export const roleResults = {
     excerptPage: z.strictObject({mode: z.enum(['quote', 'page']), totalChars: count, nextOffset: count.nullable(),
       reference: z.strictObject({evidenceId: id, sourceDigest: hash, start: count, end: count, quote: z.string()}).nullable()}), ...page})),
   claimComparison: defineToolResult(claimComparisonSchema),
-  relations: defineToolResult(z.strictObject({total: count, items: z.array(z.strictObject({
-    id: relation.id, claimId: relation.claimId, claimVersion: relation.claimVersion, evidenceId: relation.evidenceId,
-    kind: relation.kind, status: relation.status, condition: relation.condition, version: relation.version,
-    sourceDigest: relation.sourceDigest, proposer: relation.proposer, reviewer: relation.reviewer,
-    reviewedAt: relation.reviewedAt, invalidatedReason: relation.invalidatedReason, excerpt: z.string(), excerptChars: count}))})),
+  relations: defineToolResult(relationsSchema),
+  evidenceInspection: defineToolResult(z.discriminatedUnion('view', [
+    z.strictObject({view: z.literal('evidence'), result: evidenceListSchema}),
+    z.strictObject({view: z.literal('relations'), result: relationsSchema}),
+    z.strictObject({view: z.literal('comparison'), result: claimComparisonSchema})
+  ])),
   productionPage: defineToolResult(z.strictObject({artifactId: id, section: z.enum(['summary', 'files', 'environment']), ...page})),
   productionFile: defineToolResult(z.discriminatedUnion('binary', [
     z.strictObject({artifactId: id, file: researchProductionInputFileSchema, binary: z.literal(true), message: z.string()}),
@@ -61,28 +67,17 @@ export const roleResults = {
     z.strictObject({scope: z.literal('frozen_review_evidence'), total: count,
       hits: z.array(z.strictObject({evidenceId: id, sourceDigest: hash, excerpt: z.string(), excerptChars: count}))})])),
   capturedEvidence: defineToolResult(evidence),
-  evidenceList: defineToolResult(z.strictObject({total: count, items: z.array(evidence)})),
+  evidenceList: defineToolResult(evidenceListSchema),
   artifactPage: defineToolResult(z.strictObject({artifactId: id, ...page})),
   workspaceRead: defineToolResult(researchWorkspaceFileSchema.pick({path: true, sha256: true, revision: true}).extend(page)),
   workspaceWrite: defineToolResult(researchWorkspaceFileSchema.pick({path: true, sha256: true, size: true, revision: true})),
-  pythonOperation: defineToolResult(researchPythonEnvironmentOperationSchema),
-  pythonStatus: defineToolResult(researchPythonEnvironmentStatusSchema),
-  pythonEnvironments: defineToolResult(z.strictObject({total: count, items: z.array(z.strictObject({
-    runtime: z.strictObject({kind: z.literal('python'), environmentId: environment.id, expectedHash: hash}),
-    version: environment.version, platform: environment.platform, architecture: environment.architecture,
-    recordedAt: environment.recordedAt, codeHash: environment.codeHash, lockFiles: environment.lockFiles}))})),
-  experimentEnvironment: defineToolResult(researchExperimentEnvironmentSchema.pick({runtime: true, version: true, platform: true, architecture: true})
-    .extend({expectedEnvironmentHash: hash, ...page})),
-  experiment: defineToolResult(experiment),
-  experimentRead: defineToolResult(experiment.extend({files: z.array(researchExperimentFileSchema), nextFileOffset: count.nullable(),
-    file: researchExperimentFileSchema.extend(page).optional()})),
-  figureEnvironment: defineToolResult(researchFigureRendererEnvironmentSchema.extend({expectedEnvironmentHash: hash})),
-  figure: defineToolResult(figure),
-  figurePublication: defineToolResult(researchFigurePublicationSchema.pick({artifactId: true, runId: true, status: true, replacesFigureId: true})
-    .extend({figureId: id})),
+  experimentCompletion: defineToolResult(experiment.extend({experimentId: id.nullable(), files: z.array(researchExperimentFileSchema),
+    environment: researchExperimentEnvironmentSchema.nullable(), environmentPreparation: researchPythonEnvironmentOperationSchema.nullable(), diagnostics})),
+  figureCompletion: defineToolResult(figure.extend({files: z.array(researchExperimentFileSchema),
+    environment: researchFigureRendererEnvironmentSchema.nullable(), figureId: id.nullable(), replacesFigureId: id.nullable(), diagnostics})),
+  exportCompletion: defineToolResult(exportSummary.extend({files: researchExportExecutionSchema.shape.files, replacesExportId: id.nullable()})),
   templateRead: defineToolResult(z.strictObject({path: z.string(), sha256: hash, ...page})),
   templateWrite: defineToolResult(z.strictObject({path: z.string(), sha256: hash, size: count})),
   templateCompile: defineToolResult(z.strictObject({templateId: researchTemplateSchema.shape.id,
-    revision: researchTemplateSchema.shape.revision, status: researchTemplateSchema.shape.status, errors: researchTemplateSchema.shape.errors})),
-  export: defineToolResult(exportSummary)
+    revision: researchTemplateSchema.shape.revision, status: researchTemplateSchema.shape.status, errors: researchTemplateSchema.shape.errors}))
 };

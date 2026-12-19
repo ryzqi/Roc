@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, existsSync, appendFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, existsSync, appendFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,10 +8,28 @@ import { after, test } from 'node:test';
 import { build } from 'esbuild';
 import Database from 'better-sqlite3';
 import { ToolMessage } from '@langchain/core/messages';
-import { openFaultRuntime, streamedResponse } from './fixtures/agent-fault-runtime.mjs';
+import { openFaultRuntime, streamedResponse, streamedModelResponse } from './fixtures/agent-fault-runtime.mjs';
+import { openRocModel } from '../../evaluation/lib/roc-model.mjs';
+import { frozenV1Commit, frozenV1SourcePlugin } from '../../evaluation/lib/tool-exposure/frozen-v1-source.mjs';
 
-const directory = mkdtempSync(resolve('.runtime/agent-reliability-faults-'));
-after(() => rmSync(directory, {recursive: true, force: true}));
+const realModel = process.env.ROC_FAULT_REAL_MODEL === '1';
+const frozenV1 = process.env.ROC_FAULT_FROZEN_V1 === '1';
+if (realModel && !process.env.ROC_FAULT_ARTIFACT_DIR) throw new Error('live_fault_artifact_directory_required');
+const directory = realModel ? resolve(process.env.ROC_FAULT_ARTIFACT_DIR) : mkdtempSync(resolve('.runtime/agent-reliability-faults-'));
+if (realModel) mkdirSync(directory);
+else after(() => rmSync(directory, {recursive: true, force: true}));
+const host = realModel ? await openRocModel() : undefined;
+if (host) after(() => host.close());
+async function completeActualModel(body, root, phase) {
+  assert.equal(body.model, host.identity.model);
+  const requestHash = createHash('sha256').update(JSON.stringify(body)).digest('hex');
+  const record = value => appendFileSync(join(root, 'provider-transport.jsonl'), JSON.stringify(value) + '\n', {mode: 0o600});
+  record({type: 'dispatch', phase, requestHash, body, startedAt: new Date().toISOString()});
+  const response = await host.complete(body, new AbortController().signal);
+  record({type: 'completed', phase, requestHash, responseHash: createHash('sha256').update(JSON.stringify(response)).digest('hex'),
+    response, completedAt: new Date().toISOString()});
+  return response;
+}
 const bundle = join(directory, 'api.mjs');
 await build({stdin: {contents: `
   export * from './tests/unit/fixtures/agent-resume-test-api';
@@ -19,18 +37,25 @@ await build({stdin: {contents: `
   export { hashToolInput } from './src/main/services/deep-agent/tool-effect-store';
   export { getCapabilityOperationContext } from './src/main/kernel/capability-operation-context';
 `, resolveDir: process.cwd(), sourcefile: 'agent-reliability-entry.ts'}, outfile: bundle,
-  bundle: true, packages: 'external', platform: 'node', format: 'esm', loader: {'.md': 'text'}, logLevel: 'silent'});
+  bundle: true, packages: 'external', platform: 'node', format: 'esm', loader: {'.md': 'text'}, logLevel: 'silent',
+  ...(frozenV1 ? {plugins: [frozenV1SourcePlugin({allSource: true, evaluation: true})]} : {})});
 const api = await import(pathToFileURL(bundle).href);
+if (host) writeFileSync(join(directory, 'protocol.json'), JSON.stringify({evidenceClass: 'controlled-model', model: host.identity,
+  sourceCommit: frozenV1 ? frozenV1Commit : null, sourceSha256: createHash('sha256').update(readFileSync(bundle)).digest('hex'),
+  additionalLimits: null, scope: 'Six native workspace-write SIGKILL boundaries; not a full scientific holdout.'}, null, 2) + '\n', {mode: 0o600});
 
 async function killAtBoundary(root, boundary) {
-  const worker = spawn(process.execPath, [resolve('tests/integration/fixtures/agent-effect-crash-worker.mjs'), bundle, root, boundary],
-    {stdio: ['ignore', 'pipe', 'pipe']});
-  let output = '', errors = '', marker;
+  const modelPath = join(root, 'model.json');
+  if (host) writeFileSync(modelPath, JSON.stringify(host.identity), {mode: 0o600});
+  const worker = spawn(process.execPath, [resolve('tests/integration/fixtures/agent-effect-crash-worker.mjs'), bundle, root, boundary,
+    ...(host ? [modelPath] : [])], {stdio: [host ? 'pipe' : 'ignore', 'pipe', 'pipe']});
+  let output = '', errors = '', marker, modelFailure;
+  const dispatches = [];
   const exited = new Promise((resolve, reject) => {
     worker.once('error', reject);
     worker.once('close', (code, signal) => resolve({code, signal}));
   });
-  const deadline = setTimeout(() => worker.kill('SIGKILL'), 10_000);
+  const deadline = host ? undefined : setTimeout(() => worker.kill('SIGKILL'), 10_000);
   worker.stderr.on('data', chunk => { errors = (errors + chunk).slice(-16_384); });
   worker.stdout.on('data', chunk => {
     output += chunk;
@@ -38,17 +63,26 @@ async function killAtBoundary(root, boundary) {
       const line = output.slice(0, end); output = output.slice(end + 1);
       try {
         const value = JSON.parse(line);
+        if (host && value.type === 'model_request') {
+          const dispatch = completeActualModel(value.body, root, 'before-crash').then(response => {
+            worker.stdin.write(JSON.stringify({id: value.id, response}) + '\n');
+          }).catch(error => { modelFailure = error; worker.kill('SIGKILL'); });
+          dispatches.push(dispatch);
+        }
         if (value.boundary === boundary) { marker = value; worker.kill('SIGKILL'); }
       } catch { /* Runtime log lines are not boundary markers. */ }
     }
   });
   try {
     const exit = await exited;
+    await Promise.all(dispatches);
+    assert.equal(modelFailure, undefined, 'actual model dispatch must complete before a native effect boundary');
+    if (host) writeFileSync(join(root, 'process.json'), JSON.stringify({pid: worker.pid, ...exit, marker}) + '\n', {mode: 0o600});
     assert.ok(marker, `worker failed to reach ${boundary}: ${errors || output}`);
     assert.deepEqual(exit, {code: null, signal: 'SIGKILL'});
     return marker;
   } finally {
-    clearTimeout(deadline);
+    if (deadline !== undefined) clearTimeout(deadline);
     if (worker.exitCode === null && worker.signalCode === null) { worker.kill('SIGKILL'); await exited; }
   }
 }
@@ -59,19 +93,20 @@ function fileIdentity(path) {
 }
 
 for (const boundary of ['reserved', 'in_progress', 'receipt_prepared', 'published_before_receipt', 'receipt_durable', 'succeeded']) {
-  test(`SIGKILL at ${boundary} recovers the same WAL database without duplicating the write`, {timeout: 20_000}, async () => {
+  test(`SIGKILL at ${boundary} recovers the same WAL database without duplicating the write`, realModel ? {} : {timeout: 20_000}, async () => {
     const root = mkdtempSync(join(directory, `${boundary}-`));
     mkdirSync(join(root, 'workspace'));
     const path = join(root, 'workspace/result.txt');
     const {lease} = await killAtBoundary(root, boundary);
     const published = existsSync(path) ? fileIdentity(path) : null;
     const requests = [];
+    let writeCallId = 'write-once';
     const fixture = openFaultRuntime(api, root, async (_url, init) => {
       const request = JSON.parse(init.body); requests.push(request);
       assert.equal(requests.length, 1, 'checkpoint replay needs only the final provider answer');
-      assert.ok(request.messages.some(message => message.role === 'tool' && message.tool_call_id === 'write-once'));
-      return streamedResponse();
-    });
+      assert.ok(request.messages.some(message => message.role === 'tool' && message.tool_call_id === writeCallId));
+      return host ? streamedModelResponse(await completeActualModel(request, root, 'after-restart')) : streamedResponse();
+    }, {modelIdentity: host?.identity});
     try {
       const run = fixture.db.prepare('SELECT id, thread_id, status FROM agent_runs').get();
       const started = {runId: run.id, threadId: run.thread_id};
@@ -79,10 +114,13 @@ for (const boundary of ['reserved', 'in_progress', 'receipt_prepared', 'publishe
       assert.equal(fixture.db.pragma('integrity_check', {simple: true}), 'ok');
       const checkpoint = await fixture.checkpointer.getTuple({configurable: {thread_id: started.threadId}});
       assert.ok(checkpoint);
-      assert.ok(checkpoint.checkpoint.channel_values.messages.some(message => message.tool_calls?.some(call => call.id === 'write-once')));
-      assert.equal(checkpoint.checkpoint.channel_values.messages.some(message => message.tool_call_id === 'write-once'), false);
+      const calls = checkpoint.checkpoint.channel_values.messages.flatMap(message => message.tool_calls ?? []).filter(call => call.name === 'write_file');
+      assert.equal(calls.length, 1, 'exactly one native write call must precede the crash');
+      if (host) writeCallId = calls[0].id;
+      assert.equal(calls[0].id, writeCallId);
+      assert.equal(checkpoint.checkpoint.channel_values.messages.some(message => message.tool_call_id === writeCallId), false);
       assert.equal((checkpoint.pendingWrites ?? []).some(([, channel, value]) => channel === 'messages' &&
-        (Array.isArray(value) ? value : [value]).some(message => message?.tool_call_id === 'write-once')), false,
+        (Array.isArray(value) ? value : [value]).some(message => message?.tool_call_id === writeCallId)), false,
       'the crash must precede both checkpoint and pending writes for the tool result');
       const status = () => fixture.db.prepare('SELECT status FROM agent_tool_effects').pluck().get();
       assert.equal(status(), boundary === 'reserved' ? 'reserved' : boundary === 'succeeded' ? 'succeeded' : 'in_progress');

@@ -1,22 +1,15 @@
 import type { BaseCheckpointSaver, BaseStore } from '@langchain/langgraph';
 import type { ClientTool } from '@langchain/core/tools';
 import { DynamicStructuredTool } from '@langchain/core/tools';
-import { z } from 'zod';
 
 import type {
   AppSettings,
-  BackgroundTask,
-  BackgroundTaskPreview,
-  BackgroundTaskPreviewRequest,
   ChatRunEvent,
   FileDeleteResult,
   RunCapabilityManifestV1,
   RunExecutionSnapshot,
   ShellConfirmationRequest,
-  ShellConfirmationResult,
-  TaskDetail,
   TaskRun,
-  UpdateBackgroundTaskRequest,
   Workspace
 } from '../../../shared/types';
 import type { RocCapabilityRegistry } from '../../kernel/types';
@@ -24,7 +17,6 @@ import type { WorkspacePathStructureChangeNotifier } from '../../services/worksp
 import { buildDeepAgent } from '../../services/deep-agent/agent-builder';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
 import { ROC_GENERAL_PURPOSE_SUBAGENT_PROMPT, createRoleSubagents } from '../../services/deep-agent/subagents';
-import { PreviewStore } from '../../services/forge-guardrails';
 import { defaultSettings } from '../../services/config/defaults';
 import type { WebReadExecutionRequest, WebReadRequest, WebReadResponse } from '../../services/web-read-contract';
 import { webReadResponseSchema } from '../../services/web-read-result-schema';
@@ -33,12 +25,9 @@ import { searchRequestSchema, type SearchRequest } from '../../../shared/search-
 import { searchResponseSchema, type SearchResponse } from '../../../shared/search-result';
 import { withLiteratureContext } from '../../services/literature-context';
 import type { RocPaths } from '../../services/paths';
-import { createBackgroundTaskTools } from '../../services/deep-agent/background-task-tools';
-import { createResolveBackgroundTaskTimeTool } from '../../services/deep-agent/background-task-time-tool';
 import { createBackend } from '../../services/deep-agent/backend';
 import { createAskUserTool } from '../../services/deep-agent/ask-user-tool';
-import { createWorkspaceDeleteTool } from '../../services/deep-agent/framework-capability-middleware';
-import { createRocCommandSessionTools, createRocCommandTool } from '../../services/deep-agent/command-tool';
+import { createRocCommandTool } from '../../services/deep-agent/command-tool';
 import { requirePreparedToolExecutionPath } from '../../services/deep-agent/prepared-tool-effect';
 import { CommandSessions } from '../../services/deep-agent/command-sessions';
 import type { CommandSessionResult } from '../../services/deep-agent/command-session-store';
@@ -71,7 +60,7 @@ import type { HookRuntime } from '../../services/hooks';
 import type { LangChainChatModelHandle } from '../../services/langchain-model-factory';
 import { CapacityService } from '../../services/memory/capacity';
 import { SecurityScanService } from '../../services/memory/security-scan';
-import type { SelfConfigDryRunConfirmRequest, SelfConfigService } from '../../services/self-config';
+import type { SelfConfigService } from '../../services/self-config';
 
 export type RunHarnessServices = {
   usageLedger: RunUsageLedger;
@@ -476,31 +465,17 @@ async function createExecutorTools(input: {
     return {runTools: [webSearchTool, webReadTool, askUserTool, ...mcpTools]};
   }
   const manifestToolNames = new Set(input.capabilityManifest.tools.map((tool) => tool.modelVisibleName));
-  const shellProfiles = ['isolated_write', 'isolated_read', 'trusted_host'] as const satisfies readonly RocCommandProfile[];
+  const shellProfiles = ['isolated_write', 'isolated_read'] as const satisfies readonly RocCommandProfile[];
   const adapter = input.shellExecutionAdapter;
   const shellTools = adapter ? shellProfiles
     .filter(profile => manifestToolNames.has(ROC_COMMAND_TOOL_CONTRACTS[profile].name))
     .map(profile => createRocCommandTool(adapter, profile)) : [];
-  const commandSessionTools = input.shellExecutionAdapter === undefined ? []
-    : createRocCommandSessionTools(input.shellExecutionAdapter).filter(tool => manifestToolNames.has(tool.name));
-  const selfConfigTools = manifestToolNames.has('roc_self_config')
-    ? [createSelfConfigTool({
-        capabilities: input.capabilities,
-        selfConfigService: requireSelfConfigService(input.selfConfigService),
-        runtimeWorkspacePath: input.runtimeWorkspacePath
-      })]
-    : [];
   return {
     runTools: [
       webSearchTool,
       webReadTool,
       askUserTool,
-      ...createManifestAuthorizedBackgroundTaskTools(input),
-      createWorkspaceDeleteTool(relativePath =>
-        input.capabilities.invoke<{relativePath: string}, FileDeleteResult>('files.delete', {relativePath})),
-      ...selfConfigTools,
       ...shellTools,
-      ...commandSessionTools,
       ...createManifestAuthorizedResearchTools(input),
       ...mcpTools
     ]
@@ -549,47 +524,6 @@ export function createManifestAuthorizedResearchTools(input: {
         input.capabilities.invoke('research.workflow.startRun', request));
     }
   }).filter((tool) => manifestToolNames.has(tool.name)) as ClientTool[];
-}
-
-function requireSelfConfigService(selfConfigService: SelfConfigService | undefined): SelfConfigService {
-  if (selfConfigService === undefined) {
-    throw new Error('run_capability_self_config_service_missing');
-  }
-  return selfConfigService;
-}
-
-function createManifestAuthorizedBackgroundTaskTools(input: {
-  capabilities: RocCapabilityRegistry;
-  capabilityManifest: RunCapabilityManifestV1;
-  runId: string;
-  enabledCapabilities: TaskRun['enabledCapabilities'];
-  runtimeWorkspacePath: string | null;
-}): ClientTool[] {
-  const previewStore = new PreviewStore();
-  const taskAdapter = {
-    createBackgroundTaskPreview: async (request: BackgroundTaskPreviewRequest) =>
-      await input.capabilities.invoke<BackgroundTaskPreviewRequest, BackgroundTaskPreview>('task.background.preview', request),
-    createBackgroundTask: async (request: BackgroundTaskPreviewRequest) =>
-      await input.capabilities.invoke<BackgroundTaskPreviewRequest, BackgroundTask>('task.background.create', request),
-    readBackgroundTask: async (taskId: string) =>
-      await input.capabilities.invoke<{ taskId: string }, TaskDetail>('task.detail.get', { taskId }),
-    updateBackgroundTask: async (request: UpdateBackgroundTaskRequest) =>
-      await input.capabilities.invoke<UpdateBackgroundTaskRequest, BackgroundTask>('task.background.update', request),
-    cancelBackgroundTask: async (taskId: string) =>
-      await input.capabilities.invoke<{ id: string }, BackgroundTask>('task.background.cancel', { id: taskId })
-  };
-  const toolDependencies = {
-    enabledCapabilities: input.enabledCapabilities,
-    previewStore,
-    runtimeWorkspacePath: input.runtimeWorkspacePath,
-    taskAdapter
-  };
-  const candidates: ClientTool[] = [
-    createResolveBackgroundTaskTimeTool(),
-    ...createBackgroundTaskTools(toolDependencies)
-  ];
-  const manifestToolNames = new Set(input.capabilityManifest.tools.map(tool => tool.modelVisibleName));
-  return candidates.filter(tool => manifestToolNames.has(tool.name));
 }
 
 async function loadSelectedMcpTools(
@@ -702,85 +636,6 @@ export function createWebReadTool(input: {capabilities: RocCapabilityRegistry; r
   });
 }
 
-const selfConfigToolSchema = z.object({
-  action: z.enum(['describe', 'read', 'validate', 'dry_run']),
-  config: z.union([z.string(), z.record(z.string(), z.unknown())]).optional(),
-  handlerId: z.string().trim().min(1).optional(),
-  payload: z.record(z.string(), z.unknown()).optional()
-});
-
-type SelfConfigToolRequest = z.infer<typeof selfConfigToolSchema>;
-
-function createSelfConfigTool(input: {
-  capabilities: RocCapabilityRegistry;
-  selfConfigService: SelfConfigService;
-  runtimeWorkspacePath: string | null;
-}): StringDynamicStructuredTool {
-  const schema = selfConfigToolSchema;
-  return new DynamicStructuredTool<typeof schema, SelfConfigToolRequest, SelfConfigToolRequest, string>({
-    name: 'roc_self_config',
-    description:
-      '只读检查 Roc 配置：describe 返回路径、schema、事件和契约；read 返回 hooks 快照与脱敏 settings；validate 校验配置但不落盘；dry_run 试跑现有 handler（需确认）。配置保存与信任在设置页完成。',
-    schema,
-    func: async (request) => {
-      const result = await executeSelfConfigAction({ ...input, request });
-      return JSON.stringify(result, null, 2);
-    }
-  });
-}
-
-async function executeSelfConfigAction(input: {
-  capabilities: RocCapabilityRegistry;
-  selfConfigService: SelfConfigService;
-  runtimeWorkspacePath: string | null;
-  request: SelfConfigToolRequest;
-}): Promise<unknown> {
-  if (input.request.action === 'describe') {
-    return input.selfConfigService.describe();
-  }
-  if (input.request.action === 'read') {
-    return await input.selfConfigService.read();
-  }
-  if (input.request.action === 'validate') {
-    if (input.request.config === undefined) {
-      throw new Error('roc_self_config_validate_config_required');
-    }
-    return input.selfConfigService.validate(input.request.config);
-  }
-  const handlerId = input.request.handlerId;
-  if (handlerId === undefined) {
-    throw new Error('roc_self_config_dry_run_handler_id_required');
-  }
-  return await input.selfConfigService.dryRun({
-    handlerId,
-    payload: input.request.payload,
-    ...(input.runtimeWorkspacePath === null ? {} : { cwd: input.runtimeWorkspacePath }),
-    confirm: async (confirmRequest) => await confirmSelfConfigDryRun(input.capabilities, confirmRequest)
-  });
-}
-
-async function confirmSelfConfigDryRun(
-  capabilities: RocCapabilityRegistry,
-  request: SelfConfigDryRunConfirmRequest
-): Promise<boolean> {
-  const result = await capabilities.invoke<ShellConfirmationRequest, ShellConfirmationResult>('shell.confirm', {
-    title: 'Roc hook 试跑确认',
-    message: [
-      `即将在宿主机试跑 hook handler ${request.handlerId}（${request.event}）：`,
-      request.command,
-      `cwd: ${request.cwd}`,
-      `超时: ${request.timeoutSeconds}s`,
-      `handler 状态: ${request.enabled ? '已启用' : '已禁用'} / 信任 ${request.trustState}`,
-      ...(request.enabled && request.trustState === 'trusted'
-        ? []
-        : ['注意：该 handler 在真实运行中会被跳过，试跑只是手动执行这条命令。'])
-    ].join('\n'),
-    confirmLabel: '试跑',
-    cancelLabel: '取消'
-  });
-  return result.confirmed;
-}
-
 function createRuntimeBackend(input: {
   memoryApplicability: string;
   capabilities: RocCapabilityRegistry;
@@ -807,6 +662,7 @@ function createRuntimeBackend(input: {
     workspaceService: workspaceService as Parameters<typeof createBackend>[0]['workspaceService'],
     paths: input.paths,
     onWorkspacePathStructureChanged: input.onWorkspacePathStructureChanged,
+    removeWorkspaceFile: relativePath => input.capabilities.invoke<{relativePath: string}, FileDeleteResult>('files.delete', {relativePath}),
     readPublishedPdfText: workspacePath === undefined ? undefined : async (sourceHash, size) => {
       try {
         return await input.capabilities.invoke<{workspacePath: string; sourceHash: string; size: number}, string | null>(

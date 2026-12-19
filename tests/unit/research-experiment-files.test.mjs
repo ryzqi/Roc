@@ -37,12 +37,12 @@ async function setup() {
     run: f.run, context: f.repository.runs.getContext(f.run.id), repository: f.repository,
     capabilities: {}, effects: new api.ResearchProductionEffectService(f.repository, undefined, readService),
     signal: controller.signal
-  }).find(tool => tool.name === 'get_experiment');
+  }, api.createLegacyExperimentReadTools).find(tool => tool.name === 'get_experiment');
   return {...f, request, execution, stderr, files, service, controller, get,
     async cleanup() { f.close(); await rm(directory, {recursive: true, force: true}); }};
 }
 
-test('actual role tool discovers failed experiment files and reads real stderr and output in bounded pages', async () => {
+test('frozen inspection reads real failed experiment files without restoring the V2 model entry', async () => {
   const f = await setup();
   try {
     const get = f.get(), experimentId = f.execution.id;
@@ -105,7 +105,7 @@ test('explicit retry of the same logical node can diagnose its previous failed e
     const get = createResearchTestRoleTools(api, {run, context: f.repository.runs.getContext(run.id),
       repository: f.repository, capabilities: {},
       effects: new api.ResearchProductionEffectService(f.repository, undefined, f.service),
-      signal: new AbortController().signal}).find(tool => tool.name === 'get_experiment');
+      signal: new AbortController().signal}, api.createLegacyExperimentReadTools).find(tool => tool.name === 'get_experiment');
     const request = {experimentId: f.execution.id, file: {area: 'log', path: 'stderr.txt', offset: 0, limit: 100}};
     const result = await get.invoke(request);
     assert.equal(result.file.content, f.stderr.slice(0, 100));
@@ -114,7 +114,7 @@ test('explicit retry of the same logical node can diagnose its previous failed e
   } finally { await f.cleanup(); }
 });
 
-test('actual stage createAgent corrects a truncated experiment ID and reads its real log', async () => {
+test('historical stage createAgent corrects a truncated experiment ID and reads its real log', async () => {
   const f = await setup();
   const output = {title: 'Experiment failure diagnosed', markdown: 'The real stderr contains a failed golden assertion.',
     claims: [], sections: [], verdict: 'uncertain'};

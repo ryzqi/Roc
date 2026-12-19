@@ -7,7 +7,7 @@ import {
   type ResearchProposalInspection, type ResearchProposalListResult, type ResearchProposalOrigin
 } from '../../../shared/schemas/research-proposals';
 import {getCapabilityOperationContext, recordCapabilityOperationReceipt} from '../../kernel/capability-operation-context';
-import {requireResearchHuman} from '../../services/research-human-context';
+import {hasResearchHumanContext, requireResearchHuman} from '../../services/research-human-context';
 import {researchContentHash} from './research-files';
 import {relationClaimHash} from './evidence-relation-repository';
 import {ResearchCitationCoverageService} from './citation-coverage-service';
@@ -67,8 +67,12 @@ export class ResearchProposalRepository {
 
   private authorizeCreation(request: ResearchProposalCreate) {
     const operation = getCapabilityOperationContext();
-    if (operation === undefined) throw new Error('research_proposal_operation_required');
-    const origin = this.research.tasks.requireProposalOrigin(request.projectId, operation);
+    let origin: ResearchProposalOrigin;
+    if (operation === undefined) {
+      if (!hasResearchHumanContext('research.proposals.submit', request.projectId)) throw new Error('research_proposal_operation_required');
+      const actor = requireResearchHuman('research.proposals.submit', request.projectId);
+      origin = {kind: 'human', actor, operationId: `host:${digest([request.projectId, request.requestId])}`, idempotencyKey: request.requestId};
+    } else origin = this.research.tasks.requireProposalOrigin(request.projectId, operation);
     if (request.requestId !== origin.idempotencyKey) throw new Error('research_proposal_request_conflict');
     this.writable(request.projectId);
     return {operation, origin};
@@ -95,13 +99,15 @@ export class ResearchProposalRepository {
     const request = researchProposalListSchema.parse(input);
     this.research.getProject(request.projectId);
     if (request.artifactId !== undefined) this.scope(request.projectId, request.artifactId);
-    const filter = `project_id=? AND (? IS NULL OR artifact_id=?) AND (? IS NULL OR status=?)
-      AND (? IS NULL OR json_extract(snapshot_json,'$.request.proposal.kind')=?)`;
     const values = [request.projectId, request.artifactId ?? null, request.artifactId ?? null,
       request.status ?? null, request.status ?? null, request.kind ?? null, request.kind ?? null];
-    const rows = this.db.prepare(`SELECT * FROM research_proposals WHERE ${filter} ORDER BY rowid DESC LIMIT ? OFFSET ?`)
+    const rows = this.db.prepare(`SELECT * FROM research_proposals WHERE project_id=?
+      AND (? IS NULL OR artifact_id=?) AND (? IS NULL OR status=?)
+      AND (? IS NULL OR json_extract(snapshot_json,'$.request.proposal.kind')=?) ORDER BY rowid DESC LIMIT ? OFFSET ?`)
       .all(...values, request.limit, request.offset) as Row[];
-    const total = this.db.prepare(`SELECT count(*) FROM research_proposals WHERE ${filter}`).pluck().get(...values) as number;
+    const total = this.db.prepare(`SELECT count(*) FROM research_proposals WHERE project_id=?
+      AND (? IS NULL OR artifact_id=?) AND (? IS NULL OR status=?)
+      AND (? IS NULL OR json_extract(snapshot_json,'$.request.proposal.kind')=?)`).pluck().get(...values) as number;
     return {items: rows.map(row => this.inspect(this.read(row))), total};
   }
 
@@ -229,9 +235,9 @@ export class ResearchProposalRepository {
         if (latest === undefined ? payload.parent !== null : payload.parent?.versionId !== latest.version.id ||
             payload.parent.versionHash !== latest.versionHash) throw new Error('research_proposal_parent_changed');
         material.push(canvas, history);
-        payload.body.novelty.comparisons.forEach(item => evidenceIds.add(item.evidenceId));
-        if (payload.body.observation.kind === 'after_data') payload.body.observation.evidenceIds.forEach(id => evidenceIds.add(id));
-        if (payload.body.sampleSize.kind === 'calculated') payload.body.sampleSize.evidenceIds.forEach(id => evidenceIds.add(id));
+        for (const item of payload.body.novelty.comparisons) evidenceIds.add(item.evidenceId);
+        if (payload.body.observation.kind === 'after_data') for (const id of payload.body.observation.evidenceIds) evidenceIds.add(id);
+        if (payload.body.sampleSize.kind === 'calculated') for (const id of payload.body.sampleSize.evidenceIds) evidenceIds.add(id);
         break;
       }
       case 'citation_review': {
@@ -265,8 +271,8 @@ export class ResearchProposalRepository {
       }
       case 'response_matrix':
         for (const row of proposal.payload.rows) {
-          row.locations.forEach(location => claim(location.claimId, location.claimHash));
-          row.evidenceIds.forEach(id => evidenceIds.add(id));
+          for (const location of row.locations) claim(location.claimId, location.claimHash);
+          for (const id of row.evidenceIds) evidenceIds.add(id);
         }
         parent(this.research.responseMatrix.latest(projectId, artifactId), proposal.payload.parent);
         break;

@@ -19,11 +19,10 @@ export async function loadInventoryRuntime() {
         export { compileRunCapabilityManifest, bindMcpToolContracts, isRunCapabilityManifestIntegrityValid }
           from './src/main/plugins/agent/run-capability-manifest';
         export { createResearchTools, RESEARCH_TOOL_DESCRIPTORS } from './src/main/plugins/agent/research-tools';
-        export { RESEARCH_RUNTIME_TOOL_DESCRIPTORS } from './src/main/plugins/agent/research-batch-runtime';
         export { BASE_TOOL_DECLARATIONS } from './src/main/services/deep-agent/base-tool-declarations';
         export { assembleContextHarness } from './src/main/services/deep-agent/context/context-assembler';
-        export { createMemorySearchTool, createRememberTool } from './src/main/services/deep-agent/context/memory-tools';
-        export { createSessionSearchTool } from './src/main/services/deep-agent/context/session-search-tool';
+        export { createRememberTool } from './src/main/services/deep-agent/context/memory-tools';
+        export { createRecallTool } from './src/main/services/deep-agent/context/recall-tool';
         export { createContextArtifactReadTool } from './src/main/services/deep-agent/context/context-artifact-tool';
         export { createBackgroundTaskTools } from './src/main/services/deep-agent/background-task-tools';
         export { createResolveBackgroundTaskTimeTool } from './src/main/services/deep-agent/background-task-time-tool';

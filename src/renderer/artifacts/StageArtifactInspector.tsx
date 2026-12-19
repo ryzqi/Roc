@@ -268,7 +268,7 @@ export function StageArtifactInspector({client, request, writable, onClose, onOp
           {versionCopy.error ? <p role="alert">{versionCopy.error}</p> : null}
         </ToolPopover>
         {!selected || activePanel !== 'content' ? null : <LazyBoundary fallback={<p role="status">正在加载工件正文…</p>}>
-          <StageContent snapshot={snapshot} />
+          <StageContent snapshot={snapshot} client={client} />
         </LazyBoundary>}
         {snapshot.artifact.kind !== 'manuscript' ? null : <section hidden={activePanel !== 'collaboration'}>
           {activePanel !== 'collaboration' ? null : <LazyBoundary fallback={<p role="status">正在加载外部协作…</p>}>

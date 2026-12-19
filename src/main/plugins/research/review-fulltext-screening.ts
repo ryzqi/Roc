@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {sameReviewSuggestionOrigin} from './review-suggestion-origin';
 import type {Database} from 'better-sqlite3';
 import {
   researchReviewFullTextDecisionSaveSchema,researchReviewFullTextDecisionSnapshotSchema,researchReviewFullTextDecisionInspectionSchema,
@@ -219,9 +220,7 @@ export class ResearchReviewFullTextScreening {
   private replaySuggestion(row:Row,request:Target,requestHash:string,origin:ResearchReviewFullTextSuggestionOrigin):ResearchReviewFullTextSuggestionInspection {
     if(row.corpus_id!==request.corpusId||row.phase!=='full_text')throw new Error('research_review_request_conflict');
     const previous=this.inspectSuggestion(row,this.plan({projectId:request.projectId,corpusId:request.corpusId})),existing=previous.snapshot.origin;
-    if(previous.snapshot.requestHash!==requestHash||existing.operationId!==origin.operationId||existing.idempotencyKey!==origin.idempotencyKey||
-      existing.toolCallId!==origin.toolCallId||existing.canonicalToolIdentity!==origin.canonicalToolIdentity||
-      existing.toolVersion!==origin.toolVersion||existing.capabilityVersion!==origin.capabilityVersion)throw new Error('research_review_request_conflict');
+    if(previous.snapshot.requestHash!==requestHash||!sameReviewSuggestionOrigin(existing,origin))throw new Error('research_review_request_conflict');
     return previous;
   }
   private validateRow(row:Row,request:Target,requestHash:string,recordedAt:string,material:ResearchReviewFullTextDecisionInspection['snapshot']['material'],

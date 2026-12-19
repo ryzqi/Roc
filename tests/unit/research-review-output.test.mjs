@@ -95,7 +95,7 @@ test('actual reviewer recovers from a production path outside the manifest witho
   class Model extends BaseChatModel {
     _llmType() { return 'production-manifest-error-correction-fixture'; }
     bindTools(tools) {
-      const response = tools.find(tool => !['read_production_input_file', 'list_evidence'].includes(tool.function?.name ?? tool.name));
+      const response = tools.find(tool => !['read_production_input_file', 'inspect_evidence'].includes(tool.function?.name ?? tool.name));
       responseToolName = response.function?.name ?? response.name; return this;
     }
     async _generate(messages) {
@@ -110,7 +110,7 @@ test('actual reviewer recovers from a production path outside the manifest witho
       }
       const call = requests === 1 ? {id: 'missing-file', name: 'read_production_input_file',
         args: {artifactId: production.artifactId, area: 'output', path: 'not-in-manifest.csv', offset: 0, limit: 100}}
-        : requests === 2 ? {id: 'frozen-evidence', name: 'list_evidence', args: {offset: 0, limit: 20}}
+        : requests === 2 ? {id: 'frozen-evidence', name: 'inspect_evidence', args: {view: 'evidence', offset: 0, limit: 20}}
         : {id: 'review-output', name: responseToolName, args: output};
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{...call, type: 'tool_call'}]})}]};
     }
@@ -122,7 +122,7 @@ test('actual reviewer recovers from a production path outside the manifest witho
         assert.equal(name, 'research.artifacts.readProductionFile');
         assert.equal(request.path, 'not-in-manifest.csv'); reads++;
         throw new Error('research_production_file_not_found');
-      }}})).filter(tool => ['read_production_input_file', 'list_evidence'].includes(tool.name));
+      }}})).filter(tool => ['read_production_input_file', 'inspect_evidence'].includes(tool.name));
     const prepared = await api.createResearchRoleExecutor({async createDefaultModelHandle() {
       return {providerId: 'fixture', modelId: 'fixture', langChainHandle: {model: new Model({maxRetries: 0})}};
     }}, new api.RunUsageLedger(f.agentDb)).prepare({kind: 'app_default'},
@@ -611,7 +611,7 @@ test('actual frozen reviewer corrects an unavailable evidence reference without 
   class Model extends BaseChatModel {
     _llmType() { return 'frozen-evidence-correction-fixture'; }
     bindTools(tools) {
-      const response = tools.find(tool => !['inspect_evidence_source', 'list_evidence'].includes(tool.function?.name ?? tool.name));
+      const response = tools.find(tool => !['inspect_evidence_source', 'inspect_evidence'].includes(tool.function?.name ?? tool.name));
       responseToolName = response.function?.name ?? response.name; return this;
     }
     async _generate(messages) {
@@ -621,7 +621,7 @@ test('actual frozen reviewer corrects an unavailable evidence reference without 
         const error = messages.find(message => message.tool_call_id === 'unavailable-source');
         assert.equal(error?.status, 'error');
         assert.match(String(error.content), /research_evidence_not_in_run_inputs/);
-        assert.match(String(error.content), /list_evidence/);
+        assert.match(String(error.content), /inspect_evidence/);
       }
       if (requests === 3) assert.ok(messages.some(message => message.tool_call_id === 'frozen-list' &&
         String(message.content).includes(f.evidence.id)));
@@ -629,7 +629,7 @@ test('actual frozen reviewer corrects an unavailable evidence reference without 
         String(message.content).includes('sourceDigest')));
       const call = requests === 1 ? {id: 'unavailable-source', name: 'inspect_evidence_source',
         args: {evidenceId: 'evidence-outside-frozen-inputs', offset: 0, limit: 8000}}
-        : requests === 2 ? {id: 'frozen-list', name: 'list_evidence', args: {offset: 0, limit: 20}}
+        : requests === 2 ? {id: 'frozen-list', name: 'inspect_evidence', args: {view: 'evidence', offset: 0, limit: 20}}
         : requests === 3 ? {id: 'frozen-source', name: 'inspect_evidence_source',
           args: {evidenceId: f.evidence.id, offset: 0, limit: 8000}}
         : {id: 'review-output', name: responseToolName, args: output};
@@ -645,7 +645,7 @@ test('actual frozen reviewer corrects an unavailable evidence reference without 
     };
     const tools = f.worker(child.id, () => api.createResearchRoleTools({run: f.repository.runs.get(child.id, f.project.id),
       context, repository: f.repository, capabilities: {invoke: async () => assert.fail('No global reads')},
-      signal: new AbortController().signal})).filter(tool => ['inspect_evidence_source', 'list_evidence'].includes(tool.name));
+      signal: new AbortController().signal})).filter(tool => ['inspect_evidence_source', 'inspect_evidence'].includes(tool.name));
     const prepared = await api.createResearchRoleExecutor({async createDefaultModelHandle() {
       return {providerId: 'fixture', modelId: 'fixture', langChainHandle: {model: new Model({maxRetries: 0})}};
     }}, new api.RunUsageLedger(f.agentDb)).prepare({kind: 'app_default'},
@@ -717,7 +717,7 @@ for (const fault of ['empty', 'text', 'missing_limit', 'mixed_limit', 'cancelled
     class Model extends BaseChatModel {
       _llmType() { return 'missing-structured-review-fixture'; }
       bindTools(tools) {
-        const response = tools.find(tool => (tool.function?.name ?? tool.name) !== 'list_evidence');
+        const response = tools.find(tool => (tool.function?.name ?? tool.name) !== 'inspect_evidence');
         responseToolName = response.function?.name ?? response.name;
         return this;
       }
@@ -726,7 +726,7 @@ for (const fault of ['empty', 'text', 'missing_limit', 'mixed_limit', 'cancelled
         assert.ok(requests <= 8, 'missing and invalid output must share the correction budget');
         let content = '', call;
         if (requests === 1) {
-          call = {id: 'read-frozen-once', name: 'list_evidence', args: {offset: 0, limit: 20}};
+          call = {id: 'read-frozen-once', name: 'inspect_evidence', args: {view: 'evidence', offset: 0, limit: 20}};
         } else {
           assert.equal(messages.filter(message => message.tool_call_id === 'read-frozen-once').length, 1,
             'continue with the original read result without replaying the tool');
@@ -750,7 +750,7 @@ for (const fault of ['empty', 'text', 'missing_limit', 'mixed_limit', 'cancelled
     try {
       const context = f.repository.runs.getContext(child.id);
       const tools = f.worker(child.id, () => api.createResearchRoleTools({run: child, context,
-        repository: f.repository, signal: controller.signal})).filter(tool => tool.name === 'list_evidence');
+        repository: f.repository, signal: controller.signal})).filter(tool => tool.name === 'inspect_evidence');
       const prepared = await api.createResearchRoleExecutor({async createDefaultModelHandle() {
         return {providerId: 'fixture', modelId: 'fixture', langChainHandle: {model: new Model({maxRetries: 0})}};
       }}, new api.RunUsageLedger(f.agentDb)).prepare({kind: 'app_default'},
@@ -846,7 +846,7 @@ function frozenClaimRelationTool(f, child) {
   repository.evidence.relations.list = () => assert.fail('Frozen review must not query live relations');
   const tool = f.worker(child.id, () => api.createResearchRoleTools({run: f.repository.runs.get(child.id, f.project.id),
     context, repository, signal, capabilities: {invoke: async () => assert.fail('No external retrieval')}}))
-    .find(tool => tool.name === 'list_evidence_relations');
+    .find(tool => tool.name === 'inspect_evidence');
   assert.ok(tool);
   return {context, signal, tool};
 }
@@ -857,7 +857,7 @@ test('frozen claim scope: unavailable claim IDs are recoverable tool input error
   try {
     const {tool} = frozenClaimRelationTool(f, child);
     for (const claimId of [f.evidence.id, f.artifactId, 'claim-outside-frozen-input']) {
-      await assert.rejects(f.worker(child.id, () => tool.invoke({claimId, offset: 0, limit: 20})), error => {
+      await assert.rejects(f.worker(child.id, () => tool.invoke({view: 'relations', claimId, offset: 0, limit: 20})), error => {
         assert.ok(error instanceof ToolInputParsingException,
           `Unavailable claimId ${claimId} must be returned for model correction, not fail the review`);
         assert.match(error.message, /research_claim_not_in_run_inputs/);
@@ -879,7 +879,7 @@ test('frozen claim scope: null and exact IDs expose only frozen relations and in
     assert.equal(frozen.length, 4);
     for (const claimId of [null, ...f.input.claims.map(claim => claim.id)]) {
       const expected = frozen.filter(relation => claimId === null || relation.claimId === claimId);
-      const result = await f.worker(child.id, () => tool.invoke({claimId, offset: 0, limit: 20}));
+      const {result} = await f.worker(child.id, () => tool.invoke({view: 'relations', claimId, offset: 0, limit: 20}));
       assert.equal(result.total, expected.length);
       assert.deepEqual(result.items.map(item => item.id), expected.map(relation => relation.id));
       for (const [index, item] of result.items.entries()) {
@@ -890,12 +890,12 @@ test('frozen claim scope: null and exact IDs expose only frozen relations and in
         assert.equal(item.excerpt, relation.source.evidence.excerpt);
       }
     }
-    const page = await f.worker(child.id, () => tool.invoke({claimId: null, offset: 1, limit: 1}));
+    const {result: page} = await f.worker(child.id, () => tool.invoke({view: 'relations', claimId: null, offset: 1, limit: 1}));
     assert.equal(page.total, frozen.length);
     assert.deepEqual(page.items.map(item => item.id), [frozen[1].id]);
     f.repository.runs.terminate(child.id, f.project.id, 'cancelled', 'Controlled inactive claim lookup');
     for (const claimId of [null, f.claim.id, 'claim-outside-frozen-input']) {
-      await assert.rejects(f.worker(child.id, () => tool.invoke({claimId, offset: 0, limit: 20})), error => {
+      await assert.rejects(f.worker(child.id, () => tool.invoke({view: 'relations', claimId, offset: 0, limit: 20})), error => {
         assert.ok(!(error instanceof ToolInputParsingException), 'inactive fencing is not model-correctable input');
         assert.equal(error.message, 'research_run_not_current');
         return true;
@@ -915,7 +915,7 @@ for (const inactive of [false, true]) {
     class Model extends BaseChatModel {
       _llmType() { return 'frozen-claim-scope-correction-fixture'; }
       bindTools(tools) {
-        const response = tools.find(tool => (tool.function?.name ?? tool.name) !== 'list_evidence_relations');
+        const response = tools.find(tool => (tool.function?.name ?? tool.name) !== 'inspect_evidence');
         responseToolName = response.function?.name ?? response.name;
         return this;
       }
@@ -934,19 +934,19 @@ for (const inactive of [false, true]) {
           const message = messages.find(message => message.tool_call_id === id);
           assert.ok(message);
           assert.notEqual(message.status, 'error');
-          const result = JSON.parse(String(message.content));
+          const {result} = JSON.parse(String(message.content));
           assert.equal(result.total, f.input.relations.length);
           assert.deepEqual(result.items.map(item => item.id), f.input.relations.map(relation => relation.id));
           recoveredClaimId = result.items[0].claimId;
           assert.equal(recoveredClaimId, f.claim.id);
         }
         assert.equal(f.repository.runs.get(child.id, f.project.id).outputArtifactIds.length, 0);
-        const call = requests === 1 ? {id: 'unavailable-claim', name: 'list_evidence_relations',
-          args: {claimId: f.evidence.id, offset: 0, limit: 20}}
-          : requests === 2 ? {id: 'discover-frozen-claims', name: 'list_evidence_relations',
-            args: {claimId: null, offset: 0, limit: 20}}
-          : requests === 3 ? {id: 'exact-frozen-claim', name: 'list_evidence_relations',
-            args: {claimId: recoveredClaimId, offset: 0, limit: 20}}
+        const call = requests === 1 ? {id: 'unavailable-claim', name: 'inspect_evidence',
+          args: {view: 'relations', claimId: f.evidence.id, offset: 0, limit: 20}}
+          : requests === 2 ? {id: 'discover-frozen-claims', name: 'inspect_evidence',
+            args: {view: 'relations', claimId: null, offset: 0, limit: 20}}
+          : requests === 3 ? {id: 'exact-frozen-claim', name: 'inspect_evidence',
+            args: {view: 'relations', claimId: recoveredClaimId, offset: 0, limit: 20}}
           : {id: 'review-output', name: responseToolName, args: output};
         return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{...call, type: 'tool_call'}]})}]};
       }

@@ -18,10 +18,10 @@ export function useRunAttentionController(client: RocClient, {route, navigate}: 
   const [assistantThreadId, setAssistantThreadId] = useState<string | null>(null);
   const [assistantRunning, setAssistantRunning] = useState(false);
   const [assistantMounted, setAssistantMounted] = useState(false);
-  const [assistantSeed, setAssistantSeed] = useState<{text: string; nonce: number} | null>(null);
+  const [assistantSeed, setAssistantSeed] = useState<{text: string; nonce: number; mode?: 'append'} | null>(null);
   const assistantSeedNonceRef = useRef(0);
-  const seedAssistant = useCallback((text: string): void => {
-    setAssistantSeed({text, nonce: ++assistantSeedNonceRef.current});
+  const seedAssistant = useCallback((text: string, mode?: 'append'): void => {
+    setAssistantSeed({text, nonce: ++assistantSeedNonceRef.current, mode});
   }, []);
   const selectTask = useCallback((projectId: string, taskId: string): void => {
     setResearchTaskSelection({projectId, taskId});
@@ -43,6 +43,7 @@ export function useRunAttentionController(client: RocClient, {route, navigate}: 
   useEffect(() => {
     setAssistantThreadId(null);
     setAssistantRunning(false);
+    setAssistantSeed(null);
   }, [route.projectId]);
   useEffect(() => {
     if (route.projectId !== null && route.assistantOpen) setAssistantMounted(true);

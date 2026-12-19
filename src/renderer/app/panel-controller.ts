@@ -212,6 +212,19 @@ export function usePanelController(client: RocClient, {route, navigate}: AppRout
     });
   }, [navigate]);
 
+  const provideAssistantContext = useCallback<NonNullable<WorkspaceScope['provideAssistantContext']>>(({projectId, text}) => {
+    if (routeRef.current.projectId !== projectId) return;
+    requestManagementEditorChange(() => {
+      if (routeRef.current.projectId !== projectId) return;
+      navigate({...routeRef.current, assistantOpen: true}, {onNavigated: () => {
+        if (routeRef.current.projectId !== projectId) return;
+        seedAssistant(text, 'append');
+        if (layoutRef.current.drawerFloating) layoutRef.current.setDrawerOpen(false);
+        setManagementOpen(false);
+      }});
+    });
+  }, [navigate, seedAssistant]);
+
   // Native menu, tray and global-hotkey intents use the same guarded actions as the window.
   const handleMenuIntent = useCallback(
     (intent: MenuIntent): void => {
@@ -258,6 +271,7 @@ export function usePanelController(client: RocClient, {route, navigate}: AppRout
       openReviewInspector,
       openArtifact,
       openAssistant,
+      provideAssistantContext,
       adoptAcceptedRun
     }),
     [
@@ -288,6 +302,7 @@ export function usePanelController(client: RocClient, {route, navigate}: AppRout
       openReviewInspector,
       openArtifact,
       openAssistant,
+      provideAssistantContext,
       adoptAcceptedRun
     ]
   );

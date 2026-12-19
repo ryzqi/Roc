@@ -22,7 +22,7 @@ import { buildWorkspaceHash, type RocPaths } from '../paths';
 import type { WorkspaceService } from '../workspace-service';
 import {
   ROC_FILE_TOOL_ROUTE_ERROR,
-  validateRocFileToolPath
+  validateRocFileToolPath, toWorkspaceRelativePath
 } from './filesystem-tool-contract';
 import { RipgrepFilesystemBackend, type RipgrepFilesystemBackendOptions } from './ripgrep-filesystem-backend';
 import { RocStoreMemoryBackend } from './store-memory-backend';
@@ -144,7 +144,9 @@ class WorkspaceMemoryRequiredBackend {
 }
 
 class RocNonExecutingCompositeBackend {
-  constructor(private readonly delegate: CompositeBackend, private readonly workspace?: RipgrepFilesystemBackend) {}
+  constructor(private readonly delegate: CompositeBackend, private readonly workspace: RipgrepFilesystemBackend | undefined,
+    private readonly routes: Readonly<Record<string, BackendProtocolV2>>,
+    private readonly removeWorkspaceFile?: (relativePath: string) => Promise<unknown>) {}
 
   get routePrefixes(): string[] {
     return this.delegate.routePrefixes;
@@ -217,11 +219,22 @@ class RocNonExecutingCompositeBackend {
     return this.delegate.edit(filePath, oldString, newString, replaceAll);
   }
 
+  async delete(filePath: string) {
+    const relative = toWorkspaceRelativePath(filePath);
+    if (!relative.ok) return {error: relative.error};
+    if (!this.workspace || !this.removeWorkspaceFile) return {error: 'workspace_delete_unavailable'};
+    return {path: filePath, metadata: {receipt: await this.removeWorkspaceFile(relative.relativePath)}};
+  }
+
   async editTransaction(filePath: string, edits: readonly FileTextEdit[], expectedVersion?: string): Promise<FileEditTransactionResult> {
     const validation = validateRocFileToolPath(filePath);
     if (!validation.ok) return {error: validation.error};
-    if (!filePath.startsWith(WORKSPACE_ROUTE) || !this.workspace) return {error: 'edit_transaction_requires_workspace'};
-    const result = await this.workspace.editTransaction('/' + filePath.slice(WORKSPACE_ROUTE.length), edits, expectedVersion);
+    const route = [WORKSPACE_ROUTE, MEMORY_GLOBAL_ROUTE, MEMORY_WORKSPACE_ROUTE].find(prefix => filePath.startsWith(prefix));
+    const target = route === WORKSPACE_ROUTE ? this.workspace : route === undefined ? undefined : this.routes[route];
+    if (route === undefined || !(target instanceof RipgrepFilesystemBackend || target instanceof RocStoreMemoryBackend)) {
+      return {error: filePath.startsWith(MEMORY_WORKSPACE_ROUTE) ? WORKSPACE_MEMORY_REQUIRED_ERROR : 'edit_transaction_route_unavailable'};
+    }
+    const result = await target.editTransaction('/' + filePath.slice(route.length), edits, expectedVersion);
     return result.error === undefined ? {...result, path: filePath} : result;
   }
 
@@ -259,6 +272,7 @@ export type RocBackendInput = {
   selectedSkills: readonly RunCapabilityManifestSkillV1[];
   /** Notify the workspace plugin after atomic workspace-file publication. */
   onWorkspacePathStructureChanged?: WorkspacePathStructureChangeNotifier;
+  removeWorkspaceFile?: (relativePath: string) => Promise<unknown>;
   readPublishedPdfText?: RipgrepFilesystemBackendOptions['readPublishedPdfText'];
   /** 可注入的 ripgrep 服务；缺省按随包二进制解析。 */
   ripgrep?: RipgrepService;
@@ -326,7 +340,7 @@ export function createBackend(input: RocBackendInput): {
   }
 
   const routedBackend = new CompositeBackend(routeRejectingBackend, routes);
-  const backend = new RocNonExecutingCompositeBackend(routedBackend, workspaceBackend);
+  const backend = new RocNonExecutingCompositeBackend(routedBackend, workspaceBackend, routes, input.removeWorkspaceFile);
 
   return {
     backend,

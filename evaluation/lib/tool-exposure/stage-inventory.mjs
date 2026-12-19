@@ -96,5 +96,6 @@ export function generateStageToolInventory(api) {
       effectIdentity: ['node.id', 'taskId', 'operationKey', 'inputHash', 'semanticArguments'],
       effectSource: 'src/main/plugins/research/execution/worker-effects.ts',
       chatAliasesGrantAuthority: false},
-    counts: {roles: roles.length, implementations: implemented.size, schemaVariants: catalog.length}, catalog, roles};
+    counts: {roles: roles.length, implementations: implemented.size, schemaVariants: catalog.length,
+      cumulative: roles.reduce((total,role)=>total+role.tools.length,0)}, catalog, roles};
 }

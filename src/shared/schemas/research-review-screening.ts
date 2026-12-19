@@ -58,11 +58,19 @@ export const researchReviewScreeningDecisionSaveSchema = screeningTarget.extend(
   value.expectedParentHash === null && value.revisionReason === null :
   value.expectedParentHash !== null && value.revisionReason !== null, 'review_screening_revision_requires_parent');
 export const researchReviewScreeningSuggestionCreateSchema = screeningTarget.extend({outcome: researchReviewScreeningOutcomeSchema});
-export const researchReviewScreeningSuggestionOriginSchema = z.object({
+export const researchReviewScreeningAgentSuggestionOriginSchema = z.object({
   kind: z.literal('agent_tool'), operationId: id, idempotencyKey: id, toolCallId: id,
   canonicalToolIdentity: id, toolVersion: id, attemptId: id,
   capabilityName: z.literal('research.reviewScreening.suggest'), capabilityVersion: id
 }).strict();
+export const researchReviewScreeningHostSuggestionOriginSchema = z.object({
+  kind: z.literal('host_draft'), operationId: id, idempotencyKey: id,
+  actor: researchRelationReviewerSchema,
+  capabilityName: z.literal('research.reviewScreening.submitSuggestion'), capabilityVersion: id
+}).strict();
+export const researchReviewScreeningSuggestionOriginSchema = z.discriminatedUnion('kind', [
+  researchReviewScreeningAgentSuggestionOriginSchema, researchReviewScreeningHostSuggestionOriginSchema
+]);
 const material = z.object({
   hit: researchReviewCorpusHitSchema, source: researchReviewCorpusSourceSchema,
   abstractStatus: z.enum(['present', 'missing'])

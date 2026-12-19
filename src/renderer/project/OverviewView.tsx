@@ -24,6 +24,7 @@ import {formatBeijingDateTime} from '../shared/format';
 import {useViewActive} from '../shared/view-activity';
 import {projectStageLabel, projectStatusLabel} from './project-store';
 import {FirstSteps} from './FirstSteps';
+import {StageWorkflowPanel} from './StageWorkflowPanel';
 import './project-workspace.css';
 import './overview.css';
 
@@ -148,6 +149,8 @@ function ProjectOverview({projectId}: {projectId: string}): React.JSX.Element {
       {project.error === null ? null : <ErrorBar error={{level: 'page', message: project.error, retry: project.reload}}/>}
       {scope.workspaceError === null ? null : <ErrorBar error={{level: 'blocked', message: scope.workspaceError, retry: scope.rebindWorkspace}}/>}
 
+      <StageWorkflowPanel client={scope.client} projectId={projectId} writable={scope.writable}
+        onOpenTask={scope.openTasks} onOpenArtifact={scope.openArtifact}/>
       {currentTask === undefined ? firstSteps : null}
 
       {emptyProject ? <div className="overview-empty-project" data-testid="overview-empty-project">

@@ -26,6 +26,8 @@ const capabilities = {
   follow: descriptor('follow', s.wikiFollowSchema, s.wikiPageSchema),
   section: descriptor('section', s.wikiSectionReadSchema, s.wikiSectionDetailSchema),
   resynthesize: descriptor('resynthesize', s.wikiResynthesizeSchema, s.wikiPageSchema),
+  prepareSynthesis: descriptor('synthesis.prepare', s.wikiResynthesizeSchema, s.wikiSynthesisDraftSchema),
+  submitSynthesis: descriptor('synthesis.submit', s.wikiSynthesisDraftSchema, s.wikiPageSchema),
   updateSources: descriptor('updateSources', s.wikiUpdateSourcesSchema, s.wikiPageSchema),
   relations: descriptor('relations', s.wikiPageRequestSchema, s.wikiRelationProjectionsSchema),
   retryPaper: descriptor('paper.retry', s.wikiPageRequestSchema, s.wikiPageSchema),
@@ -48,7 +50,9 @@ export function registerResearchWikiCapabilities(context: RocPluginContext, wiki
             wiki_scientific_section_budget: '完整科学事实超过章节上限，请拆分章节。',
             wiki_scientific_proposal_invalid: '科学草稿与原始数值、实验条件或来源引用不一致。',
             wiki_scientific_reference_invalid: '科学草稿引用了未提供或失效的知识。',
-            wiki_scientific_synthesis_required: '请使用结构化科学综合更新此章节。'
+            wiki_scientific_synthesis_required: '请使用结构化科学综合更新此章节。',
+            wiki_stale_assistant_required: '请选择待更新的生成章节；人工章节不能由助手覆盖。',
+            wiki_model_unavailable: '请先在设置中选择可用模型，再重试生成草稿。'
           };
           throw new RocDomainError({code: error.message, message: messages[error.message] ?? 'Wiki 操作失败，请检查来源后重试。', category: 'conflict', retryable: false});
         }
@@ -95,6 +99,8 @@ export function registerResearchWikiCapabilities(context: RocPluginContext, wiki
   });
   register(capabilities.section, q => wiki.readSectionCurrent(q, getCapabilityAbortSignal()));
   register(capabilities.resynthesize, q => wiki.resynthesize(q, getCapabilityAbortSignal()));
+  register(capabilities.prepareSynthesis, q => wiki.prepareSynthesis(q, getCapabilityAbortSignal()));
+  register(capabilities.submitSynthesis, q => wiki.submitSynthesis(q, getCapabilityAbortSignal()));
   register(capabilities.updateSources, q => wiki.updateSourcesCurrent(q, getCapabilityAbortSignal()));
   register(capabilities.relations, q => wiki.readRelationsCurrent(q.projectId, q.pageId, getCapabilityAbortSignal()));
   register(capabilities.retryPaper, q => {

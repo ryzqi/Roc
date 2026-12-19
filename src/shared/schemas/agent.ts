@@ -157,12 +157,7 @@ export const deepAgentConfigPreviewSchema = z
     memoryAccess: z.literal('store_backend'),
     builtInTools: z.array(z.string()),
     rocTools: z.array(z.string()),
-    todoMapping: z
-      .object({
-        sourceTool: z.literal('write_todos'),
-        target: z.literal('task_steps')
-      })
-      .strict(),
+    todoMapping: z.null(),
     interruptOn: agentInterruptPolicySchema,
     reason: z.string()
   })

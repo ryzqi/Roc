@@ -37,6 +37,7 @@ before(async () => {
     export { shutdownResearchPlugin } from './src/main/plugins/research/research-plugin-lifecycle';
     export { withLiteratureContext } from './src/main/services/literature-context';
     export { createLiteratureTools } from './src/main/plugins/agent/literature-tools';
+    export { planLiteratureQueries } from './src/shared/literature-query-planner';
     export { providerIdentifierObservations } from './src/main/plugins/research/literature-provider-identifiers';
     export { unknownLiteratureReview } from './src/main/plugins/research/literature-provider-review';
     export { registerResearchLibraryCapabilities } from './src/main/plugins/research/library-capabilities';
@@ -353,7 +354,7 @@ test('native date filters survive actual provider pagination and are recorded in
   }
 });
 
-test('Agent planner is read-only and actual search persists routed sources, dates and optional reranking', async () => {
+test('host planner is read-only and actual Agent search persists routed sources, dates and optional reranking', async () => {
   const sources = [];
   const search = new api.LiteratureSearchService(async value => {
     const url = new URL(value);
@@ -371,7 +372,8 @@ test('Agent planner is read-only and actual search persists routed sources, date
     const tools = api.createLiteratureTools({invoke(name, input) {
       invocations++; assert.equal(name, 'research.literature.search'); return f.service.search(input);
     }}, f.scope, {search: 'search', read: 'read', add: 'add', get: 'get', cancel: 'cancel'});
-    const plan = await tools.find(tool => tool.name === 'search_plan').invoke({
+    assert.equal(tools.find(tool => tool.name === 'search_plan'),undefined,'the pure planner is not a model tool');
+    const plan = api.planLiteratureQueries({
       query: 'LLM Agent Memory', recentYears: 2, asOf: '2026-11-19', rerank: 'lexical', limit: 10
     });
     assert.equal(invocations, 0);

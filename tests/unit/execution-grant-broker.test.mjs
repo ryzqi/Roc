@@ -188,26 +188,38 @@ test('grant issuance accepts read-only inspection commands but preserves direct-
   fixture.db.close();
 });
 
-test('trusted-host grant requires a matching one-use native approval receipt', () => {
+function historicalHostGrant(fixture, request, status = 'issued') {
+  const grantId = fixture.broker.issue(binding(fixture, {profile: 'isolated_write', toolCallId: request.toolCallId,
+    command: request.command}));
+  const approvalReference = `historical:${grantId}`;
+  fixture.db.prepare(`INSERT INTO agent_execution_approvals
+    (approval_reference,schema_version,run_id,thread_id,tool_call_id,tool_name,workspace_path,workspace_dev,
+     workspace_ino,cwd,command_hash,resource_scope_hash,manifest_hash,status,created_at,expires_at)
+    SELECT ?,schema_version,run_id,thread_id,tool_call_id,?,workspace_path,workspace_dev,workspace_ino,cwd,
+      command_hash,resource_scope_hash,manifest_hash,?,created_at,expires_at FROM agent_execution_grants WHERE id=?`)
+    .run(approvalReference, request.toolName, status, grantId);
+  fixture.db.prepare(`UPDATE agent_execution_grants SET tool_name=?,profile='trusted_host',network_policy='inherit',
+    max_output_bytes=65536,approval_reference=?,status=? WHERE id=?`).run(request.toolName, approvalReference, status, grantId);
+  return {grantId, approvalReference};
+}
+
+test('retired model host-command grants reject issuance and historical approvals cannot restore them', () => {
   const fixture = createFixture();
-  const request = binding(fixture, { profile: 'trusted_host' });
-  assert.throws(() => fixture.broker.issue(request), /execution_grant_approval_required/u);
-  const approvalReference = fixture.broker.recordTrustedHostApproval(request);
-  assert.throws(() => fixture.broker.issue({ ...request, command: 'printf different', approvalReference }), /execution_grant_approval_binding_mismatch/u);
-  const grantId = fixture.broker.issue({ ...request, approvalReference });
-  assert.equal(fixture.db.prepare('SELECT status FROM agent_execution_approvals WHERE approval_reference = ?').pluck().get(approvalReference), 'consumed');
-  const grant = fixture.broker.consume(grantId, { ...request, approvalReference });
-  assert.equal(grant.schemaVersion, 1);
-  assert.equal(grant.networkPolicy, 'inherit');
-  assert.equal(grant.maxOutputBytes, 64 * 1024);
-  assert.equal(grant.approvalReference, approvalReference);
+  const request = binding(fixture, {profile: 'trusted_host'});
+  const {grantId, approvalReference} = historicalHostGrant(fixture, request);
+  const before = fixture.db.prepare('SELECT * FROM agent_execution_approvals').all();
+  for (const supplied of [undefined, approvalReference])
+    assert.throws(() => fixture.broker.issue({...request, approvalReference: supplied}), /execution_grant_manifest_tool_denied/u);
+  assert.throws(() => fixture.broker.recordTrustedHostApproval(request), /execution_grant_manifest_tool_denied/u);
+  assert.throws(() => fixture.broker.consume(grantId, {...request, approvalReference}), /execution_grant_manifest_tool_denied/u);
+  assert.deepEqual(fixture.db.prepare('SELECT * FROM agent_execution_approvals').all(), before);
   fixture.db.close();
 });
 
 test('trusted-host approval is unavailable to background runs', () => {
   const fixture = createFixture({ taskSource: 'background_schedule', runOrigin: 'background_schedule' });
   const request = binding(fixture, { profile: 'trusted_host' });
-  assert.throws(() => fixture.broker.recordTrustedHostApproval(request), /execution_grant_host_origin_denied/u);
+  assert.throws(() => fixture.broker.recordTrustedHostApproval(request), /execution_grant_manifest_tool_denied/u);
   fixture.db.close();
 });
 
@@ -216,11 +228,10 @@ test('run cancellation revokes issued grants and expiry is persisted', () => {
   const revokedRequest = binding(revokedFixture, { toolCallId: 'revoked-call' });
   const revokedGrant = revokedFixture.broker.issue(revokedRequest);
   const revokedHostRequest = binding(revokedFixture, { profile: 'trusted_host', toolCallId: 'revoked-host-call' });
-  const revokedApproval = revokedFixture.broker.recordTrustedHostApproval(revokedHostRequest);
-  const revokedHostGrant = revokedFixture.broker.issue({ ...revokedHostRequest, approvalReference: revokedApproval });
+  const {approvalReference: revokedApproval, grantId: revokedHostGrant} = historicalHostGrant(revokedFixture, revokedHostRequest);
   assert.equal(revokedFixture.broker.revokeRun(revokedFixture.runId), 2);
   assert.throws(() => revokedFixture.broker.consume(revokedGrant, revokedRequest), /execution_grant_run_revoked/u);
-  assert.throws(() => revokedFixture.broker.consume(revokedHostGrant, { ...revokedHostRequest, approvalReference: revokedApproval }), /execution_grant_run_revoked/u);
+  assert.throws(() => revokedFixture.broker.consume(revokedHostGrant, { ...revokedHostRequest, approvalReference: revokedApproval }), /execution_grant_manifest_tool_denied/u);
   assert.equal(revokedFixture.db.prepare('SELECT status FROM agent_execution_approvals WHERE approval_reference = ?').pluck().get(revokedApproval), 'revoked');
   assert.throws(() => revokedFixture.broker.issue(binding(revokedFixture, { toolCallId: 'after-revoke' })), /execution_grant_run_revoked/u);
   revokedFixture.db.close();
@@ -236,13 +247,12 @@ test('run cancellation revokes issued grants and expiry is persisted', () => {
   assert.notEqual(fixture.broker.issue(expiredRequest), expiredGrant);
 
   const trustedRequest = binding(fixture, { profile: 'trusted_host', toolCallId: 'expired-host-call' });
-  const approvalReference = fixture.broker.recordTrustedHostApproval(trustedRequest);
-  const trustedGrant = fixture.broker.issue({ ...trustedRequest, approvalReference });
+  const {approvalReference, grantId: trustedGrant} = historicalHostGrant(fixture, trustedRequest);
   now = new Date(now.getTime() + 30_001);
-  assert.throws(() => fixture.broker.consume(trustedGrant, { ...trustedRequest, approvalReference }), /execution_grant_expired/u);
-  assert.equal(fixture.db.prepare('SELECT status FROM agent_execution_approvals WHERE approval_reference = ?').pluck().get(approvalReference), 'expired');
-  const retryApproval = fixture.broker.recordTrustedHostApproval(trustedRequest);
-  assert.doesNotThrow(() => fixture.broker.issue({ ...trustedRequest, approvalReference: retryApproval }));
+  assert.throws(() => fixture.broker.consume(trustedGrant, { ...trustedRequest, approvalReference }), /execution_grant_manifest_tool_denied/u);
+  assert.equal(fixture.db.prepare('SELECT status FROM agent_execution_approvals WHERE approval_reference = ?').pluck().get(approvalReference), 'issued',
+    'retired execution is rejected before consuming or rewriting historical approval');
+  assert.throws(() => fixture.broker.recordTrustedHostApproval(trustedRequest), /execution_grant_manifest_tool_denied/u);
   fixture.db.close();
 });
 
@@ -301,10 +311,9 @@ test('startup reconciliation revokes stale grants and approvals while allowing n
   const oldRequest = binding(fixture, { toolCallId: 'old-process-call' });
   const oldGrantId = fixture.broker.issue(oldRequest);
   const oldHostRequest = binding(fixture, { profile: 'trusted_host', toolCallId: 'old-host-process-call' });
-  const oldHostApproval = fixture.broker.recordTrustedHostApproval(oldHostRequest);
-  const oldHostGrant = fixture.broker.issue({ ...oldHostRequest, approvalReference: oldHostApproval });
+  const {approvalReference: oldHostApproval, grantId: oldHostGrant} = historicalHostGrant(fixture, oldHostRequest);
   const pendingApprovalRequest = binding(fixture, { profile: 'trusted_host', toolCallId: 'pending-approval-call' });
-  const pendingApproval = fixture.broker.recordTrustedHostApproval(pendingApprovalRequest);
+  const {approvalReference: pendingApproval} = historicalHostGrant(fixture, pendingApprovalRequest);
 
   const restartedBroker = api.openExecutionGrantBroker(fixture.db);
   assert.equal(fixture.db.prepare('SELECT status FROM agent_execution_grants WHERE id = ?').get(oldGrantId).status, 'revoked');
@@ -313,18 +322,15 @@ test('startup reconciliation revokes stale grants and approvals while allowing n
   assert.equal(fixture.db.prepare('SELECT status FROM agent_execution_approvals WHERE approval_reference = ?').get(pendingApproval).status, 'revoked');
   assert.equal(restartedBroker.reconcileStartupState(), 0);
   assert.doesNotThrow(() => restartedBroker.issue(oldRequest));
-  const retryApproval = restartedBroker.recordTrustedHostApproval(oldHostRequest);
-  assert.doesNotThrow(() => restartedBroker.issue({ ...oldHostRequest, approvalReference: retryApproval }));
+  assert.throws(() => restartedBroker.recordTrustedHostApproval(oldHostRequest), /execution_grant_manifest_tool_denied/u);
   fixture.db.close();
 });
 
 test('startup reconciliation fences terminal runs and preserves consumed grants and receipts', () => {
   const fixture = createFixture();
   const request = binding(fixture, { profile: 'trusted_host' });
-  const approvalReference = fixture.broker.recordTrustedHostApproval(request);
-  const authorizedBinding = { ...request, approvalReference };
-  const grantId = fixture.broker.issue(authorizedBinding);
-  fixture.broker.consume(grantId, authorizedBinding);
+  const {approvalReference, grantId} = historicalHostGrant(fixture, request, 'consumed');
+  const authorizedBinding = {...request, approvalReference};
   fixture.db.prepare("UPDATE agent_runs SET status = 'completed' WHERE id = ?").run(fixture.runId);
 
   const restartedBroker = api.openExecutionGrantBroker(fixture.db);
@@ -332,14 +338,14 @@ test('startup reconciliation fences terminal runs and preserves consumed grants 
   assert.equal(fixture.db.prepare('SELECT status FROM agent_execution_grants WHERE id = ?').get(grantId).status, 'consumed');
   assert.equal(fixture.db.prepare('SELECT status FROM agent_execution_approvals WHERE approval_reference = ?').get(approvalReference).status, 'consumed');
   assert.ok(fixture.db.prepare('SELECT 1 FROM agent_execution_run_fences WHERE run_id = ?').get(fixture.runId));
-  assert.throws(() => restartedBroker.consume(grantId, authorizedBinding), /execution_grant_run_not_active/u);
+  assert.throws(() => restartedBroker.consume(grantId, authorizedBinding), /execution_grant_manifest_tool_denied/u);
   fixture.db.close();
 });
 
 test('granted agent execution records one audit event linked to grant, tool call and approval receipt', () => {
   const fixture = createFixture();
-  const request = binding(fixture, { profile: 'trusted_host' });
-  const approvalReference = fixture.broker.recordTrustedHostApproval(request);
+  const request = binding(fixture, { profile: 'isolated_write' });
+  const approvalReference = undefined;
   const authorizedBinding = { ...request, approvalReference };
   const grantId = fixture.broker.issue(authorizedBinding);
   const grant = fixture.broker.consume(grantId, authorizedBinding);
@@ -362,37 +368,36 @@ test('granted agent execution records one audit event linked to grant, tool call
   assert.equal(events[0].payload.grantId, grantId);
   assert.equal(events[0].payload.grantSchemaVersion, 1);
   assert.equal(events[0].payload.toolCallId, request.toolCallId);
-  assert.equal(events[0].payload.profile, 'trusted_host');
-  assert.equal(events[0].payload.approvalReference, approvalReference);
+  assert.equal(events[0].payload.profile, 'isolated_write');
+  assert.equal(events[0].payload.approvalReference, null);
   fixture.db.close();
 });
 
-test('failed trusted-host command still records one linked audit event', async () => {
+test('native executor rejects an isolated grant and still records one linked audit event', async () => {
   const fixture = createFixture();
-  const request = binding(fixture, { profile: 'trusted_host' });
-  const approvalReference = fixture.broker.recordTrustedHostApproval(request);
+  const request = binding(fixture, { profile: 'isolated_write' });
+  const approvalReference = undefined;
   const authorizedBinding = { ...request, approvalReference };
   const grantId = fixture.broker.issue(authorizedBinding);
   const grant = fixture.broker.consume(grantId, authorizedBinding);
   const events = [];
   const shellService = new api.ShellExecutionService({}, {}, { recordEvent: event => events.push(event) });
   shellService.executeSystemShellAsync = async () => { throw new Error('shell_execution_deadline_exceeded'); };
-  await assert.rejects(shellService.executeGrantedAgentAsync({ command: request.command, grant }), /shell_execution_deadline_exceeded/u);
+  await assert.rejects(shellService.executeGrantedAgentAsync({command: request.command, grant}), /execution_grant_profile_mismatch/u);
   assert.equal(events.length, 1);
   assert.equal(events[0].payload.grantId, grantId);
   assert.equal(events[0].payload.grantSchemaVersion, 1);
   assert.equal(events[0].payload.toolCallId, request.toolCallId);
-  assert.equal(events[0].payload.approvalReference, approvalReference);
-  assert.equal(events[0].payload.executionError, 'shell_execution_deadline_exceeded');
+  assert.equal(events[0].payload.approvalReference, null);
+  assert.equal(events[0].payload.executionError, 'execution_grant_profile_mismatch');
   fixture.db.close();
 });
 
-test('approval-bound grants use the main-manual tool scope from the frozen manifest', () => {
+test('native host approval cannot be exposed as a model tool even when host capability is available', () => {
   const fixture = createFixture();
-  const trusted = fixture.manifest.tools.find((tool) => tool.modelVisibleName === 'run_trusted_host_command');
-  assert.ok(trusted);
-  assert.deepEqual(trusted.executionScopes, ['main']);
-  assert.deepEqual(trusted.approvalPolicy, { kind: 'native_dialog' });
+  assert.equal(fixture.manifest.tools.some(tool => tool.modelVisibleName === 'run_trusted_host_command'), false);
+  assert.throws(() => fixture.broker.recordTrustedHostApproval(binding(fixture, {profile: 'trusted_host'})),
+    /execution_grant_manifest_tool_denied/u);
   fixture.db.close();
 });
 
@@ -403,7 +408,7 @@ for (const scenario of [
   { name: 'grant expiry', mutate: f => f.advance(), error: /execution_grant_expired/ },
   { name: 'frozen input mutation', mutate: f => {
     const snapshot = JSON.parse(f.db.prepare('SELECT snapshot_json FROM agent_runs').pluck().get());
-    snapshot.modelConfig.maxTotalTokens += 1;
+    snapshot.modelConfig.contextWindowTokens += 1;
     f.db.prepare('UPDATE agent_runs SET snapshot_json = ?').run(JSON.stringify(snapshot));
   }, error: /execution_grant_run_snapshot_invalid/ },
   { name: 'approval revocation', mutate: f => f.db.prepare("UPDATE agent_execution_approvals SET status = 'revoked'").run(), error: /execution_grant_approval_not_current/ },
@@ -418,21 +423,32 @@ for (const scenario of [
       const sentinel = join(fixture.workspacePath, 'sentinel.txt');
       writeFileSync(sentinel, 'unchanged');
       writeFileSync(join(fixture.workspacePath, 'mutate.cjs'), "require('node:fs').writeFileSync('sentinel.txt', 'unauthorized');");
-      const request = binding(fixture, { profile: 'trusted_host', command: `"${process.execPath}" mutate.cjs` });
-      const approvalReference = fixture.broker.recordTrustedHostApproval(request);
-      const authorized = { ...request, approvalReference };
-      const grant = fixture.broker.consume(fixture.broker.issue(authorized), authorized);
+      const request = binding(fixture, {profile: 'isolated_write', command: `"${process.execPath}" mutate.cjs`});
+      if (scenario.name === 'approval revocation') {
+        const historical = binding(fixture, {...request, profile: 'trusted_host', toolName: 'run_trusted_host_command'});
+        const {grantId, approvalReference} = historicalHostGrant(fixture, historical);
+        scenario.mutate(fixture);
+        assert.throws(() => fixture.broker.consume(grantId, {...historical, approvalReference}),
+          /execution_grant_manifest_tool_denied/u);
+        assert.equal(readFileSync(sentinel, 'utf8'), 'unchanged');
+        assert.equal(fixture.db.prepare('SELECT status FROM agent_execution_approvals').pluck().get(), 'revoked');
+        return;
+      }
+      const grant = fixture.broker.consume(fixture.broker.issue(request), request);
       scenario.mutate(fixture);
+      assert.throws(() => api.assertConsumedExecutionGrant(grant, {command: request.command, cwd: request.cwd,
+        profile: request.profile, workspacePath: request.workspacePath}), scenario.error);
       const events = [];
       const shellService = new api.ShellExecutionService({}, { getExecutionMetadata: () => ({resourceState: 'unavailable'}) },
         {recordEvent: event => events.push(event)});
       const result = await shellService.executeGrantedAgentAsync({command: request.command, grant}).then(
         () => null, error => error);
       assert.equal(readFileSync(sentinel, 'utf8'), 'unchanged', 'denied operation must leave real sentinel bytes intact');
-      assert.match(result?.message ?? 'dispatch succeeded', scenario.error);
+      assert.match(result?.message ?? 'dispatch succeeded', /execution_grant_profile_mismatch/,
+        'an isolated grant must also be rejected by the native executor');
       assert.equal(events.length, 1);
       assert.equal(events[0].payload.grantId, grant.grantId);
-      assert.match(events[0].payload.executionError, scenario.error);
+      assert.match(events[0].payload.executionError, /execution_grant_profile_mismatch/);
     } finally { fixture.db.close(); }
   });
 }

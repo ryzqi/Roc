@@ -26,8 +26,7 @@ test('real factory inventory covers schema modes, every configured child and com
   const api = runtime.api;
   assert.deepEqual(new Set(report.scenarios.map(s => s.mode)), new Set(api.chatRunModeSchema.options));
   assert.deepEqual(new Set(report.scenarios.map(s => s.runtimeMode)), new Set(api.runExecutionModeSchema.options));
-  const definitions = [...api.BASE_TOOL_DECLARATIONS,
-    ...api.RESEARCH_TOOL_DESCRIPTORS, ...api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS];
+  const definitions = [...api.BASE_TOOL_DECLARATIONS, ...api.RESEARCH_TOOL_DESCRIPTORS];
   assertRegistryIntegrity('baseline', definitions, report.catalog.filter(t => t.source === 'builtin'));
   for (const s of report.scenarios) {
     assert.deepEqual(s.agents.map(a => a.name), ['main', 'general-purpose', 'research',
@@ -47,19 +46,33 @@ test('real factory inventory covers schema modes, every configured child and com
   }
 });
 
-test('callable origin distinguishes native tools, adapters, domain tools and MCP', () => {
+test('callable origin distinguishes native tools, adapters, domain tools and MCP', async () => {
   const origins = new Map(report.catalog.map(t => [t.name, t.implementation]));
-  assert.equal(origins.get('fixture_lookup').kind, 'external-mcp');
+  const mcp = report.catalog.find(tool => tool.source === 'mcp');
+  assert.equal(origins.get(mcp.name).kind, 'external-mcp');
+  assert.match(mcp.name, /^mcp_[a-f0-9]{24}$/u);
+  assert.equal(mcp.contracts[0].mcpContract.remoteToolName, 'fixture_lookup');
   assert.equal(origins.get('research_search_knowledge').kind, 'roc-domain');
-  for (const name of ['ls', 'read_file', 'write_file', 'glob', 'grep', 'task', 'write_todos']) {
+  for (const name of ['ls', 'read_file', 'write_file', 'glob', 'grep', 'task', 'delete']) {
     assert.equal(origins.get(name).kind, 'framework-native', name);
   }
-  assert.equal(origins.get('delete_file').nativeName, 'delete');
+  assert.equal(origins.get('delete').nativeName, 'delete');
   assert.equal(origins.get('edit_file').kind, 'framework-adapter');
   assert.equal(origins.get('edit_file').schemaChanged, true);
   assert.equal(origins.get('execute').kind, 'roc-domain');
   const exposesExecute = a => a.rounds.some(round => round.visibleTools.some(tool => tool.name === 'execute'));
-  assert.ok(exposesExecute(agent('chat/full')));
+  assert.equal(exposesExecute(agent('chat/full')), false, 'commands require an explicit fixed-group selection');
+  assert.equal(state('chat/full', 'execute').registered, true);
+  const api = runtime.api, request = inventoryScenarios(api.chatRunModeSchema.options).find(s => s.id === 'chat/full');
+  const mcpFixture = createMcpFixture(api), manifest = compileScenario(api, request, mcpFixture);
+  const executor = await api.createExecutorTools(executorInput(request, manifest, () => [mcpFixture.createTool()]));
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run', {initialGroup: 'authoring'});
+  const exposure = api.createRocToolExposureMiddleware(policy);
+  await exposure.wrapModelCall({tools: executor.runTools, messages: [], state: {}, runtime: {}}, async call => {
+    assert.ok(call.tools.some(tool => tool.name === 'execute'));
+    assert.ok(call.tools.every(tool => policy.allowedTools.has(tool.name)));
+    return null;
+  });
   for (const child of scenario('chat/full').agents.slice(1)) {
     assert.equal(exposesExecute(child), false, child.name);
     assert.ok(!child.tools.some(t => t.name === 'execute' && t.registered), child.name);
@@ -101,8 +114,8 @@ test('research inventory registers only current tools', () => {
   const mcp = createMcpFixture(a);
   const s = inventoryScenarios(a.chatRunModeSchema.options).find(s => s.id === 'chat/research');
   const current = compileScenario(a, s, mcp);
-  for (const name of ['research_project_status', 'research_wiki_read_content', 'research_literature_status',
-    'research_inspect_writing', 'research_wiki_search_science']) {
+  for (const name of ['research_project_status', 'wiki_read', 'research_literature_status',
+    'research_inspect_writing', 'wiki_search']) {
     assert.equal(current.tools.filter(tool => tool.modelVisibleName === name).length, 1);
     assert.equal(report.catalog.filter(tool => tool.name === name).length, 1);
   }
@@ -110,9 +123,8 @@ test('research inventory registers only current tools', () => {
 
 test('context and background factory candidates have declarations before manifest filtering', () => {
   const a = runtime.api;
-  const context = [a.createMemorySearchTool({ search: offlineOnly, applicability: '' }),
+  const context = [a.createRecallTool({workspacePath: null, applicability: '', searchSessions: offlineOnly, searchMemory: offlineOnly}),
     a.createRememberTool({ remember: offlineOnly, applicability: '', runId: 'inventory', threadId: 'inventory', workspacePath: null, userInput: '' }),
-    a.createSessionSearchTool({ runtimeWorkspacePath: null, search: offlineOnly }),
     a.createContextArtifactReadTool({ artifactStore: {}, threadId: 'inventory', workspaceHash: null })];
   const deps = { enabledCapabilities: { mcpServers: [], skills: [] }, previewStore: {},
     runtimeWorkspacePath: null, taskAdapter: {} };
@@ -122,9 +134,15 @@ test('context and background factory candidates have declarations before manifes
     'propose_background_task', 'schedule_background_task', 'read_background_task',
     'update_background_task', 'cancel_background_task', 'resolve_background_task_time'
   ]);
-  for (const tool of [...context, ...background]) {
+  for (const tool of context) {
     assert.equal(a.BASE_TOOL_DECLARATIONS.filter(d => d.name === tool.name).length, 1, tool.name);
     assert.ok(report.catalog.some(t => t.name === tool.name), tool.name);
+  }
+  for (const tool of background) {
+    assert.equal(a.BASE_TOOL_DECLARATIONS.filter(d => d.name === tool.name).length, 0, tool.name);
+    assert.equal(report.catalog.some(t => t.name === tool.name), false, tool.name);
+    assert.ok(report.scenarios.every(s => s.agents.every(agent =>
+      agent.rounds.every(round => round.visibleTools.every(entry => entry.name !== tool.name)))), tool.name);
   }
 });
 
@@ -144,7 +162,7 @@ test('exposure uses existing visibleTools payload and is bounded by actual regis
   assert.ok(agent('chat/full', 'general-purpose').counts.registered < agent('chat/full', 'research').counts.registered);
   assert.ok(agent('chat/full', 'general-purpose').tools.every(tool => !tool.authorized || !tool.name.startsWith('research_')));
   assert.ok(!state('chat/full', 'web_search', 'literature'));
-  assert.ok(agent('chat/full', 'evidence').tools.some(tool => tool.name === 'research_read_scientific_context' && tool.registered));
+  assert.ok(agent('chat/full', 'evidence').tools.some(tool => tool.name === 'read_evidence_context' && tool.registered));
 });
 
 test('Plan authorization, registration, visibility and filesystem permissions remain distinct', () => {
@@ -152,14 +170,15 @@ test('Plan authorization, registration, visibility and filesystem permissions re
   for (const s of report.scenarios.filter(s => s.mode === 'plan')) for (const a of s.agents) {
     assert.ok(a.rounds.every(r => r.visibleTools.every(t => !blocked.has(t.name))));
   }
-  assert.equal(state('plan/minimal', 'remember').authorized, true);
-  assert.equal(state('plan/minimal', 'remember').registered, false);
+  assert.equal(state('plan/minimal', 'remember'), undefined);
+  assert.ok(report.scenarios.filter(s => s.mode === 'plan').every(s => s.agents.every(a =>
+    a.tools.every(tool => tool.name !== 'remember'))));
   for (const s of report.scenarios.filter(item => item.runtimeMode === 'plan')) {
     for (const a of s.agents) {
-      assert.ok(!a.tools.some(t => ['write_file', 'edit_file', 'delete_file'].includes(t.name) && t.registered));
+      assert.ok(!a.tools.some(t => ['write_file', 'edit_file', 'delete'].includes(t.name) && t.registered));
     }
   }
-  assert.equal(state('plan/minimal', 'write_file').modelVisible, false);
+  assert.equal(state('plan/minimal', 'write_file'), undefined);
   assert.ok(agent('chat/full', 'general-purpose').filesystemPermissions.length > 0);
   assert.ok(!report.disabledFramework.some(t => t.name === 'execute'));
 });
@@ -169,9 +188,9 @@ test('conditional availability records unsupported adapters and MCP compiler rej
   assert.equal(state('chat/shell-adapter-unavailable', 'execute').registered, false);
   assert.equal(state('chat/shell-isolated', 'execute').registered, true);
   assert.equal(state('chat/shell-isolated', 'run_trusted_host_command'), undefined);
-  assert.equal(state('chat/full', 'roc_self_config').registered, true);
-  assert.equal(state('chat/background-create', 'schedule_background_task').registered, true);
-  assert.equal(state('chat/background-change', 'cancel_background_task').registered, true);
+  assert.equal(state('chat/full', 'roc_self_config'), undefined);
+  assert.equal(state('chat/background-create', 'schedule_background_task'), undefined);
+  assert.equal(state('chat/background-change', 'cancel_background_task'), undefined);
   assert.equal(scenario('chat/mcp-disabled').mcp.authorized, 0);
   assert.ok(scenario('chat/mcp-disabled').skippedCapabilities.some(s => s.reason === 'disabled'));
   assert.ok(scenario('chat/mcp-not-found').skippedCapabilities.some(s => s.reason === 'not_found'));
@@ -184,9 +203,11 @@ test('real MCP adapter and run-harness validate runtime contracts, missing tools
   const mcp = createMcpFixture(a);
   const s = inventoryScenarios(a.chatRunModeSchema.options).find(s => s.id === 'chat/full');
   const manifest = compileScenario(a, s, mcp);
+  const mcpName = manifest.tools.find(tool => tool.mcpContract?.remoteToolName === 'fixture_lookup').modelVisibleName;
+  assert.match(mcpName, /^mcp_[a-f0-9]{24}$/u);
   const input = tools => executorInput(s, manifest, () => tools);
-  await assert.rejects(a.createExecutorTools(input([])), /mcp_manifest_tool_unavailable:fixture_lookup/);
-  await assert.rejects(a.createExecutorTools(input([mcp.createTool(), mcp.createTool()])), /mcp_manifest_tool_duplicate:fixture_lookup/);
+  await assert.rejects(a.createExecutorTools(input([])), new RegExp(`mcp_manifest_tool_unavailable:${mcpName}`));
+  await assert.rejects(a.createExecutorTools(input([mcp.createTool(), mcp.createTool()])), new RegExp(`mcp_manifest_tool_duplicate:${mcpName}`));
   const original = mcp.createTool();
   assert.throws(() => { original.metadata.mcpContract = { ...mcp.contract, schemaHash: '0'.repeat(64) }; }, TypeError);
   const remoteTool = structuredClone(mcpFixture.remoteTool);
@@ -195,10 +216,10 @@ test('real MCP adapter and run-harness validate runtime contracts, missing tools
     runtimeToolName: mcp.contract.runtimeToolName, remoteToolName: remoteTool.name, ...remoteTool});
   const drifted = a.createLangChainTool({remoteTool, contract, runtimeToolName: contract.runtimeToolName,
     client: {callTool: offlineOnly}, runSignal: new AbortController().signal, semaphore: {acquire: offlineOnly}});
-  await assert.rejects(a.createExecutorTools(input([drifted])), /mcp_tool_contract_drift:fixture_lookup/);
+  await assert.rejects(a.createExecutorTools(input([drifted])), new RegExp(`mcp_tool_contract_drift:${mcpName}`));
   const tools = await a.createExecutorTools(input([mcp.createTool()]));
-  assert.equal(tools.runTools.filter(t => t.name === 'fixture_lookup').length, 1);
-  const catalog = report.catalog.find(t => t.name === 'fixture_lookup');
+  assert.equal(tools.runTools.filter(t => t.name === mcpName).length, 1);
+  const catalog = report.catalog.find(t => t.name === mcpName);
   assert.equal(catalog.source, 'mcp');
   assert.equal(catalog.definitionSource, 'evaluation/lib/tool-exposure/fixtures.mjs');
   assert.equal(catalog.contracts[0].mcpContract.runtimeToolName, mcp.contract.runtimeToolName);

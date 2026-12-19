@@ -67,6 +67,12 @@ export class ResearchExperimentService {
 
   recover(): void { this.repository.experiments.recover(); }
 
+  async wait(projectId: string, runId: string): Promise<ResearchExperimentExecution> {
+    this.repository.experiments.get(projectId, runId);
+    await this.executions.wait(runId);
+    return this.repository.experiments.get(projectId, runId);
+  }
+
   async inspect(projectId: string, runtime: ResearchExperimentRuntime): Promise<PreparedExperimentEnvironment['snapshot']> {
     const controller = new AbortController();
     const promise = this.session.run(async (sessionSignal) => {

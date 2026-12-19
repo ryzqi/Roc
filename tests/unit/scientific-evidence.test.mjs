@@ -218,7 +218,7 @@ test('actual Agent tools bind project scope and full search/context handles thro
     const calls = [], controller = new AbortController();
     const tools = toolsApi.createScientificTools({capabilities:capability(f, calls),
       projectId:f.project.id, signal:controller.signal});
-    const call = (key, args) => tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(args);
+    const call = async (key, args) => {const result = await tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(key === 'context' ? {view: 'scientific', ...args} : args); return key === 'context' ? result.data : result;};
     await assert.rejects(call('search', {query:'Table 3', projectId:'foreign'}), /schema|unrecognized/i);
     // Request the production planner's complex evidence budget for all three complete objects.
     const search = await call('search', {query:'Explain the method and results in Table 3, Equation (7), and Figure 2'});
@@ -273,7 +273,7 @@ test('Agent quote selection uses the saved source handle and exact excerpt throu
   try {
     const calls = [], tools = toolsApi.createScientificTools({capabilities:capability(f, calls),
       projectId:f.project.id, signal:new AbortController().signal});
-    const call = (key, args) => tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(args);
+    const call = async (key, args) => {const result = await tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(key === 'context' ? {view: 'scientific', ...args} : args); return key === 'context' ? result.data : result;};
     const search = await call('search', {query:'Table 3'});
     const context = await call('context', {searchId:search.searchId,
       candidateIds:search.candidates.filter(c => c.objectType === 'table_row_group').map(c => c.id)});
@@ -307,7 +307,7 @@ test('source selections reject changed text, ambiguous excerpts and foreign hand
     const calls = [], controller = new AbortController();
     const tools = toolsApi.createScientificTools({capabilities:capability(f, calls),
       projectId:f.project.id, signal:controller.signal});
-    const call = (key, args) => tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(args);
+    const call = async (key, args) => {const result = await tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(key === 'context' ? {view: 'scientific', ...args} : args); return key === 'context' ? result.data : result;};
     const search = await call('search', {query:'Table 3'});
     const context = await call('context', {searchId:search.searchId});
     const source = context.evidence.flatMap(e => e.passages).find(p => p.text.includes('Original method'));
@@ -338,7 +338,7 @@ test('Agent selects a complete immutable source without copying PDF text or gues
     const calls = [], controller = new AbortController();
     const tools = toolsApi.createScientificTools({capabilities:capability(f, calls),
       projectId:f.project.id, signal:controller.signal});
-    const call = (key, args) => tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(args);
+    const call = async (key, args) => {const result = await tools.find(t => t.name === toolsApi.scientificToolNames[key]).invoke(key === 'context' ? {view: 'scientific', ...args} : args); return key === 'context' ? result.data : result;};
     const search = await call('search', {query:'Table 3'});
     const context = await call('context', {searchId:search.searchId});
     const evidence = context.evidence.find(e => e.passages.some(p => p.text.includes('Original method')));

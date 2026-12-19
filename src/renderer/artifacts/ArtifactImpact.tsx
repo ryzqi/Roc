@@ -1,5 +1,6 @@
 import {useReportRefresh} from './artifact-refresh';
 import {DetailsMotion} from '../shared/DetailsMotion';
+import {ResearchSnapshotHandoff} from '../shared/ResearchSnapshotHandoff';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useRef, useState} from 'react';
 import type {ResearchArtifactInspectResult} from '../../shared/schemas/research-artifact-inspector';
@@ -77,6 +78,8 @@ function ImpactReport({client, snapshot, report, writable, onRepaired}: Props & 
   }, {label: '开始定向修复'});
   return <>
     {report.stale ? <p role="alert" className="text-[var(--st-warn)]">来源版本已变化，请先刷新工件。</p> : null}
+    <ResearchSnapshotHandoff projectId={projectId} subject="变更影响" version={report.reportHash}
+      snapshot={report} disabled={report.stale || locked || start.pending}/>
     <DetailsMotion className="min-w-0 text-ink-muted">
       <summary className="cursor-default">本次检查版本</summary>
       <dl className="mt-2 grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">

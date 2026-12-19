@@ -4,7 +4,6 @@ import {z} from 'zod';
 import type {ResearchToolDescriptor} from './research-tools';
 import type {RocCapabilityRegistry} from '../../kernel/types';
 import {createResearchCapabilityInvoker} from './research-capability-invoker';
-import {getCapabilityOperationContext} from '../../kernel/capability-operation-context';
 import {
   researchReviewProtocolGetRequestSchema, researchReviewProtocolListRequestSchema,
   type ResearchReviewProtocolInspection
@@ -18,11 +17,11 @@ import {
   type ResearchReviewCorpusInspection
 } from '../../../shared/schemas/research-review-corpus';
 import {
-  researchReviewScreeningPlanGetSchema, researchReviewScreeningSuggestionCreateSchema,
-  researchReviewScreeningSuggestionListSchema, researchReviewScreeningSuggestionInspectionSchema, type ResearchReviewScreeningFrozenPhase
+  researchReviewScreeningPlanGetSchema,
+  researchReviewScreeningSuggestionListSchema, type ResearchReviewScreeningFrozenPhase
 } from '../../../shared/schemas/research-review-screening';
 import {
-  researchReviewFullTextSuggestionCreateSchema, researchReviewFullTextSuggestionListSchema, researchReviewFullTextSuggestionInspectionSchema,
+  researchReviewFullTextSuggestionListSchema,
   type ResearchReviewFullTextFrozenPhase
 } from '../../../shared/schemas/research-review-fulltext-screening';
 import {
@@ -45,9 +44,7 @@ import {defineToolResult} from '../../services/deep-agent/tools/definitions/resu
 import {reviewReadResultSchema, reviewReadResultSchemas, reviewReportPageSchemas} from './review-tool-results';
 
 export const REVIEW_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
-  {name: 'research_review_read', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main', 'subagent']},
-  {name: 'research_review_suggest_title', scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main']},
-  {name: 'research_review_suggest_fulltext', scope: 'app', effectClass: 'external_call', riskLevel: 'low', executionScopes: ['main']}
+  {name: 'research_review_read', scope: 'app', effectClass: 'none', riskLevel: 'low', executionScopes: ['main', 'subagent']}
 ];
 
 const pagination = {
@@ -107,15 +104,13 @@ const readToolSchema = z.strictObject({
   limit: researchReviewProtocolListRequestSchema.shape.limit.describe('列表最多 100，分页最多 30。').optional()
 }).pipe(readSchema);
 
-/** The harness owns project and operation identity; every write is only a proposal. */
+/** Project-bound reads of review receipts; suggestions and human decisions belong to the host. */
 export function createReviewTools(input: {
   capabilities: RocCapabilityRegistry;
   projectId: string;
   signal: AbortSignal;
 }): StructuredToolInterface[] {
   const readResult = defineToolResult(reviewReadResultSchema);
-  const titleResult = defineToolResult(researchReviewScreeningSuggestionInspectionSchema);
-  const fulltextResult = defineToolResult(researchReviewFullTextSuggestionInspectionSchema);
   const {invoke} = createResearchCapabilityInvoker(input, {projectId: input.projectId});
   return [
     readResult.bind(tool(async (target): Promise<[unknown, ResearchReviewLinksArtifact | null]> => {
@@ -132,35 +127,8 @@ export function createReviewTools(input: {
         + '分页 total 是真实总数，page 只是所选部分；snapshotHash/bodyHash 校验完整保存内容，并非分页结果。'
         + 'missing、null、旧来源、未审核研究数和失败查询都必须保留；建议不算人工决定。counts 是内部计数，不表示正式 PRISMA 模板适用性。',
       schema: readToolSchema
-    })),
-    titleResult.bind(tool(async request => titleResult.parse(await invoke('research.reviewScreening.suggest', {
-      ...request, phase: 'title_abstract', requestId: proposalRequestId('research_review_suggest_title')
-    })), {
-      name: 'research_review_suggest_title',
-      metadata: toolDiscovery('review', ['screening'], {prerequisites: ['research:research_review_read']}),
-      description: '对准确语料条目提出标题/摘要筛选建议。先读冻结协议、筛选计划和原始 hit，按声明准则明确给出 include/exclude/uncertain 与理由。'
-        + '缺失摘要不能补造。来源和幂等身份由主进程记录；不提交人工决定、不仲裁、不冻结。',
-      schema: researchReviewScreeningSuggestionCreateSchema.omit({projectId: true, requestId: true, phase: true})
-    })),
-    fulltextResult.bind(tool(async request => fulltextResult.parse(await invoke('research.reviewFullTextScreening.suggest', {
-      ...request, phase: 'full_text', requestId: proposalRequestId('research_review_suggest_fulltext')
-    })), {
-      name: 'research_review_suggest_fulltext',
-      metadata: toolDiscovery('review', ['screening'], {prerequisites: ['research:research_review_read']}),
-      description: '对标题轮已纳入、已明确绑定真实原文的准确报告提出全文资格建议。先读取协议、全文状态、精确 binding 和原文，'
-        + '用 research_review_read 的 fulltext_content 逐页核对原文，携带准确计划/标题冻结/绑定哈希及声明准则；'
-        + '来源变化或未取回会失败。人工最终决定、仲裁、冻结由研究者完成。',
-      schema: researchReviewFullTextSuggestionCreateSchema.omit({projectId: true, requestId: true, phase: true})
     }))
   ];
-}
-
-function proposalRequestId(toolName: string): string {
-  const operation = getCapabilityOperationContext();
-  if (operation === undefined || operation.toolName !== toolName) {
-    throw new Error('research_review_screening_tool_context_required');
-  }
-  return operation.idempotencyKey;
 }
 
 async function read(

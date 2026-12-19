@@ -9,6 +9,7 @@ import { importTypeScriptModule } from '../../scripts/lib/bundle-ts.mjs';
 
 const fileServiceModule = await importTypeScriptModule('src/main/services/file-service.ts', { platform: 'node' });
 const watcherModule = await importTypeScriptModule('src/main/services/workspace-change-watcher-service.ts', { platform: 'node' });
+const {WorkspaceService} = await importTypeScriptModule('src/main/services/workspace-service.ts', {platform: 'node'});
 const tempRoot = mkdtempSync(join(tmpdir(), 'roc-file-name-snapshot-'));
 
 after(() => rmSync(tempRoot, { recursive: true, force: true }));
@@ -20,12 +21,8 @@ function createWorkspace(name) {
 }
 
 function createFileService(root, options = {}) {
-  const workspace = { path: root, id: `workspace:${root}` };
-  const workspaceService = {
-    getCurrentWorkspace: () => workspace,
-    requireWorkspace: () => workspace,
-    resolveInsideWorkspace: (relativePath) => join(workspace.path, relativePath)
-  };
+  const workspaceService = new WorkspaceService();
+  const workspace = workspaceService.selectWorkspace(root);
   const ripgrep = { isAvailable: () => false, search: async () => { throw new Error('unused'); } };
   const paths = { tasksDir: join(tempRoot, `recovery-${root.split('/').at(-1)}`) };
   const database = { db: { prepare: () => ({ run() {} }) } };

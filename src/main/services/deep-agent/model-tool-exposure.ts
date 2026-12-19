@@ -71,6 +71,7 @@ export function createEffectiveToolPolicy(manifest: RunCapabilityManifestV1, sco
       const anchors: readonly string[] = 'anchors' in definition ? definition.anchors : definition.names;
       if (definition.id !== 'conversation' && !anchors.some(name => name !== 'ask_user' && present(name))) return [];
       const names = [...definition.names.filter(name => present(name)), ...(present('select_tools') ? ['select_tools'] : [])].sort();
+      if (names.length === 0) return [];
       if (names.length > 8) throw new Error(`tool_group_too_large:${definition.id}`);
       return [{id: definition.id, names, mcp: false}];
     });
@@ -81,7 +82,9 @@ export function createEffectiveToolPolicy(manifest: RunCapabilityManifestV1, sco
         candidate.provenance.serverId === serverId && present(candidate.modelVisibleName)).map(candidate => candidate.modelVisibleName);
       groups.push({id: `mcp:${serverId}`, names: [...names, ...(present('select_tools') ? ['select_tools'] : [])].sort(), mcp: true});
     }
-    return groups;
+    // 受限合同中会话组可能只剩选择器；有实际工具组时不多花一轮空选择。
+    const meaningful = groups.filter(group => group.id !== 'conversation' || group.names.some(name => name !== 'select_tools'));
+    return meaningful.length === 0 ? groups : meaningful;
   };
   const scopeId = (): string => {
     if (scope === 'main') return `main:${options.runId ?? 'preview'}`;
@@ -97,14 +100,18 @@ export function createEffectiveToolPolicy(manifest: RunCapabilityManifestV1, sco
     if (parsed.success && parsed.data.authorityVersion === authorityVersion && parsed.data.scopeId === scopeId() &&
       availableGroups().some(group => group.id === parsed.data.group)) return parsed.data;
     const initial = value === undefined ? options.initialGroup : undefined;
-    const group = initial !== undefined && availableGroups().some(candidate => candidate.id === initial) ? initial : 'conversation';
+    const groups = availableGroups();
+    const group = initial !== undefined && groups.some(candidate => candidate.id === initial) ? initial
+      : groups.find(candidate => candidate.id === 'conversation')?.id
+        ?? groups.find(candidate => candidate.id === 'workspace')?.id ?? groups[0]?.id ?? 'conversation';
     return {version: 2, authorityVersion, scopeId: scopeId(), group, callSequence: 0};
   };
   const selectedNames = (state?: unknown): ReadonlySet<string> => {
     const selected = readGroupState(state);
     return new Set(availableGroups().find(candidate => candidate.id === selected.group)?.names ?? []);
   };
-  const groupSchema = () => z.object({group: z.enum(availableGroups().map(candidate => candidate.id))}).strict();
+  const groupSchema = () => z.object({group: z.enum(availableGroups().map(candidate => candidate.id))
+    .describe(availableGroups().map(group => `${group.id}: ${TOOL_GROUPS.find(definition => definition.id === group.id)?.purpose ?? 'Use this authorized MCP service'}`).join('; '))}).strict();
   const selectTools = allowedTools.has('select_tools') ? tool((args, runtime: ToolRuntime<{
     messages: BaseMessage[]; rocToolGroup?: unknown
   }>) => {

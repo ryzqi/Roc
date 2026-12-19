@@ -106,7 +106,9 @@ export class ResearchReviewSearchService {
         VALUES (?,?,?,?,?,?,?,?,?,'running',1,?)`).run(snapshot.id, request.projectId, request.versionId, request.databaseIndex,
           request.queryIndex, request.retryOf, request.requestId, snapshotJson, hash(snapshotJson), snapshot.startedAt);
       if (dispatch !== null) {
-        const owner = JSON.stringify(researchReviewSearchOwnershipSchema.parse(dispatch.grant)), ownerHash = hash(owner);
+        const {grantId,runId,threadId,projectId,requestHash,manifestHash} = dispatch.grant;
+        const owner = JSON.stringify(researchReviewSearchOwnershipSchema.parse({grantId,runId,threadId,projectId,requestHash,manifestHash}));
+        const ownerHash = hash(owner);
         this.db.prepare('INSERT INTO research_review_search_owners(review_search_id,snapshot_json,snapshot_hash) VALUES (?,?,?)')
           .run(snapshot.id, owner, ownerHash);
         this.db.prepare('UPDATE research_review_searches SET owner_hash=? WHERE id=?').run(ownerHash, snapshot.id);

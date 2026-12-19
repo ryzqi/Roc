@@ -30,7 +30,6 @@ before(async () => {
       export { createToolProtocolMiddleware } from './src/main/services/deep-agent/tool-protocol';
       export { createEffectiveToolPolicy, createRocToolExposureMiddleware } from './src/main/services/deep-agent/model-tool-exposure';
       export { createResearchTools } from './src/main/plugins/agent/research-tools';
-      export { bindResearchBatchReadTool } from './src/main/plugins/agent/research-batch-runtime';
       export { buildPromptBlocks, serializePromptBlocks } from './src/main/services/deep-agent/context/prompt-blocks';
       export { DirectReadProvider } from './src/main/services/search/providers/direct-reader-provider';
     `, resolveDir: process.cwd() },
@@ -47,11 +46,7 @@ function routingToolDefinitions(names, policy) {
     capabilities: { invoke: unexpected }, projectId: 'project', threadId: 'routing', runId: 'routing',
     signal: new AbortController().signal, dispatchStage: unexpected, dispatchReviewQuery: unexpected
   });
-  const research = new Map(api.bindResearchBatchReadTool({
-    tools: projectTools, policy,
-    snapshot: { researchProjectId: 'project', runId: 'routing', threadId: 'routing', mode: 'run', modelConfig: {} },
-    ledger: { reserve: unexpected, settle: unexpected }, usageObserver: { emitStatus: unexpected }
-  }).map(definition => [definition.name, definition]));
+  const research = new Map(projectTools.map(definition => [definition.name, definition]));
   return names.map(name => {
     if (name.startsWith('research_')) assert.ok(research.has(name), `missing production descriptor: ${name}`);
     return research.get(name) ?? (name === 'select_tools' ? policy.createSelectToolsTool() : {
@@ -91,7 +86,7 @@ test('host-selected groups expose authorized tools and refresh the model prompt 
     ['为指定章节准备写作依据', 'writing', 'research_prepare_writing_context', 'research_run_stage'],
     ['使用 Wiki 原文互补写作准备章节依据', 'writing', 'research_prepare_writing_context', 'research_run_stage'],
     ['Wiki 导航与原文检索支撑论文章节', 'writing', 'research_prepare_writing_context', 'research_run_stage'],
-    ['启动当前阶段的角色运行', 'stage', 'research_run_stage', 'research_add_literature']
+    ['检查当前项目与工件，阶段运行由宿主控制', 'project', 'artifact_read', 'research_run_stage']
   ]) {
     const actual = await observe(query, group);
     assert.ok(actual.includes(primary), query);
@@ -112,7 +107,7 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
   const manifest = api.compileRunCapabilityManifest(input({ researchProjectId: 'project',
     mcpServers: [], requestedCapabilities: { mcpServers: [], skills: [] } })).manifest;
   const names = manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName);
-  const builtIns = new Set(['ls', 'glob', 'grep', 'read_file', 'write_file', 'edit_file', 'task', 'write_todos', 'execute']);
+  const builtIns = new Set(['ls', 'glob', 'grep', 'read_file', 'write_file', 'edit_file', 'delete', 'task', 'write_todos', 'execute']);
   const observed = [];
   const searchResult = {schemaVersion: 14, ranking: {method: 'rrf', version: 1, k: 60, sourceWeights: []},
     executionId: 'routing-execution', strategy: null, searchId: 'routing-search', createdAt: '2026-12-08',
@@ -215,7 +210,7 @@ test('host project groups ignore lexical corrections and retain their current re
   const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run', {initialGroup: 'project'});
   for (const query of ['撰写方法章节', '核对论文里的表格']) {
     const selected = policy.selectModelTools([new HumanMessage(query)]);
-    for (const name of ['research_project_status', 'research_list_artifacts', 'research_read_artifact']) {
+    for (const name of ['research_project_status', 'artifact_read']) {
       assert.ok(selected.has(name), `${query}: missing prerequisite ${name}`);
     }
   }
@@ -243,26 +238,26 @@ test('acquired-paper evidence groups remain stable across contextual questions',
     '解释这些结论', '解释刚才的结果', '找出文献中的证据', '搜索已入库论文', '搜索论文并总结结论'
   ]) {
     const selected = policy.selectModelTools([new HumanMessage(query)]);
-    assert.ok(selected.has('research_read_scientific_context'), query);
+    assert.ok(selected.has('read_evidence_context'), query);
     assert.ok(!selected.has('research_run_stage'), query);
   }
   assert.ok(!policy.selectModelTools([new HumanMessage('解释什么是平均值')]).has('research_search_literature'));
   assert.ok(!policy.selectModelTools([new HumanMessage('找几篇关于 Agent 的论文')]).has('research_run_stage'));
 });
 
-test('wiki and review groups retain complete explicit read and execution lifecycle paths', () => {
+test('wiki and review groups retain reads while stage execution remains host-only', () => {
   const manifest = api.compileRunCapabilityManifest(input({researchProjectId: 'project'})).manifest;
   const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
   for (const [group, names] of [
-    ['wiki_read', ['research_wiki_search', 'research_wiki_read_content']],
-    ['evidence', ['research_read_scientific_context', 'research_validate_scientific_evidence']],
-    ['review_read', ['research_review_read', 'research_review_get_query']],
-    ['review', ['research_review_execute_query', 'research_review_cancel_query']],
-    ['stage', ['research_run_stage', 'research_cancel_stage_run']],
-    ['project', ['research_project_status']]
+    ['wiki_read', ['wiki_search', 'wiki_read', 'inspect_evidence']],
+    ['evidence', ['read_evidence_context', 'research_validate_scientific_evidence', 'inspect_evidence']],
+    ['review_read', ['research_review_read']],
+    ['project', ['research_project_status', 'artifact_read']]
   ]) {
     const selected = policy.selectModelTools([new HumanMessage('继续处理')], {rocToolGroup: {...policy.readGroupState(), group}});
     for (const name of names) assert.ok(selected.has(name), group + ': ' + name);
+    assert.ok(!selected.has('research_run_stage'));
+    assert.ok(!selected.has('research_cancel_stage_run'));
     assert.ok([...selected].every(name => policy.allowedTools.has(name)));
     assert.ok(selected.size <= 8);
   }
@@ -455,23 +450,18 @@ test('capability previews and runtime compile the same manifest and approval pol
 test('plan cards exclude local execution, deletion and self configuration', () => {
   const compiled = api.compileRunCapabilityManifest(input({ mode: 'plan', selfConfigAvailable: true }));
   assert.deepEqual(compiled.toolCards.map(card => card.name), ['web_search', 'web_read', api.modelVisibleMcpToolName(server.id, 'fixture_lookup')]);
-  assert.equal(compiled.interruptOn.delete_file, undefined);
+  assert.equal(compiled.interruptOn.delete, undefined);
   const chat = api.compileRunCapabilityManifest(input({ selfConfigAvailable: true, shellAllowedCommands: [] }));
   assert.equal(chat.toolCards.some(card => card.name === 'execute'), false);
-  assert.equal(chat.toolCards.some(card => card.name === 'roc_self_config'), true);
-  assert.equal(chat.toolCards.find(card => card.name === 'delete_file').requiresApproval, true);
+  assert.equal(chat.toolCards.some(card => card.name === 'roc_self_config'), false);
+  assert.equal(chat.toolCards.find(card => card.name === 'delete').requiresApproval, true);
 });
 
-test('project review reads share the frozen manifest and proposals use safe exact-operation reconciliation', () => {
+test('project review reads share the frozen manifest and host suggestions are absent', () => {
   const compiled = api.compileRunCapabilityManifest(input({researchProjectId: 'review-project'}));
   const tools = compiled.manifest.tools.filter(tool => tool.modelVisibleName.startsWith('research_review_'));
   assert.deepEqual(tools.map(tool => [tool.modelVisibleName, tool.idempotencyStrategy, tool.reconcileStrategy, tool.executionScopes]), [
-    ['research_review_read', 'none', 'none', ['main', 'subagent']],
-    ['research_review_suggest_title', 'tool_call', 'retry_safe', ['main']],
-    ['research_review_suggest_fulltext', 'tool_call', 'retry_safe', ['main']],
-    ['research_review_execute_query', 'tool_call', 'retry_safe', ['main']],
-    ['research_review_get_query', 'none', 'none', ['main']],
-    ['research_review_cancel_query', 'tool_call', 'retry_safe', ['main']]
+    ['research_review_read', 'none', 'none', ['main', 'subagent']]
   ]);
   assert.equal(api.isRunCapabilityManifestIntegrityValid(compiled.manifest), true);
   const unbound = api.compileRunCapabilityManifest(input());
@@ -480,20 +470,18 @@ test('project review reads share the frozen manifest and proposals use safe exac
   assert.equal(plan.manifest.tools.some(tool => tool.modelVisibleName.startsWith('research_review_')), false);
 });
 
-test('execution profiles split isolated read/write from main-only trusted host approval', () => {
+test('model execution profiles retain isolated read/write and exclude host execution', () => {
   const compiled = api.compileRunCapabilityManifest(input({ trustedHostAvailable: true }));
   const names = compiled.toolCards.map((card) => card.name);
   assert.ok(names.includes('run_isolated_read_command'));
   assert.ok(names.includes('execute'));
-  assert.ok(names.includes('run_trusted_host_command'));
+  assert.ok(!names.includes('run_trusted_host_command'));
   const readTool = compiled.manifest.tools.find((tool) => tool.modelVisibleName === 'run_isolated_read_command');
   const writeTool = compiled.manifest.tools.find((tool) => tool.modelVisibleName === 'execute');
   const hostTool = compiled.manifest.tools.find((tool) => tool.modelVisibleName === 'run_trusted_host_command');
   assert.equal(readTool.effectClass, 'isolated_execution');
   assert.equal(writeTool.effectClass, 'isolated_execution');
-  assert.equal(hostTool.effectClass, 'host_execution');
-  assert.deepEqual(hostTool.executionScopes, ['main']);
-  assert.deepEqual(hostTool.approvalPolicy, { kind: 'native_dialog' });
+  assert.equal(hostTool, undefined);
   assert.equal(compiled.interruptOn.run_trusted_host_command, undefined);
 
   const backgroundPreview = api.compileRunCapabilityManifest(input({ trustedHostAvailable: false }));

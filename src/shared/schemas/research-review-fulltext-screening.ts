@@ -5,7 +5,7 @@ import {researchReviewFullTextBindingInspectionSchema} from './research-review-f
 import {
   researchReviewScreeningPlanGetSchema, researchReviewScreeningPlanInspectionSchema,
   researchReviewScreeningOutcomeSchema, researchReviewScreeningReviewerSchema,
-  researchReviewScreeningSuggestionOriginSchema, researchReviewScreeningFinalOutcomeSchema
+  researchReviewScreeningAgentSuggestionOriginSchema, researchReviewScreeningHostSuggestionOriginSchema, researchReviewScreeningFinalOutcomeSchema
 } from './research-review-screening';
 
 const id=z.string().trim().min(1).max(300), hash=z.string().regex(/^[a-f0-9]{64}$/u);
@@ -22,9 +22,10 @@ export const researchReviewFullTextDecisionSaveSchema=target.extend({
   value.expectedParentHash===null&&value.revisionReason===null:
   value.expectedParentHash!==null&&value.revisionReason!==null,'review_screening_revision_requires_parent');
 export const researchReviewFullTextSuggestionCreateSchema=target.extend({outcome:researchReviewScreeningOutcomeSchema});
-export const researchReviewFullTextSuggestionOriginSchema=researchReviewScreeningSuggestionOriginSchema.extend({
-  capabilityName:z.literal('research.reviewFullTextScreening.suggest')
-});
+export const researchReviewFullTextSuggestionOriginSchema=z.discriminatedUnion('kind', [
+  researchReviewScreeningAgentSuggestionOriginSchema.extend({capabilityName:z.literal('research.reviewFullTextScreening.suggest')}),
+  researchReviewScreeningHostSuggestionOriginSchema.extend({capabilityName:z.literal('research.reviewFullTextScreening.submitSuggestion')})
+]);
 const material=z.object({hit:researchReviewCorpusHitSchema,binding:reference}).strict();
 export const researchReviewFullTextDecisionSnapshotSchema=z.object({
   id,version:z.number().int().positive(),request:researchReviewFullTextDecisionSaveSchema,requestHash:hash,

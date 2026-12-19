@@ -1,7 +1,7 @@
 import {choiceByLabel, chooseOption, choiceValue} from './fixtures/choose-option.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
-import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {mkdtemp, mkdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -54,7 +54,9 @@ async function launch() {
   windowId = await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].webContents.id);
   await page.exposeFunction('callMain', async (method, input) => {
     const f = active; calls.push({method, input}); api.parseIpcRequestArgs(`roc:research:${routes[method]}`, [input]);
-    const result = await f.bridge.invoke(`research.${method}`, [input], windowId);
+    const request=f.invalidFigure&&method==='prepareExternalExperimentFigure'?{...input,sourceHash:'0'.repeat(64)}:input;
+    if(method==='prepareExternalExperimentFigure')delete f.invalidFigure;
+    const result = await f.bridge.invoke(`research.${method}`, [request], windowId);
     if (f.defer === method) await new Promise(done => {f.release = done;});
     return result;
   });
@@ -187,14 +189,46 @@ test('Word originals merge explicitly and a waiting external experiment survives
   await chooseOption(choiceByLabel(result, '外部证据指标', {exact: true}), 'mean');
   await result.getByTestId('artifact-external-capture').click();
   await expect(result.getByRole('status')).toContainText('外部报告证据');
+  f.invalidFigure=true;
+  await result.getByTestId('artifact-external-figure').click();
+  await result.getByRole('alert').waitFor();
+  assert.equal(await result.getByTestId('artifact-external-figure-path').count(),0);
   await result.getByTestId('artifact-external-figure').click();
   const path = result.getByTestId('artifact-external-figure-path'); await path.waitFor();
   const figurePath = await path.innerText(), figureSource = await readFile(join(f.root, figurePath), 'utf8');
   assert.equal(figurePath, `results/${hash(figureSource)}.vl.json`);
   assert.equal(JSON.parse(figureSource).data.values[0].value, -3);
+  const figureRequests=calls.filter(call=>call.method==='prepareExternalExperimentFigure').map(call=>call.input);
+  assert.equal(figureRequests.length,2);assert.deepEqual(figureRequests[0],figureRequests[1]);
+  for(const request of [{...figureRequests[1],projectId:'foreign'},{...figureRequests[1],expectedHash:'0'.repeat(64)}]) {
+    const rejected=await f.bridge.invoke('research.prepareExternalExperimentFigure',[request],windowId);
+    assert.equal(rejected.ok,false);
+  }
+  const replay=await f.bridge.invoke('research.prepareExternalExperimentFigure',[figureRequests[1]],windowId);
+  assert.equal(replay.ok,true,JSON.stringify(replay));assert.equal(replay.data.sourcePath,figurePath);
+  assert.equal(await readFile(join(f.root,figurePath),'utf8'),figureSource);
   const last = f.repository.externalExperiments.get({projectId, contractId: contract.contract.snapshot.id});
   const frozen = f.repository.externalExperiments.getResult({projectId, ...last.latestResult});
   assert.equal(frozen.snapshot.verification, 'external_report_not_independently_verified');
+  const modelTools=api.createResearchTools({projectId,signal:new AbortController().signal,
+    capabilities:{invoke:async(name,request)=>{assert.equal(name,'research.externalExperiments.getResult');
+      return f.repository.externalExperiments.getResult(request);}},
+    dispatchStage:async()=>assert.fail('host figure reads must not start a stage'),
+    dispatchReviewQuery:async()=>assert.fail('host figure reads must not start a query')});
+  const manifest=api.compileRunCapabilityManifest({mode:'chat',researchProjectId:projectId,workflowHint:null,
+    deleteFileApprovalMode:'default',mcpApprovalMode:'default',mcpServers:[],skills:[],
+    requestedCapabilities:{mcpServers:[],skills:[]}}).manifest;
+  assert.ok(!modelTools.some(tool=>tool.name==='research_prepare_external_figure'));
+  assert.ok(!manifest.tools.some(tool=>tool.modelVisibleName==='research_prepare_external_figure'));
+  assert.equal(modelTools.length,18);assert.equal(manifest.tools.length,35);
+  for (const name of ['research_inspect_workflow', 'research_inspect_impact', 'research_read_proposals',
+    'research_collaboration_read', 'research_submission_read']) {
+    assert.ok(!modelTools.some(tool=>tool.name===name));
+    assert.ok(!manifest.tools.some(tool=>tool.modelVisibleName===name));
+  }
+  const handoff=await f.bridge.invoke('research.getExternalExperimentResult',[{projectId,...last.latestResult}],windowId);
+  assert.equal(handoff.ok,true,JSON.stringify(handoff));
+  assert.deepEqual(handoff.data,frozen);
   await writeFile(join(f.root, 'returned.json'), '{changed original}');
   assert.deepEqual(f.repository.externalExperiments.getResult({projectId, ...last.latestResult}), frozen);
   assert.equal(f.repository.externalExperiments.list({projectId, offset: 0, limit: 10}).total, 1);
@@ -204,6 +238,16 @@ test('Word originals merge explicitly and a waiting external experiment survives
   for (const theme of ['light', 'dark']) {
     await page.evaluate(value => document.documentElement.dataset.theme = value, theme); await path.scrollIntoViewIfNeeded();
     assert.equal((await page.evaluate(`(${audit})({root:'body',viewport:true})`)).cut, 0);
+    if(process.env.ROC_EXTERNAL_HOST_ARTIFACTS) {
+      await mkdir(process.env.ROC_EXTERNAL_HOST_ARTIFACTS,{recursive:true});
+      await page.screenshot({path:join(process.env.ROC_EXTERNAL_HOST_ARTIFACTS,`${theme}-external-result.png`),fullPage:true});
+    }
+  }
+  if(process.env.ROC_EXTERNAL_HOST_ARTIFACTS) {
+    await f.db.backup(join(process.env.ROC_EXTERNAL_HOST_ARTIFACTS,'research.sqlite'));
+    await writeFile(join(process.env.ROC_EXTERNAL_HOST_ARTIFACTS,'result.json'),JSON.stringify({actualRenderer:true,
+      mainAdapter:true,fixtureSupplier:'external_report',figurePath,figureSource,figureRequests,handoff,
+      researchTools:modelTools.map(tool=>tool.name),manifestTools:manifest.tools.map(tool=>tool.modelVisibleName)},null,2));
   }
 });
 

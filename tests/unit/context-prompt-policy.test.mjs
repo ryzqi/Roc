@@ -52,7 +52,7 @@ test('plan context keeps its read-only response contract while filtering manifes
     allowedToolNames: [...base.allowedToolNames, 'ask_user', 'memory_search', 'remember', 'write_file', 'edit_file', 'execute'],
     baseTools: [{ name: 'ask_user', description: 'Ask for a missing decision.' }]
   });
-  assert.deepEqual(harness.tools.map(tool => tool.name).sort(), ['ask_user', 'memory_search']);
+  assert.deepEqual(harness.tools.map(tool => tool.name).sort(), ['ask_user']);
   for (const name of ['remember', 'write_file', 'edit_file', 'execute']) {
     assert.equal(harness.systemPrompt.includes(name), false, name);
   }
@@ -66,7 +66,7 @@ test('partial recall manifests never instruct the absent recall tool and retain 
     const harness = assembleContextHarness({
       ...base, allowedToolNames: [...base.allowedToolNames, present], memorySources: ['/memory/global/MEMORY.md']
     });
-    assert.deepEqual(harness.tools.map(tool => tool.name), [present]);
+    assert.deepEqual(harness.tools.map(tool => tool.name), [], 'retired recall tools cannot be remounted by a partial manifest');
     assert.equal(harness.systemPrompt.includes(present), false, 'the tool schema owns single-tool routing');
     assert.equal(harness.systemPrompt.includes(absent), false);
     assert.ok(!harness.systemPrompt.includes('/memory/global/MEMORY.md'));
@@ -227,7 +227,7 @@ test('planning, delegation and clarification advice follow the available tools a
       const mentioned = new RegExp(`\\b${name}\\b`).test(guidance);
       // "task" is also an ordinary word; assert its tool-specific instruction instead.
       assert.equal(name === 'task' ? guidance.includes('Use task for') : mentioned,
-        name !== 'read_context_artifact' && allowedToolNames.includes(name));
+        !['read_context_artifact', 'write_todos'].includes(name) && allowedToolNames.includes(name));
     }
   }
 });
@@ -252,7 +252,7 @@ test('model-round refresh removes hidden tool hints and preserves appended frame
   assert.equal(refreshToolPrompt(refreshed, ['ls']), refreshed, 'unchanged guidance should not rebuild a system message');
   const plainChild = new SystemMessage('Child role policy');
   assert.equal(refreshToolPrompt(plainChild, ['read_file']), plainChild);
-  assert.match(refreshToolPrompt(plainChild, ['tool_search']).content, /Use tool_search/);
+  assert.equal(refreshToolPrompt(plainChild, ['tool_search']), plainChild, 'retired discovery cannot inject guidance');
   assert.match(refreshToolPrompt(refreshed, []).content[0].text, /No tool schemas are exposed/);
 });
 

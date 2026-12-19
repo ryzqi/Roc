@@ -4,6 +4,7 @@ import {mkdtemp, mkdir, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
+import {frozenResearchToolsPlugin} from './fixtures/frozen-research-tools.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {loadScientificSearchApi} from './fixtures/scientific-search-fixture.mjs';
 import {scientificWikiFixture} from './fixtures/scientific-wiki-fixture.mjs';
@@ -16,13 +17,14 @@ before(async () => {
   await build({stdin: {contents: `
     export {createResearchTools, RESEARCH_TOOL_DESCRIPTORS} from './src/main/plugins/agent/research-tools';
     export {createWikiTools} from './src/main/plugins/agent/wiki-tools';
+    export {createResearchWorkflowTools} from './tests/unit/fixtures/legacy-research-workflow-tools';
     export {createScientificTools} from './src/main/plugins/agent/scientific-tools';
     export {literatureContext} from './src/main/services/literature-context';
     export {scientificKnowledgeSearchSchema} from './src/shared/schemas/research-scientific-knowledge-search';
     export {z} from 'zod';
     export {tool} from 'langchain';
   `, resolveDir: process.cwd()}, outfile, bundle: true, format: 'esm', platform: 'node',
-    packages: 'external', loader: {'.md': 'text'}, logLevel: 'silent'});
+    packages: 'external', loader: {'.md': 'text'}, logLevel: 'silent', plugins: [frozenResearchToolsPlugin()]});
   api = await import(pathToFileURL(outfile).href);
 });
 after(async () => {if (directory) await rm(directory, {recursive: true, force: true});});
@@ -39,7 +41,9 @@ function connect(respond = () => assert.fail('unexpected capability'), {controll
   const tools = api.createResearchTools({capabilities, projectId: 'project', threadId: 'thread', runId: 'conversation-run',
     signal: controller.signal, dispatchStage: () => assert.fail('unexpected stage dispatch'),
     dispatchReviewQuery: () => assert.fail('unexpected review dispatch')});
-  return {calls, tools, controller, get: name => {
+  // 历史检查适配器只做独立合同回归，不进入 V2 已注册的模型工具集。
+  const inspection = api.createResearchWorkflowTools({capabilities,projectId:'project',signal:controller.signal})[0];
+  return {calls, tools, controller, getInspection: () => inspection, get: name => {
     const value = tools.find(candidate => candidate.name === name);
     assert.ok(value, `missing registered tool ${name}`);
     return value;
@@ -53,20 +57,27 @@ const scopedCalls = [
   ['research_prepare_writing_context', 'research.writing.prepareContext',
     {artifactId: 'draft', sectionTitle: 'Discussion', sectionGoal: 'Compare assumptions'}],
   ['research_review_read', 'research.reviewProtocol.list', {kind: 'protocols', limit: 1}],
-  ['research_request_paper_deep_knowledge', 'research.knowledge.deepRequest',
-    {documentId: 'paper', purpose: 'writing', question: 'Explain assumptions', dimensions: ['method'], sectionIds: [], objectIds: []}],
   ['research_read_proposals', 'research.proposals.list', {action: 'list', offset: 0, limit: 1}],
   ['research_submission_read', 'research.submissionProfiles.list', {action: 'profiles', offset: 0, limit: 1}],
   ['research_collaboration_read', 'research.externalExperiments.list', {action: 'experiments', offset: 0, limit: 1}],
-  ['research_derive_results', 'research.resultDerivation.preview', {resultId: 'result', expectedHash: H}],
+  ['artifact_read', 'research.artifacts.get', {view: 'get', artifactId: 'draft'}],
   ['research_inspect_impact', 'research.impact.inspect', {source: {kind: 'artifact', artifactId: 'draft', expectedVersion: H}}],
   ['research_search_scientific_knowledge', 'research.knowledge.scientificQuery', {query: 'Find method assumptions'}],
-  ['research_wiki_search', 'research.wiki.search', {query: '', offset: 0}],
+  ['wiki_search', 'research.wiki.search', {kind: 'page', query: '', offset: 0}],
   ['research_project_status', 'research.projects.get', {view: 'summary'}],
   ['research_inspect_workflow', 'research.workflow.get', {kind: 'workflow'}]
 ];
 for (const [toolName, capabilityName, request] of scopedCalls) {
   test(`${toolName} preserves trusted scope, signal and capability/cancellation errors`, async () => {
+    const retired = ['research_read_proposals','research_submission_read','research_collaboration_read','research_inspect_impact','research_inspect_workflow'];
+    if (retired.includes(toolName)) {
+      const c = connect();
+      assert.equal(c.tools.some(tool => tool.name === toolName), false);
+      assert.equal(api.RESEARCH_TOOL_DESCRIPTORS.some(tool => tool.name === toolName), false);
+      assert.throws(() => c.get(toolName), /missing registered tool/);
+      assert.equal(c.calls.length, 0, '退役工具不能通过实际 V2 装配重新触发 capability');
+      return;
+    }
     const failure = new Error('scoped_capability_failed'), late = new Error('scoped_call_cancelled');
     const c = connect(() => {throw failure;}), call = () => c.get(toolName).invoke(request);
     await assert.rejects(call(), error => error === failure);
@@ -75,7 +86,8 @@ for (const [toolName, capabilityName, request] of scopedCalls) {
     assert.equal(c.calls[0].signal, c.controller.signal);
     if (capabilityName.endsWith('.get') && ['research.projects.get', 'research.workflow.get'].includes(capabilityName)) {
       assert.deepEqual(c.calls[0].request, {id: 'project'});
-    } else assert.equal(c.calls[0].request.projectId, 'project');
+    } else if (capabilityName === 'research.artifacts.get') assert.deepEqual(c.calls[0].request, {id: 'draft'});
+    else assert.equal(c.calls[0].request.projectId, 'project');
     await assert.rejects(c.get(toolName).invoke({...request, projectId: 'foreign'}));
     assert.equal(c.calls.length, 1, 'forged scope is rejected before dispatch');
     c.controller.abort(late);
@@ -94,10 +106,12 @@ for (const [toolName, capabilityName, request] of scopedCalls) {
   });
 }
 
-test('impact preserves output-validation precedence over cancellation during an invalid response', async () => {
-  const c = connect(() => {c.controller.abort(new Error('impact_late_cancel')); return {};});
-  await assert.rejects(c.get('research_inspect_impact').invoke(scopedCalls.find(([name]) => name === 'research_inspect_impact')[2]),
-    error => error.name === 'ZodError');
+test('V2 artifact reads preserve late cancellation before decoding invalid output', async () => {
+  const cancelled = new Error('artifact_late_cancel');
+  const c = connect(() => {c.controller.abort(cancelled); return {};});
+  await assert.rejects(c.get('artifact_read').invoke({view:'get',artifactId:'draft'}), error => error === cancelled);
+  assert.equal(c.calls.length, 1);
+  assert.deepEqual(c.calls[0].request, {id:'draft'});
 });
 
 test('scientific tools check run activity before and after calls without changing request scope', async () => {
@@ -149,7 +163,7 @@ async function assertDeclaredOutput(tool, value) {
 test('catalog exemplars are executable and their actual results satisfy declared output contracts', async () => {
   const c = connect((name, request) => {
     switch (name) {
-      case 'research.wiki.knowledge.search': return searchResult(request.kind);
+      case 'research.wiki.search': return {pages: [], mode: 'list', degradation: null, indexedSections: 0, totalSections: 0, nextOffset: null}; case 'research.wiki.knowledge.search': return searchResult(request.kind);
       case 'research.projects.get': return {id: 'project', title: 'Research', description: 'Goal', language: 'en', status: 'active', workspacePath: '/workspace'};
       case 'research.workflow.get': return snapshot();
       case 'research.artifacts.count': return 0;
@@ -159,7 +173,7 @@ test('catalog exemplars are executable and their actual results satisfy declared
       default: assert.fail(`unexpected exemplar capability ${name}`);
     }
   });
-  for (const name of ['research_wiki_search_science', 'research_project_status', 'research_inspect_workflow', 'research_literature_status']) {
+  for (const name of ['wiki_search', 'research_project_status', 'research_literature_status']) {
     const tool = c.get(name), {exemplars} = tool.metadata.toolCatalog;
     assert.ok(exemplars.length > 0);
     for (const example of exemplars) {
@@ -174,11 +188,11 @@ test('only consolidated names register with their original permission boundaries
   assert.equal(new Set(names).size, names.length);
   assert.deepEqual([...names].sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name).sort());
   for (const [canonical, aliases, scopes] of [
-    ['research_wiki_search_science', ['research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations'], ['main', 'subagent']],
+    ['wiki_search', ['research_wiki_search', 'research_wiki_search_science', 'research_wiki_search_entities', 'research_wiki_search_facts', 'research_wiki_search_relations'], ['main', 'subagent']],
     ['research_project_status', ['research_overview', 'research_stage_runs'], ['main', 'subagent']],
     ['research_literature_status', ['research_get_literature_import', 'research_get_literature_processing'], ['main']],
     ['research_inspect_writing', ['research_check_draft_grounding', 'research_review_writing_impact'], ['main', 'subagent']],
-    ['research_wiki_read_content', ['research_wiki_read', 'research_wiki_read_section'], ['main', 'subagent']]
+    ['wiki_read', ['research_wiki_read_content', 'research_wiki_read_relations', 'research_wiki_follow', 'research_wiki_read', 'research_wiki_read_section'], ['main', 'subagent']]
   ]) {
     for (const name of [canonical]) {
       assert.ok(names.includes(name));
@@ -190,11 +204,10 @@ test('only consolidated names register with their original permission boundaries
     const schema = api.z.toJSONSchema(c.get(canonical).schema, {io: 'input'});
     assert.equal(schema.type, 'object'); assert.equal(schema.additionalProperties, false);
   }
-  for (const name of ['research_retry_literature_processing', 'research_cancel_literature_processing',
-    'research_cancel_literature_import', 'research_run_stage', 'research_cancel_stage_run', 'research_approve_gate']) {
-    assert.ok(names.includes(name));
-    assert.equal(api.RESEARCH_TOOL_DESCRIPTORS.find(tool => tool.name === name).effectClass, 'external_call');
-  }
+  for (const name of ['research_retry_literature_processing', 'research_cancel_literature_processing', 'research_run_stage',
+    'research_cancel_stage_run', 'research_approve_gate', 'research_propose_change']) assert.equal(names.includes(name), false);
+  assert.equal(names.includes('research_cancel_literature_import'), false,
+    '文献取消只属于宿主，不能恢复模型的外部副作用入口');
 });
 
 test('scientific search forwards the complete real contracts for all three kinds', async () => {
@@ -206,20 +219,20 @@ test('scientific search forwards the complete real contracts for all three kinds
     ['relation', 'relations', {relationTypes: ['EVALUATES_WITH'], entityId: 'entity', fromEntityId: 'from', toEntityId: 'to'}]
   ]) {
     const c = connect(() => searchResult(kind)), input = {...common, ...filters};
-    const unified = await c.get('research_wiki_search_science').invoke({kind, ...input});
+    const {data: unified} = await c.get('wiki_search').invoke({kind, ...input});
     assert.deepEqual(c.calls[0].request, api.scientificKnowledgeSearchSchema.parse({kind, ...input, projectId: 'project'}));
     assert.equal(c.calls[0].name, 'research.wiki.knowledge.search');
     assert.equal(c.calls[0].signal, c.controller.signal);
     assert.equal(unified.nextOffset, 7); assert.equal(unified.basisDigest, H);
     assert.deepEqual(unified.unavailable, searchResult(kind).unavailable);
     assert.equal(unified.scientificApproval, 'unreviewed'); assert.equal(unified.supportStatus, 'requires_validation');
-    await c.get('research_wiki_search_science').invoke({kind});
+    await c.get('wiki_search').invoke({kind});
     assert.deepEqual(c.calls.at(-1).request, api.scientificKnowledgeSearchSchema.parse({kind, projectId: 'project'}));
   }
 });
 
 test('scientific search rejects cross-kind filters, forged scope and invalid pagination before invoking', async () => {
-  const c = connect(), read = c.get('research_wiki_search_science');
+  const c = connect(), read = c.get('wiki_search');
   for (const input of [
     {kind: 'entity', factTypes: []}, {kind: 'fact', entityTypes: []}, {kind: 'relation', methodId: null},
     {kind: 'fact', fromEntityId: null}, {kind: 'entity', projectId: 'other'}, {kind: 'invented'},
@@ -243,7 +256,7 @@ test('unified science ToolCalls preserve published entities, facts, relations, e
         assert.equal(name, 'research.wiki.knowledge.search');
         return f.service.search(request, signal);
       }}});
-    const unified = tools.find(tool => tool.name === 'research_wiki_search_science');
+    const unified = tools.find(tool => tool.name === 'wiki_search');
     for (const kind of ['entity', 'fact', 'relation']) {
       let offset = 0, basisDigest;
       const hits = [];
@@ -252,8 +265,8 @@ test('unified science ToolCalls preserve published entities, facts, relations, e
         const expected = await f.service.search({projectId: f.project.id, kind, ...fields});
         const message = await unified.invoke({type: 'tool_call', id: `science-${kind}-${offset}`,
           name: unified.name, args: {kind, ...fields}});
-        const result = JSON.parse(message.content);
-        await assertDeclaredOutput(unified, result);
+        const result = JSON.parse(message.content).data;
+        await assertDeclaredOutput(unified, JSON.parse(message.content));
         assert.deepEqual(result.hits, expected.hits);
         assert.equal(result.basisDigest, expected.basisDigest);
         assert.equal(result.nextOffset, expected.nextOffset);
@@ -281,13 +294,13 @@ test('unified science ToolCalls preserve published entities, facts, relations, e
 
 test('scientific search preserves output validation, scope checks and cancellation', async () => {
   for (const value of [{...searchResult('fact'), projectId: 'other'}, searchResult('entity')]) {
-    await assert.rejects(connect(() => value).get('research_wiki_search_science').invoke({kind: 'fact'}), /project_mismatch/);
+    await assert.rejects(connect(() => value).get('wiki_search').invoke({kind: 'fact'}), /project_mismatch/);
   }
-  await assert.rejects(connect(() => ({hits: []})).get('research_wiki_search_science').invoke({kind: 'entity'}));
+  await assert.rejects(connect(() => ({hits: []})).get('wiki_search').invoke({kind: 'entity'}));
   const controller = new AbortController(), c = connect(() => {
     controller.abort(new Error('stopped-search')); return searchResult('entity');
   }, {controller});
-  await assert.rejects(c.get('research_wiki_search_science').invoke({kind: 'entity'}), /stopped-search/);
+  await assert.rejects(c.get('wiki_search').invoke({kind: 'entity'}), /stopped-search/);
   assert.equal(c.calls.length, 1);
 });
 
@@ -355,14 +368,15 @@ const workflowInputs = () => [
   {kind: 'experiment_result', resultId: 'result', expectedHash: H}
 ];
 
-test('all 16 workflow discriminants remain reachable only through detailed inspection', async () => {
+test('all 16 historical inspection contracts remain separate from the V2 status registry', async () => {
   const sourceError = new Error('source-specific failure');
   const c = connect(() => {throw sourceError;});
   const inputs = workflowInputs(); assert.equal(inputs.length, 16);
   for (const input of inputs) {
     const start = c.calls.length;
     await assert.rejects(c.get('research_project_status').invoke({view: 'workflow', input}), error => error !== sourceError);
-    await assert.rejects(c.get('research_inspect_workflow').invoke(input), error => error === sourceError);
+    assert.equal(c.tools.some(tool => tool.name === 'research_inspect_workflow'), false);
+    await assert.rejects(c.getInspection().invoke(input), error => error === sourceError);
     assert.equal(c.calls.length - start, 1, `only inspection reached the actual ${input.kind} query`);
     assert.equal(c.calls[start].signal, c.controller.signal);
   }
@@ -374,7 +388,7 @@ test('direct workflow inspection preserves stale markers, hashes, full findings 
       locations: [], unmappedClaimIds: ['claim'], unmappedLocations: [{claimId: 'claim', start: 5, end: 7, text: '42'}],
       counts: {mapped: 0, consistent: 0, inconsistent: 0, changed: 0, unmappedClaims: 1, unmappedValues: 1}}};
   const c = connect(() => response), input = {kind: 'consistency', artifactId: 'paper', expectedHash: 'b'.repeat(64)};
-  const tool = c.get('research_inspect_workflow'), direct = await tool.invoke(input);
+  const tool = c.getInspection(), direct = await tool.invoke(input);
   assert.equal(direct.data.status, 'stale');
   assert.equal(direct.data.reportHash, H); assert.equal(direct.data.readAt, time);
   assert.equal(direct.findings[0].code, 'inspection_changed');
@@ -397,7 +411,7 @@ test('direct workflow inspection preserves stale markers, hashes, full findings 
 
 test('workflow inspection and pagination do not enlarge the status schema', async () => {
   const c = connect(name => name === 'research.workflow.get' ? snapshot() : {items: [], total: 0});
-  const read = c.get('research_inspect_workflow');
+  const read = c.getInspection();
   const statusSchema = api.z.toJSONSchema(c.get('research_project_status').schema, {io: 'input'});
   assert.ok(Buffer.byteLength(JSON.stringify(statusSchema)) < 1000);
   assert.deepEqual(statusSchema.properties.view.enum, ['summary', 'runs']);
@@ -422,7 +436,7 @@ test('project view discrimination rejects misplaced fields, missing hashes and f
     {view: 'runs', limit: 51}, {view: 'runs', offset: 200}, {view: 'runs', runId: ''},
     {view: 'workflow', runId: 'run'}
   ]) await assert.rejects(read.invoke(request));
-  const inspect = c.get('research_inspect_workflow');
+  const inspect = c.getInspection();
   for (const input of [
     {kind: 'workflow', artifactId: 'paper'}, {kind: 'consistency', artifactId: 'paper'},
     {kind: 'idea_plan', artifactId: 'idea', versionId: 'version', expectedHash: null},
@@ -551,22 +565,20 @@ test('read failures and aborted calls propagate, while metadata and processing c
     ['research_project_status', {view: 'runs', runId: 'run'}], ['research_inspect_workflow', {kind: 'workflow'}],
     ['research_literature_status', {}], ['research_literature_status', {metadataImport: {requestId: 'request'}}]]) {
     const failing = connect(() => {throw error;});
-    await assert.rejects(failing.get(name).invoke(request), value => value === error);
+    await assert.rejects((name === 'research_inspect_workflow' ? failing.getInspection() : failing.get(name)).invoke(request), value => value === error);
     const stopped = connect(); stopped.controller.abort(new Error('stopped-before-read'));
-    await assert.rejects(stopped.get(name).invoke(request), /stopped-before-read/); assert.equal(stopped.calls.length, 0);
+    await assert.rejects((name === 'research_inspect_workflow' ? stopped.getInspection() : stopped.get(name)).invoke(request), /stopped-before-read/); assert.equal(stopped.calls.length, 0);
   }
   const controller = new AbortController(), c = connect(() => {
     controller.abort(new Error('stopped-after-read')); return metadataReceipt();
   }, {controller});
   await assert.rejects(c.get('research_literature_status').invoke({metadataImport: {requestId: 'request'}}), /stopped-after-read/);
   assert.equal(c.calls.length, 1, 'must not query processing after the scope is revoked');
-  for (const [name, request, capability, response] of [
-    ['research_cancel_literature_import', {operationId: 'metadata-operation'}, 'research.library.cancelImportOperation', metadataReceipt({status: 'cancelled'})],
-    ['research_cancel_literature_processing', {jobId: 'job', generation: 'generation'}, 'research.library.cancelAcquisition', job({status: 'cancelled'})],
-    ['research_retry_literature_processing', {jobId: 'job', generation: 'generation'}, 'research.library.retryAcquisition', job()]
-  ]) {
-    const independent = connect(() => response); await independent.get(name).invoke(request);
-    assert.equal(independent.calls.length, 1); assert.equal(independent.calls[0].name, capability);
+  for (const name of ['research_cancel_literature_import','research_cancel_literature_processing','research_retry_literature_processing']) {
+    const independent = connect();
+    assert.equal(independent.tools.some(tool => tool.name === name), false);
+    assert.throws(() => independent.get(name), /missing registered tool/);
+    assert.equal(independent.calls.length, 0, '取消/重试由真实宿主执行，不能从只读状态入口派发');
   }
   const invalid = connect(() => ({jobs: [job({stage: 'invented'})], total: 1, nextOffset: null}));
   await assert.rejects(invalid.get('research_literature_status').invoke({}));

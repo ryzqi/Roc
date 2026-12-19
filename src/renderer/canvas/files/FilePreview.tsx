@@ -1,3 +1,5 @@
+import type {researchDiagramResultSchema} from '../../../shared/schemas/research-diagrams';
+import type {z} from 'zod';
 import {DesktopIcon} from '../../shared/DesktopIcon';
 import { CopyFeedbackIcon } from '../../shared/CopyFeedbackIcon';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
@@ -95,6 +97,7 @@ export function FilePreview(props: FilePreviewProps): React.JSX.Element {
 
 function OrdinaryFilePreview({
   client,
+  projectId,
   relativePath,
   workspacePath,
   writable,
@@ -136,7 +139,14 @@ function OrdinaryFilePreview({
     const sha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
     return writeTextFile(client, {relativePath, content, source: WRITE_SOURCE, expected: {workspacePath, sha256}});
   }, { label: '保存文件' });
-  const saving = saveAction.pending;
+  const [diagram, setDiagram] = useState<z.infer<typeof researchDiagramResultSchema> | null>(null);
+  const diagramAction = useAsyncAction(async (source: string) => {
+    if (projectId === null || !writableRef.current) throw new Error('项目不可写，未生成图稿。');
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
+    const expectedHash = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+    return client.api.research.renderDiagram({projectId, path: relativePath, expectedHash});
+  }, {label: '生成非定量图稿'});
+  const saving = saveAction.pending || diagramAction.pending;
   const savingRef = useRef(false);
   const mountedRef = useRef(true);
   const reportingRef = useRef({ onDirtyChange, onSavingChange });
@@ -346,6 +356,15 @@ function OrdinaryFilePreview({
           {isMarkdown?<button type="button" aria-pressed={renderMarkdown} onClick={()=>setRenderMarkdown(value=>!value)} data-testid="file-preview-render">{renderMarkdown?'查看源码':'阅读视图'}</button>:null}
           {!renderMarkdown?<button type="button" aria-pressed={wrapLines} onClick={()=>setWrapLines(value=>!value)} data-testid="file-preview-wrap">自动换行</button>:null}
         </div>:null}
+        {!writable || projectId === null || !relativePath.endsWith('.mmd') || loaded?.kind !== 'text' ? null :
+          <ActionButton disabled={saving || dirty || loaded.truncated} loading={diagramAction.pending} loadingLabel="生成图稿中…"
+            data-testid="file-preview-diagram" onClick={() => {
+              if (savingRef.current || dirty || loaded.truncated) return;
+              savingRef.current = true; onSavingChange?.(true); setDiagram(null);
+              void diagramAction.run(content).then(result => {savingRef.current = false;
+                if (!mountedRef.current) return; onSavingChange?.(false); if (result.ok) setDiagram(result.data);
+              });
+            }}>生成 SVG / PNG / PDF</ActionButton>}
         <button
           type="button"
           onClick={() => copy.copy(draft ?? content)}
@@ -397,6 +416,12 @@ function OrdinaryFilePreview({
         )}
       </div>
 
+      {diagramAction.error === null ? null : <p role="alert" className="break-words px-4 py-2 text-[var(--st-warn)]">{diagramAction.error}</p>}
+      {diagram === null ? null : <section aria-label="非定量图稿回执" className="flex min-w-0 flex-col gap-1 px-4 py-2" data-testid="file-preview-diagram-receipt">
+        <p className="break-all">{diagram.directory}</p><p className="break-all font-mono">源码版本 {diagram.sourceHash}</p>
+        <p className="text-ink-muted">仅非定量图稿，不代表数据溯源或科研验证；发表前请在文件栏打开导出图稿核对。</p>
+        <ul>{diagram.files.map(file => <li key={file.path} className="break-all">{file.path}</li>)}</ul>
+      </section>}
       {!writable ? (
         <p role="note" className="shrink-0 bg-surface-rail px-4 py-2 text-[var(--st-warn)] text-[length:var(--font-micro-size)]" data-testid="file-preview-readonly">
           项目已归档，仅可阅读。

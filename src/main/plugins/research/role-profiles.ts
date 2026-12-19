@@ -10,13 +10,11 @@ export const researchCapabilityToolNames: Readonly<Record<string, string>> = {
   'research.literature.search': 'search_literature',
   'research.literature.getSearch': 'read_literature_search',
   'research.library.addLiterature': 'add_literature',
-  'research.library.getImportOperation': 'get_literature_import',
-  'research.library.cancelImportOperation': 'cancel_literature_import',
   'research.evidence.capture': 'capture_evidence',
-  'research.evidence.list': 'list_evidence',
+  'research.evidence.list': 'inspect_evidence',
   'research.evidence.inspect': 'inspect_evidence_source',
-  'research.relations.list': 'list_evidence_relations',
-  'research.claims.compare': 'compare_claims',
+  'research.relations.list': 'inspect_evidence',
+  'research.claims.compare': 'inspect_evidence',
   'research.sourceMigrations.list': 'read_source_lineage',
   'research.sourceReplacements.list': 'read_source_lineage',
   'research.artifacts.get': 'read_artifact',
@@ -28,27 +26,15 @@ export const researchCapabilityToolNames: Readonly<Record<string, string>> = {
   'research.writing.reviewImpact': 'inspect_writing',
   'research.workspace.readFile': 'read_workspace_file',
   'research.workspace.saveFile': 'save_workspace_file',
-  'research.pythonEnvironments.prepareOwned': 'prepare_python_environment',
-  'research.pythonEnvironments.status': 'get_python_environment_status',
-  'research.pythonEnvironments.cancelOwned': 'cancel_python_environment',
-  'research.pythonEnvironments.list': 'list_python_environments',
-  'research.experiment.environment': 'inspect_experiment_environment',
   'research.experiment.startOwned': 'start_experiment',
-  'research.experiment.getOwned': 'get_experiment',
-  'research.experiment.publishOwned': 'publish_experiment',
   'research.figure.startOwned': 'start_figure',
-  'research.figure.environment': 'inspect_figure_environment',
-  'research.figure.getOwned': 'get_figure',
-  'research.figure.publishOwned': 'publish_figure',
   'research.template.readOwned': 'read_template_file',
   'research.template.saveOwned': 'save_template_file',
   'research.template.compileOwned': 'compile_template',
   'research.export.prepareOwned': 'prepare_export',
-  'research.export.getOwned': 'get_export',
-  'research.export.publishOwned': 'publish_export'
 };
 
-// Existing stage runs keep their exact names, schemas, and capability scope.
+// 新执行只使用当前阶段协议的名称和最小能力集合；历史记录不获得新权限。
 export function stageToolCapabilities(name: string): readonly string[] {
   return Object.keys(researchCapabilityToolNames).filter(
     capability => researchCapabilityToolNames[capability] === name
@@ -77,16 +63,14 @@ const productionInputs = ['research.artifacts.inspectProduction', 'research.arti
 const writingChecks = ['research.writing.checkGrounding', 'research.writing.reviewImpact'];
 const writingCapabilities = ['research.writing.prepareContext', ...writingChecks];
 const workspaceFiles = ['research.workspace.readFile', 'research.workspace.saveFile'];
-const experimentEffects = [...workspaceFiles, 'research.pythonEnvironments.prepareOwned', 'research.pythonEnvironments.status',
-  'research.pythonEnvironments.cancelOwned', 'research.pythonEnvironments.list', 'research.experiment.environment',
-  'research.experiment.startOwned', 'research.experiment.getOwned', 'research.experiment.publishOwned'];
-const figureEffects = [...workspaceFiles, 'research.figure.environment', 'research.figure.startOwned', 'research.figure.getOwned', 'research.figure.publishOwned'];
+const experimentEffects = [...workspaceFiles, 'research.experiment.startOwned'];
+const figureEffects = [...workspaceFiles, 'research.figure.startOwned'];
 const exportEffects = ['research.template.readOwned', 'research.template.saveOwned', 'research.template.compileOwned',
-  'research.export.prepareOwned', 'research.export.getOwned', 'research.export.publishOwned'];
+  'research.export.prepareOwned'];
 
 const profiles: Record<ResearchStageRoleProfile['stage'], ResearchStageRoleProfile> = {
   discovery: { stage: 'discovery', role: 'research-discovery-agent', skillIds: ['roc-research-discovery'], allowedCapabilities: readCapabilities, outputKind: 'search_strategy' },
-  retrieval: { stage: 'retrieval', role: 'literature-retrieval-agent', skillIds: ['roc-literature-retrieval'], allowedCapabilities: [...evidenceCapabilities, 'research.literature.search', 'research.literature.getSearch', 'research.library.addLiterature', 'research.library.getImportOperation', 'research.library.cancelImportOperation'], outputKind: 'source_corpus' },
+  retrieval: { stage: 'retrieval', role: 'literature-retrieval-agent', skillIds: ['roc-literature-retrieval'], allowedCapabilities: [...evidenceCapabilities, 'research.literature.search', 'research.literature.getSearch', 'research.library.addLiterature'], outputKind: 'source_corpus' },
   reading: { stage: 'reading', role: 'paper-reading-agent', skillIds: ['roc-paper-reading'], allowedCapabilities: [...evidenceCapabilities, ...deepKnowledgeCapabilities], outputKind: 'reading_notes' },
   ideation: { stage: 'ideation', role: 'research-ideation-agent', skillIds: ['roc-research-ideation'], allowedCapabilities: evidenceCapabilities, outputKind: 'idea_canvas' },
   planning: { stage: 'planning', role: 'research-planning-agent', skillIds: ['roc-research-planning'], allowedCapabilities: [...evidenceCapabilities, ...deepKnowledgeCapabilities], outputKind: 'research_plan' },

@@ -13,7 +13,6 @@ import { generateStageToolInventory } from './stage-inventory.mjs';
 const sourcePaths = {
   base: 'src/main/services/deep-agent/base-tool-declarations.ts',
   research: 'src/main/plugins/agent/research-tools.ts',
-  researchRuntime: 'src/main/plugins/agent/research-batch-runtime.ts',
   executor: 'src/main/plugins/agent/run-harness.ts',
   context: 'src/main/services/deep-agent/context/context-assembler.ts',
   builder: 'src/main/services/deep-agent/agent-builder.ts',
@@ -135,6 +134,7 @@ async function inspectAgent(api, agent, scope, name, input, queries, permissions
   const visible = new Set(rounds[0].visibleTools.map(tool => tool.name));
   const registeredNames = new Set(registered.map(tool => tool.name));
   const registeredSchemas = new Map(registered.map(tool => [tool.name, schemaRecord(api, tool).schemaHash]));
+  api.observeRegisteredTools?.(registered);
   return {
     tools: registered,
     report: { name, scope, registrationMethod: scope === 'main' ? 'buildDeepAgent.ToolNode'
@@ -171,11 +171,10 @@ function implementationInfo(api, tool, source, framework) {
   if (tool.name === 'task') return {kind: 'framework-native', factory: 'deepagents.createSubAgentMiddleware'};
   if (tool.name === 'execute') return {kind: 'roc-domain', factory: '@langchain/core.tool',
     reason: 'isolated command sessions and durable receipts'};
-  const native = framework.find(candidate => candidate.name === (tool.name === 'delete_file' ? 'delete' : tool.name));
+  const native = framework.find(candidate => candidate.name === tool.name);
   if (!native) return {kind: 'roc-domain'};
   const reason = {
-    edit_file: 'atomic multi-edit and version checks',
-    delete_file: 'workspace recovery receipts'
+    edit_file: 'atomic multi-edit and version checks'
   }[tool.name];
   const schemaChanged = schemaRecord(api, native).schemaHash !== schemaRecord(api, tool).schemaHash;
   if (!reason && schemaChanged) throw new Error(`inventory_unclassified_adapter:${tool.name}`);
@@ -190,7 +189,7 @@ export async function generateToolInventory(api) {
     try { return await generateToolInventory(runtime.api); } finally { await runtime.dispose(); }
   }
   const mcp = createMcpFixture(api);
-  const definitions = [...api.BASE_TOOL_DECLARATIONS, ...api.RESEARCH_TOOL_DESCRIPTORS, ...api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS];
+  const definitions = [...api.BASE_TOOL_DECLARATIONS, ...api.RESEARCH_TOOL_DESCRIPTORS];
   assertUniqueNames('registry', definitions);
   const research = api.createResearchTools({ capabilities: { invoke: offlineOnly }, projectId: 'inventory-project',
     threadId: 'inventory-thread', runId: 'inventory-run', signal: new AbortController().signal,
@@ -209,11 +208,11 @@ export async function generateToolInventory(api) {
     for (const tool of tools) {
       const previous = implementations.get(tool.name);
       const schema = schemaRecord(api, tool);
-      if (previous && schemaRecord(api, previous).schemaHash !== schema.schemaHash && tool.name !== 'task') {
+      if (previous && schemaRecord(api, previous).schemaHash !== schema.schemaHash && !['task', 'select_tools'].includes(tool.name)) {
         throw new Error(`inventory_schema_drift:${tool.name}`);
       }
-      // task's description lists the roles generated for this scenario.
-      // Its schema variants are observed separately; other definitions must be stable.
+      // task 的角色枚举与 select_tools 的授权工具组均随调用域变化。
+      // 分别保留这些真实 schema；每轮仍必须匹配其实际注册变体。
       const variants = schemaVariants.get(tool.name) ?? new Map();
       variants.set(schema.schemaHash, schema);
       schemaVariants.set(tool.name, variants);
@@ -266,7 +265,7 @@ export async function generateToolInventory(api) {
   const builtinImplementations = [...implementations.values()].filter(tool => contracts.get(tool.name)?.values().next().value.provenance.kind !== 'mcp');
   assertRegistryIntegrity('production', definitions, builtinImplementations);
   // Framework definitions are compared with its unfiltered real middleware factories too.
-  assertRegistryIntegrity('framework', api.BASE_TOOL_DECLARATIONS.filter(def => (def.registration === 'framework' && def.name !== 'task') || def.name === 'execute'),
+  assertRegistryIntegrity('framework', api.BASE_TOOL_DECLARATIONS.filter(def => (def.registration === 'framework' && def.name !== 'task') || ['execute', 'delete'].includes(def.name)),
     framework.filter(tool => !disabledFramework.some(disabled => disabled.name === tool.name)));
   const scenarioIds = predicate => scenarios.filter(predicate).map(s => s.id);
   const catalog = sorted(implementations.keys()).map(name => {
@@ -279,7 +278,6 @@ export async function generateToolInventory(api) {
     const modelVisibleIn = scenarioIds(s => s.agents.some(a => a.rounds.some(r => r.visibleTools.some(t => t.name === name))));
     let definitionSource = source === 'mcp' ? fixtureSource : sourcePaths.base;
     if (api.RESEARCH_TOOL_DESCRIPTORS.some(t => t.name === name)) definitionSource = sourcePaths.research;
-    else if (api.RESEARCH_RUNTIME_TOOL_DESCRIPTORS.some(t => t.name === name)) definitionSource = sourcePaths.researchRuntime;
     return { name, source, implementation: implementationInfo(api, implementation, source, framework),
       registrationSource: source === 'mcp' ? sourcePaths.mcp : origins.get(name),
       definitionSource,

@@ -226,10 +226,10 @@ test('actual capability and SDK tools bind scope, carry cancellation and stay re
     const tools = api.createWikiTools({projectId: f.project.id, signal: controller.signal, capabilities: registry});
     const before = f.db.serialize(), visible = api.filterPlanModeModelTools(tools).map(tool => tool.name);
     for (const kind of ['entity', 'fact', 'relation']) {
-      const name = 'research_wiki_search_science', tool = tools.find(item => item.name === name);
+      const name = 'wiki_search', tool = tools.find(item => item.name === name);
       assert.ok(visible.includes(name));
       const call = args => tool.invoke({type: 'tool_call', id: 'search-test', name, args: {kind, ...args}});
-      const result = JSON.parse((await call({})).content);
+      const result = JSON.parse((await call({})).content).data;
       assert.equal(result.projectId, f.project.id); assert.equal(result.scientificApproval, 'unreviewed');
       await assert.rejects(() => call({projectId: 'foreign'}));
     }
@@ -244,6 +244,6 @@ test('actual capability and SDK tools bind scope, carry cancellation and stay re
     assert.equal(bridge.data.kind, 'fact'); assert.equal(bridge.data.projectId, f.project.id);
     assert.deepEqual(f.db.serialize(), before);
     controller.abort(new Error('cancel-knowledge-search'));
-    await assert.rejects(() => tools.find(tool => tool.name === 'research_wiki_search_science').invoke({kind: 'entity'}), /cancel-knowledge-search/);
+    await assert.rejects(() => tools.find(tool => tool.name === 'wiki_search').invoke({kind: 'entity'}), /cancel-knowledge-search/);
   } finally {await f.finish();}
 });

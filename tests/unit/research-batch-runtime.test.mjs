@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
-import {mkdtempSync, mkdirSync, rmSync} from 'node:fs';
+import {mkdtempSync, mkdirSync, rmSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
@@ -17,7 +17,6 @@ before(async () => {
   await build({stdin: {contents: `
     export {buildDeepAgent} from './src/main/services/deep-agent/agent-builder';
     export {createResearchTools} from './src/main/plugins/agent/research-tools';
-    export {researchBatchReadOutputSchema} from './src/main/plugins/agent/research-batch-tools';
     export {createRoleSubagents} from './src/main/services/deep-agent/subagents';
     export {compileRunCapabilityManifest,createRunCapabilityManifestHash} from './src/main/plugins/agent/run-capability-manifest';
     export {RunUsageLedger} from './src/main/services/deep-agent/run-usage-ledger';
@@ -34,11 +33,11 @@ after(() => {if (directory) rmSync(directory, {recursive: true, force: true});})
 
 const BATCH = 'research_batch_read';
 const SEARCH = 'research_search_scientific_knowledge';
-const CONTEXT = 'research_read_scientific_context';
-const ARTIFACT = 'research_read_artifact';
+const CONTEXT = 'read_evidence_context';
+const ARTIFACT = 'artifact_read';
 const STATUS = 'research_literature_status';
 const runtimeNames = [SEARCH, CONTEXT, ARTIFACT, STATUS];
-const frameworkNames = ['ls', 'read_file', 'glob', 'grep', 'tool_search', 'task', 'write_todos'];
+const frameworkNames = ['ls', 'read_file', 'glob', 'grep', 'select_tools', 'task', 'ask_user'];
 const snapshotId = 'a'.repeat(64), contextId = 'b'.repeat(64);
 const candidateId = 'candidate:paragraph';
 const freeze = value => {
@@ -46,12 +45,12 @@ const freeze = value => {
   return value;
 };
 
-// Take a bounded subset of actual compiled authority; never manufacture a batch grant.
-function manifest({mode = 'run', legacy = false, omitTargets = []} = {}) {
+// 只裁剪生产编译权限，不制造旧批次读取授权。
+function manifest({mode = 'run', omitTargets = []} = {}) {
   const compiled = api.compileRunCapabilityManifest({mode, deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
     mcpServers: [], skills: [], workflowHint: null, requestedCapabilities: {mcpServers: [], skills: []},
     researchProjectId: 'project'}).manifest;
-  const selected = new Set([...frameworkNames, ...runtimeNames, ...(legacy ? [] : [BATCH])]);
+  const selected = new Set([...frameworkNames, ...runtimeNames]);
   const {manifestHash: _oldHash, ...data} = {...compiled,
     tools: compiled.tools.filter(tool => selected.has(tool.modelVisibleName) && !omitTargets.includes(tool.modelVisibleName))};
   return freeze({...data, manifestHash: api.createRunCapabilityManifestHash(data)});
@@ -103,15 +102,8 @@ function payload(body, id) {
   assert.ok(message, `missing result ${id}`);
   return JSON.parse(message.content);
 }
-function discovered(body, id, name) {
-  const result = payload(body, id);
-  assert.ok(result.selectedIds.includes(`research:${name}`), `${name} not selected`);
-  assert.ok(result.cards.some(card => card.name === name && card.id === `research:${name}`));
-  assert.ok(visible(body).includes(name), `${name} schema missing after tool_search`);
-  return result;
-}
-
-async function fixture({script, mode = 'run', legacy = false, omitTargets = [], roles = []}) {
+let fixtureSequence = 0;
+async function fixture({script, mode = 'run', omitTargets = [], roles = []}) {
   const db = new Database(':memory:');
   try {
     api.applyAgentDatabaseSchema(db);
@@ -164,7 +156,7 @@ async function fixture({script, mode = 'run', legacy = false, omitTargets = [], 
       signal: controller.signal, dispatchStage: () => assert.fail('unexpected stage dispatch'),
       dispatchReviewQuery: () => assert.fail('unexpected review dispatch')}).filter(tool => runtimeNames.includes(tool.name));
     assert.deepEqual(realTools.map(tool => tool.name).sort(), [...runtimeNames].sort());
-    const authority = manifest({mode, legacy, omitTargets});
+    const authority = manifest({mode, omitTargets});
     const backend = {lsInfo: async () => [], downloadFiles: async () => [],
       read: async () => ({content: 'supplied source', startLine: 1, endLine: 1, totalLines: 1}),
       write: async () => assert.fail('unexpected write'), edit: async () => assert.fail('unexpected edit')};
@@ -190,32 +182,36 @@ async function fixture({script, mode = 'run', legacy = false, omitTargets = [], 
     return {db, input, authority, controller, realTools, requests, capabilityCalls, scriptErrors, rows, revision,
       invoke: async () => {
         const result = await built.agent.invoke({messages: [new HumanMessage('Read supplied notes. Delegate with task when needed.')]},
-          {configurable: {thread_id: 'thread'}, recursionLimit: 50});
+          {configurable: {thread_id: 'thread'}, recursionLimit: 100});
         assert.deepEqual(scriptErrors, [], 'offline model assertions must not be hidden by child error handling');
         return result;
-      }, close: () => db.close()};
+      }, close: () => {
+        const artifacts = process.env.ROC_READ_RUNTIME_ARTIFACTS;
+        if (artifacts) {
+          mkdirSync(artifacts, {recursive: true});
+          writeFileSync(join(artifacts, `read-runtime-${++fixtureSequence}.json`),
+            JSON.stringify({requests, capabilityCalls, scriptErrors, rows: rows(), revision: revision()}, null, 2));
+        }
+        db.close();
+      }};
   } catch (error) {db.close(); throw error;}
 }
 
-function assertCatalog(envelope, name) {
-  assert.equal(envelope.canonicalToolId, `${name === 'tool_search' ? 'builtin' : 'research'}:${name}`);
-  assert.ok(envelope.catalogVersion);
-  assert.match(envelope.schemaHash, /^[a-f0-9]{64}$/);
-  assert.ok(envelope.exposureReason);
-}
-
-function assertBatchLedger(f, output, {role, parentCallId, searchCatalogVersion}) {
+function assertReadLedger(f, names, role) {
   const rows = f.rows();
   const child = role ? rows.find(row => row.kind === 'child' && row.envelope.subagentType === role) : undefined;
   if (role) assert.equal(child?.state, 'settled');
-  const matchingRole = envelope => role ? envelope.roleExecution?.subagentId === child.call_id : !envelope.roleExecution;
-  for (const name of ['tool_search', BATCH]) {
-    const calls = rows.filter(row => row.kind === 'tool' && !row.envelope.parentTool && row.envelope.name === name && matchingRole(row.envelope));
-    assert.ok(calls.length > 0, `${role ?? 'main'} ${name} reservation missing`);
+  for (const name of names) {
+    const calls = rows.filter(row => row.kind === 'tool' && row.envelope.name === name &&
+      (role ? row.envelope.roleExecution?.subagentId === child.call_id : !row.envelope.roleExecution));
+    assert.ok(calls.length > 0, `${role ?? "main"} ${name} reservation missing`);
     for (const row of calls) {
       assert.equal(row.state, 'settled');
-      assertCatalog(row.envelope, name);
-      assert.equal(row.envelope.catalogVersion, searchCatalogVersion);
+      assert.equal(row.envelope.canonicalToolId, `${name === "select_tools" ? "builtin" : "research"}:${name}`);
+      assert.match(row.envelope.schemaHash, /^[a-f0-9]{64}$/);
+      assert.equal(row.envelope.exposureReason, 'fixed_group');
+      assert.equal(row.envelope.parentTool, undefined, 'each read is an ordinary tool call, not a hidden batch child');
+      assert.match(row.input_hash, /^[a-f0-9]{64}$/);
       if (role) {
         assert.equal(row.envelope.roleExecution.runId, 'run');
         assert.equal(row.envelope.roleExecution.role, role);
@@ -223,285 +219,226 @@ function assertBatchLedger(f, output, {role, parentCallId, searchCatalogVersion}
       }
     }
   }
-  const batchRow = rows.find(row => row.kind === 'tool' && row.envelope.name === BATCH && matchingRole(row.envelope));
-  assert.match(batchRow.envelope.outputSchemaHash, /^[a-f0-9]{64}$/);
-  const recordedBatch = f.revision().toolCatalog.descriptors.find(descriptor => descriptor.name === BATCH);
-  assert.ok(recordedBatch, 'batch is part of the frozen harness catalog');
-  assert.equal(recordedBatch.outputContractStatus, 'declared');
-  assert.equal(batchRow.envelope.schemaHash, recordedBatch.inputSchemaHash);
-  assert.equal(batchRow.envelope.outputSchemaHash, recordedBatch.outputSchemaHash);
-  for (const result of output.results) {
-    const row = rows.find(value => value.call_id === result.receipt.callId);
-    assert.ok(row, `missing child receipt ${result.receipt.callId}`);
-    const envelope = row.envelope;
-    assert.equal(row.kind, 'tool');
-    assert.equal(row.state, 'settled');
-    assert.equal(row.input_hash, result.receipt.inputHash);
-    assert.equal(envelope.parentTool, BATCH);
-    assert.equal(envelope.parentToolCallId, parentCallId);
-    assert.equal(envelope.operationIndex, result.index);
-    assert.equal(envelope.name, result.receipt.toolName);
-    assert.equal(envelope.scope, role ? 'subagent' : 'main');
-    assert.deepEqual(envelope.context, {projectId: 'project', runId: 'run', threadId: 'thread'});
-    assert.deepEqual(envelope.batchReadReceipt, result.receipt);
-    assert.equal(envelope.outcomeStatus, result.status);
-    assert.equal(envelope.exposureReason, 'batch_read_child');
-    if (result.status !== 'denied') {
-      assertCatalog(envelope, result.receipt.toolName);
-      assert.equal(envelope.catalogVersion, searchCatalogVersion);
-      assert.ok(envelope.catalogExposureReason);
-      if (role) {
-        const receipt = envelope.roleReceipt;
-        assert.equal(receipt.runId, 'run');
-        assert.equal(receipt.subagentId, child.call_id);
-        assert.equal(receipt.role, role);
-        assert.equal(receipt.executionScope, 'subagent');
-        assert.equal(receipt.source, 'runtime_tool_exposure');
-        const model = rows.find(value => value.kind === 'model' &&
-          value.envelope.toolDiscovery?.roleReceipt?.subagentId === child.call_id &&
-          value.envelope.toolDiscovery.roleReceipt.receiptVersion === receipt.receiptVersion);
-        assert.ok(model, 'batch child receipt joins an actual role model exposure');
-        assert.deepEqual([...receipt.actualAllowedToolNames].sort(), model.envelope.visibleTools.map(tool => tool.name).sort());
-        assert.ok(receipt.actualAllowedToolNames.includes(BATCH));
-        assert.ok(!receipt.actualAllowedToolNames.includes(STATUS));
-      } else assert.equal(envelope.roleReceipt, undefined);
-    }
+  for (const model of rows.filter(row => row.kind === 'model' && row.envelope.toolDiscovery?.roleReceipt)) {
+    const receipt = model.envelope.toolDiscovery.roleReceipt;
+    assert.equal(receipt.runId, 'run');
+    assert.ok(rows.some(row => row.kind === 'child' && row.call_id === receipt.subagentId));
+    assert.deepEqual([...receipt.actualAllowedToolNames].sort(), model.envelope.visibleTools.map(tool => tool.name).sort());
+    assert.ok(!receipt.actualAllowedToolNames.includes(BATCH));
+    assert.ok(!receipt.actualAllowedToolNames.includes(STATUS));
   }
-  assert.equal(rows.filter(row => row.envelope.parentTool === BATCH && row.envelope.parentToolCallId === parentCallId).length,
-    output.results.length, 'each child operation has exactly one existing-ledger reservation');
 }
 
-test('compiled project authority declares batch read in both scopes without widening literature status', () => {
+test('compiled authority retires batch read and keeps consolidated readers without widening literature status', () => {
   const authority = manifest();
-  const batch = authority.tools.find(tool => tool.modelVisibleName === BATCH);
-  assert.ok(batch, 'batch must be declared by the production manifest compiler');
-  assert.deepEqual(batch.executionScopes, ['main', 'subagent']);
-  assert.equal(batch.canonicalIdentity, `research:${BATCH}`);
-  assert.equal(batch.effectClass, 'none');
-  assert.equal(batch.resourceScope, 'memory');
-  assert.equal(batch.approvalPolicy.kind, 'none');
+  assert.ok(!authority.tools.some(tool => tool.modelVisibleName === BATCH));
+  for (const name of [CONTEXT, ARTIFACT]) {
+    const contract = authority.tools.find(tool => tool.modelVisibleName === name);
+    assert.deepEqual(contract.executionScopes, ['main', 'subagent']);
+    assert.equal(contract.canonicalIdentity, `research:${name}`);
+    assert.equal(contract.effectClass, 'none');
+    assert.equal(contract.approvalPolicy.kind, 'none');
+  }
   assert.deepEqual(authority.tools.find(tool => tool.modelVisibleName === STATUS).executionScopes, ['main']);
 });
 
 for (const role of [undefined, 'evidence']) {
-  test(`${role ?? 'main'} real builder reads scientific search handles through batch and records catalog provenance`, async () => {
-    let searchResult, output, searchCatalogVersion;
-    const label = role ?? 'main', parentCallId = `${label}-batch`;
+  test(`${role ?? "main"} real builder reads consolidated context and artifacts with ordinary ledger provenance`, async () => {
+    let searchResult, context, artifact, status;
+    const label = role ?? 'main';
     const f = await fixture({roles: role ? [role] : [], script: body => {
       const results = toolResults(body);
-      if (role && !childRole(body)) return results.length ? {content: 'Delegated findings received.'} : {
-        tool_calls: [call('task', {subagent_type: role, description: `child:${role} Read supplied notes and inspect scientific context.`}, `${label}-task`)]};
-      if (results.length === 0) return {tool_calls: [call('tool_search', {query: SEARCH, topK: 1}, `${label}-find-search`)]};
+      assert.ok(!visible(body).includes(BATCH));
+      assert.ok(!visible(body).includes('tool_search'));
+      if (role && !childRole(body)) {
+        if (results.length === 0) return {tool_calls: [call('select_tools', {group: 'delegate'}, 'root-select')]};
+        return results.length === 1 ? {tool_calls: [call('task', {subagent_type: role,
+          description: `child:${role} Read supplied notes and inspect scientific context.`}, 'root-task')]} : {content: 'Delegated findings received.'};
+      }
+      if (results.length === 0) return {tool_calls: [call('select_tools', {group: 'evidence'}, 'select-evidence')]};
       if (results.length === 1) {
-        discovered(body, `${label}-find-search`, SEARCH);
-        return {tool_calls: [call(SEARCH, {query: `${label} measured observations`, rerank: 'none'}, `${label}-scientific-search`)]};
+        assert.ok(visible(body).includes(SEARCH));
+        assert.ok(visible(body).includes(CONTEXT));
+        return {tool_calls: [call(SEARCH, {query: `${label} measured observations`, rerank: 'none'}, 'scientific-search')]};
       }
       if (results.length === 2) {
-        searchResult = payload(body, `${label}-scientific-search`);
+        searchResult = payload(body, 'scientific-search');
         assert.match(searchResult.searchId, /^scientific-search:/);
         assert.equal(searchResult.candidates[0].id, candidateId);
         assert.equal(searchResult.supportStatus, 'requires_validation');
-        return {tool_calls: [call('tool_search', {query: BATCH, topK: 1}, `${label}-find-batch`)]};
+        return {tool_calls: [call(CONTEXT, {view: 'scientific', searchId: searchResult.searchId,
+          candidateIds: [candidateId], budget: {maxTokens: 64}}, 'scientific-context')]};
       }
       if (results.length === 3) {
-        searchCatalogVersion = discovered(body, `${label}-find-batch`, BATCH).catalogVersion;
-        return {tool_calls: [call(BATCH, {operations: [
-          {kind: 'scientific_context', searchId: searchResult.searchId, candidateIds: [candidateId], budget: {maxTokens: 64}},
-          {kind: 'artifact_read', artifactId: 'notes', markdownLimit: 80},
-          {kind: 'literature_status'}
-        ]}, parentCallId)]};
+        context = payload(body, 'scientific-context');
+        return {tool_calls: [call('select_tools', {group: 'project'}, 'select-project')]};
       }
-      assert.equal(results.length, 4);
-      output = api.researchBatchReadOutputSchema.parse(payload(body, parentCallId));
+      if (results.length === 4) {
+        assert.ok(visible(body).includes(ARTIFACT));
+        assert.ok(!visible(body).includes(CONTEXT));
+        return {tool_calls: [call(ARTIFACT, {view: 'get', artifactId: 'notes', markdownLimit: 80}, 'read-artifact')]};
+      }
+      if (results.length === 5) {
+        artifact = payload(body, 'read-artifact');
+        return {tool_calls: [call(role ? STATUS : 'select_tools', role ? {} : {group: 'literature_import'},
+          role ? 'status-outside-group' : 'select-status')]};
+      }
+      if (results.length === 6 && !role) return {tool_calls: [call(STATUS, {}, 'read-status')]};
+      if (!role) status = payload(body, 'read-status');
+      if (role) assert.match(results.find(result => result.tool_call_id === 'status-outside-group').content, /not an available tool/);
       return {content: 'Read observations; scientific conclusions still require validation.'};
     }});
     try {
       const originalManifest = JSON.stringify(f.authority), originalTools = [...f.realTools];
       await f.invoke();
-      assert.ok(output, 'batch returned an actual graph tool result');
-      assert.equal(output.status, role ? 'partial' : 'completed', JSON.stringify(output.results));
-      assert.equal(output.results[0].status, 'completed');
-      assert.equal(output.results[0].data.contextId, contextId);
-      assert.equal(output.results[0].data.supportStatus, 'requires_validation');
-      assert.equal(output.results[0].data.comparisonStatus, 'requires_validation');
-      assert.deepEqual(output.results[0].data.selectedCandidateIds, [candidateId]);
-      assert.equal(output.results[0].data.budget.maxTokens, 64);
-      assert.equal(output.results[1].status, 'completed');
-      assert.equal(output.results[1].data.artifact.id, 'notes');
-      assert.equal(output.results[2].status, role ? 'denied' : 'completed');
-      if (role) assert.equal(output.results[2].receipt.execution, 'not_started');
-      else assert.equal(output.results[2].data.metadataImport.status, 'unknown');
+      assert.equal(context.view, 'scientific');
+      assert.equal(context.data.contextId, contextId);
+      assert.equal(context.data.supportStatus, 'requires_validation');
+      assert.equal(context.data.comparisonStatus, 'requires_validation');
+      assert.deepEqual(context.data.selectedCandidateIds, [candidateId]);
+      assert.equal(context.data.budget.maxTokens, 64);
+      assert.equal(artifact.artifact.id, 'notes');
+      if (!role) assert.equal(status.metadataImport.status, 'unknown');
       const queries = f.capabilityCalls.filter(value => value.name === 'research.knowledge.scientificQuery');
       const contexts = f.capabilityCalls.filter(value => value.name === 'research.knowledge.scientificContext');
       assert.equal(queries.length, 1);
-      assert.equal(contexts.length, 1, 'batch must retain the original scientific handle cache');
+      assert.equal(contexts.length, 1, 'consolidated reader retains the original scientific handle cache');
       assert.equal(contexts[0].request.search.plan.query, queries[0].request.query);
-      assert.equal(contexts[0].signal, f.controller.signal, 'original factory retains the host root signal');
+      assert.equal(contexts[0].signal, f.controller.signal);
       assert.equal(f.capabilityCalls.filter(value => value.name === 'research.library.listAcquisition').length, role ? 0 : 1);
-      assertBatchLedger(f, output, {role, parentCallId, searchCatalogVersion});
-      const effects = f.db.prepare('SELECT tool_name,status FROM agent_tool_effects').all();
-      assert.deepEqual(effects, [{tool_name: SEARCH, status: 'succeeded'}], 'only scientific search uses the existing effect path');
+      assertReadLedger(f, ['select_tools', SEARCH, CONTEXT, ARTIFACT], role);
+      assert.deepEqual(f.db.prepare('SELECT tool_name,status FROM agent_tool_effects').all(),
+        [{tool_name: SEARCH, status: 'succeeded'}], 'scientific search retains the existing effect path');
       assert.equal(JSON.stringify(f.authority), originalManifest);
       f.input.tools.forEach((tool, index) => assert.equal(tool, originalTools[index]));
     } finally {f.close();}
   });
 }
 
-test('specialist batches intersect role targets with original manifest scopes', async () => {
-  const roles = ['literature', 'writing', 'review', 'experiment'], outputs = new Map(), catalogs = new Map();
+test('parallel specialists read permitted artifacts while forged scientific handles and main-only status remain denied', async () => {
+  const roles = ['literature', 'writing', 'review', 'experiment'], completed = new Set();
   const f = await fixture({roles, script: body => {
     const role = childRole(body), results = toolResults(body);
-    if (!role) return results.length ? {content: 'Scoped findings received.'} : {tool_calls: roles.map(name => call('task',
-      {subagent_type: name, description: `child:${name} Inspect supplied notes.`}, `task-${name}`))};
-    // Identical searches across four child executions must not trip the cross-role loop guard.
-    if (results.length === 0) return {tool_calls: [call('tool_search', {query: BATCH, topK: 1}, `find-${role}`)]};
-    if (results.length === 1) {
-      catalogs.set(role, discovered(body, `find-${role}`, BATCH).catalogVersion);
-      assert.ok(!visible(body).includes(CONTEXT));
-      assert.ok(!visible(body).includes(STATUS));
-      return {tool_calls: [call(BATCH, {operations: [
-        {kind: 'artifact_read', artifactId: `notes-${role}`},
-        {kind: 'scientific_context', searchId: 'unavailable-handle'}, {kind: 'literature_status'}
-      ]}, `batch-${role}`)]};
+    if (!role) {
+      if (results.length === 0) return {tool_calls: [call('select_tools', {group: 'delegate'}, 'root-select')]};
+      return results.length === 1 ? {tool_calls: roles.map(name => call('task', {subagent_type: name,
+        description: `child:${name} Inspect supplied notes.`}, `task-${name}`))} : {content: 'Scoped findings received.'};
     }
-    outputs.set(role, api.researchBatchReadOutputSchema.parse(payload(body, `batch-${role}`)));
-    return {content: 'Notes read; other operations did not return data.'};
+    if (results.length === 0) return {tool_calls: [call('select_tools', {group: 'project'}, `select-${role}`)]};
+    if (results.length === 1) {
+      assert.ok(visible(body).includes(ARTIFACT));
+      assert.ok(!visible(body).includes(STATUS));
+      return {tool_calls: [call(ARTIFACT, {view: 'get', artifactId: `notes-${role}`}, `read-${role}`)]};
+    }
+    assert.equal(payload(body, `read-${role}`).artifact.id, `notes-${role}`);
+    if (results.length === 2 && role === 'writing') return {tool_calls: [call('select_tools', {group: 'evidence'}, 'writing-evidence')]};
+    if (results.length === (role === 'writing' ? 3 : 2)) return {tool_calls: [
+      call(CONTEXT, {view: 'scientific', searchId: 'unavailable-handle'}, `context-${role}`), call(STATUS, {}, `status-${role}`)]};
+    assert.match(results.find(result => result.tool_call_id === `context-${role}`).content,
+      role === 'writing' ? /research_scientific_search_handle_missing/ : /Tool not found|select_tools/);
+    assert.match(results.find(result => result.tool_call_id === `status-${role}`).content, /Tool not found|select_tools/);
+    completed.add(role);
+    return {content: 'Notes read; unauthorized operations returned no scientific data.'};
   }});
   try {
-    const result = await f.invoke();
-    assert.equal(outputs.size, roles.length, JSON.stringify({completedRoles: [...outputs.keys()],
-      tasks: result.messages.filter(message => ToolMessage.isInstance(message) && message.name === 'task')
-        .map(message => ({id: message.tool_call_id, status: message.status, content: message.content}))}));
-    for (const role of roles) {
-      const output = outputs.get(role);
-      assert.equal(output.status, 'partial', JSON.stringify(output.results));
-      const writing = role === 'writing';
-      // Writing may read original evidence, but a fabricated run-local handle
-      // must fail before any scientific capability sees it. Other roles lack scope.
-      assert.deepEqual(output.results.map(result => result.status), ['completed', writing ? 'failed' : 'denied', 'denied']);
-      assert.deepEqual(output.results.slice(1).map(result => result.receipt.execution),
-        [writing ? 'settled' : 'not_started', 'not_started']);
-      assert.ok(output.results.slice(1).every(result => result.data === null));
-      if (writing) assert.equal(output.results[1].receipt.errorCode, 'research_batch_read_child_failed');
-      assertBatchLedger(f, output, {role, parentCallId: `batch-${role}`, searchCatalogVersion: catalogs.get(role)});
-    }
+    await f.invoke();
+    assert.deepEqual([...completed].sort(), [...roles].sort());
+    for (const role of roles) assertReadLedger(f, ['select_tools', ARTIFACT], role);
     assert.equal(f.capabilityCalls.length, roles.length * 2);
     assert.ok(f.capabilityCalls.every(value => ['research.artifacts.get', 'research.artifacts.content'].includes(value.name)));
   } finally {f.close();}
 });
 
-test('one child repeating the same tool search still triggers the loop guard', async () => {
+test('one child repeating the same unchanged artifact read still triggers the loop guard', async () => {
   let attempts = 0;
-  const successfulSearches = [];
   const f = await fixture({roles: ['evidence'], script: body => {
     const results = toolResults(body);
-    if (!childRole(body)) return results.length ? {content: 'Stopped the repeated child search.'} : {
-      tool_calls: [call('task', {subagent_type: 'evidence', description: 'child:evidence Inspect supplied notes.'}, 'loop-task')]};
-    assert.ok(results.length < 3, 'the third identical search must stop the child');
-    if (results.length > 0) successfulSearches.push(discovered(body, `repeat-${results.length}`, BATCH));
+    if (!childRole(body)) {
+      if (results.length === 0) return {tool_calls: [call('select_tools', {group: 'delegate'}, 'root-select')]};
+      return results.length === 1 ? {tool_calls: [call('task', {subagent_type: 'evidence',
+        description: 'child:evidence Inspect supplied notes.'}, 'loop-task')]} : {content: 'Stopped repeated selection.'};
+    }
+    if (results.length === 0) return {tool_calls: [call('select_tools', {group: 'project'}, 'loop-project')]};
+    assert.ok(results.length < 4, 'the third unchanged read must stop the child');
     attempts++;
-    return {tool_calls: [call('tool_search', {query: BATCH, topK: 1}, `repeat-${attempts}`)]};
+    return {tool_calls: [call(ARTIFACT, {view: 'get', artifactId: 'notes'}, `repeat-${attempts}`)]};
   }});
   try {
     const result = await f.invoke();
     assert.equal(attempts, 3);
-    assert.equal(successfulSearches.length, 2);
-    assert.deepEqual(successfulSearches[0], successfulSearches[1]);
     const stopped = result.messages.find(message => ToolMessage.isInstance(message) && message.tool_call_id === 'loop-task');
     assert.equal(stopped?.status, 'error');
     assert.match(stopped.content, /tool_call_loop_detected/);
     const rows = f.rows(), children = rows.filter(row => row.kind === 'child');
     assert.equal(children.length, 1);
-    const searches = rows.filter(row => row.kind === 'tool' && row.envelope.name === 'tool_search');
-    assert.equal(searches.length, 3);
-    assert.ok(searches.every(row => row.envelope.roleExecution.subagentId === children[0].call_id));
-    assert.equal(new Set(searches.map(row => row.input_hash)).size, 1);
-    assert.deepEqual(f.capabilityCalls, []);
+    const reads = rows.filter(row => row.kind === 'tool' && row.envelope.name === ARTIFACT && row.envelope.roleExecution);
+    assert.equal(reads.length, 3);
+    assert.ok(reads.every(row => row.envelope.roleExecution.subagentId === children[0].call_id));
+    assert.equal(new Set(reads.map(row => row.input_hash)).size, 1);
+    assert.equal(f.capabilityCalls.length, 6);
+    assert.ok(f.capabilityCalls.every(value => ['research.artifacts.get', 'research.artifacts.content'].includes(value.name)));
   } finally {f.close();}
 });
 
-test('General and Research cannot discover or execute an inherited main batch', async () => {
+test('General and Research cannot acquire or execute an inherited retired batch', async () => {
   const denied = new Set();
   const f = await fixture({roles: ['research'], script: body => {
     const role = childRole(body), results = toolResults(body);
-    if (!role) return results.length ? {content: 'No research batch delegated.'} : {tool_calls: ['general-purpose', 'research'].map(name =>
-      call('task', {subagent_type: name, description: `child:${name} Inspect only supplied context.`}, `task-${name}`))};
+    if (!role) {
+      if (results.length === 0) return {tool_calls: [call('select_tools', {group: 'delegate'}, 'root-select')]};
+      return results.length === 1 ? {tool_calls: ['general-purpose', 'research'].map(name => call('task',
+        {subagent_type: name, description: `child:${name} Inspect only supplied context.`}, `task-${name}`))} : {content: 'No retired batch delegated.'};
+    }
     assert.ok(!visible(body).includes(BATCH));
-    if (results.length === 0) return {tool_calls: [call('tool_search', {query: BATCH, topK: 1}, `find-${role}`)]};
-    const search = payload(body, `find-${role}`);
-    assert.ok(search.cards.every(card => card.name !== BATCH));
-    assert.ok(!search.selectedIds.includes(`research:${BATCH}`));
-    if (results.length === 1) return {tool_calls: [call(BATCH, {operations: [{kind: 'artifact_read', artifactId: 'notes'}]}, `forged-${role}`)]};
-    assert.ok(results.some(message => message.tool_call_id === `forged-${role}`));
+    if (results.length === 0) return {tool_calls: [call(BATCH, {operations: [{kind: 'artifact_read', artifactId: 'notes'}]}, `forged-${role}`)]};
+    assert.match(results.find(message => message.tool_call_id === `forged-${role}`).content, /not an available tool/);
     denied.add(role);
-    return {content: 'Batch capability unavailable in this role.'};
+    return {content: 'Batch unavailable in this role.'};
   }});
   try {
     await f.invoke();
     assert.deepEqual([...denied].sort(), ['general-purpose', 'research']);
     assert.deepEqual(f.capabilityCalls, []);
     assert.equal(f.rows().filter(row => row.envelope.parentTool === BATCH).length, 0);
-    const children = f.rows().filter(row => row.kind === 'child');
-    assert.equal(children.length, 2);
-    for (const model of f.rows().filter(row => row.envelope.toolDiscovery?.roleReceipt)) {
-      assert.ok(!model.envelope.visibleTools.some(tool => tool.name === BATCH));
-      assert.ok(!model.envelope.toolDiscovery.roleReceipt.actualAllowedToolNames.includes(BATCH));
-    }
+    assert.equal(f.rows().filter(row => row.kind === 'child').length, 2);
+    assertReadLedger(f, []);
     for (const spec of f.revision().subagents) assert.ok(!spec.tools.includes(BATCH));
   } finally {f.close();}
 });
 
-test('batch does not grant a target removed from the frozen main manifest even when its real instance exists', async () => {
-  let output;
+test('selection never grants a target absent from the frozen manifest even when its real instance exists', async () => {
   const f = await fixture({omitTargets: [ARTIFACT], script: body => {
-    const count = toolResults(body).length;
-    if (count === 0) return {tool_calls: [call('tool_search', {query: BATCH, topK: 1}, 'find-batch')]};
-    if (count === 1) {
-      discovered(body, 'find-batch', BATCH);
-      return {tool_calls: [call(BATCH, {operations: [{kind: 'artifact_read', artifactId: 'notes'}]}, 'denied-batch')]};
-    }
-    output = api.researchBatchReadOutputSchema.parse(payload(body, 'denied-batch'));
-    return {content: 'Artifact read not authorized.'};
+    assert.ok(!visible(body).includes(ARTIFACT));
+    if (toolResults(body).length === 0) return {tool_calls: [call(ARTIFACT, {view: 'get', artifactId: 'notes'}, 'denied-artifact')]};
+    assert.fail('manifest drift must stop before another model request');
   }});
   try {
     assert.ok(f.realTools.some(tool => tool.name === ARTIFACT));
     assert.ok(!f.authority.tools.some(tool => tool.modelVisibleName === ARTIFACT));
-    await f.invoke();
-    assert.equal(output.status, 'failed');
-    assert.equal(output.results[0].status, 'denied');
-    assert.equal(output.results[0].receipt.execution, 'not_started');
+    await assert.rejects(f.invoke(), /agent_capability_manifest_tool_not_authorized:artifact_read/);
     assert.deepEqual(f.capabilityCalls, []);
-    const child = f.rows().find(row => row.call_id === output.results[0].receipt.callId);
-    assert.equal(child.envelope.canonicalToolId, null);
-    assert.equal(child.envelope.catalogVersion, undefined);
-    assert.deepEqual(child.envelope.batchReadReceipt, output.results[0].receipt);
+    assert.ok(!f.rows().some(row => row.envelope.name === ARTIFACT));
   } finally {f.close();}
 });
 
-for (const scenario of [{mode: 'plan', legacy: false}, {mode: 'run', legacy: true}]) {
-  test(`${scenario.mode === 'plan' ? 'Plan' : 'legacy frozen manifest'} never acquires batch from the builder`, async () => {
-    const f = await fixture({...scenario, roles: ['evidence'], script: body => {
+for (const mode of ['plan', 'run']) {
+  test(`${mode} never acquires retired batch from the builder`, async () => {
+    const f = await fixture({mode, roles: ['evidence'], script: body => {
       assert.ok(!visible(body).includes(BATCH));
-      const count = toolResults(body).length;
-      if (count === 0) return {tool_calls: [call('tool_search', {query: BATCH, topK: 1}, 'find-unavailable')]};
-      const search = payload(body, 'find-unavailable');
-      assert.ok(search.cards.every(card => card.name !== BATCH));
-      assert.ok(!search.selectedIds.includes(`research:${BATCH}`));
-      if (count === 1) return {tool_calls: [call(BATCH, {operations: [{kind: 'artifact_read', artifactId: 'notes'}]}, 'forged-batch')]};
-      return {content: 'Batch unavailable under this manifest.'};
+      if (toolResults(body).length === 0) return {tool_calls: [call(BATCH,
+        {operations: [{kind: 'artifact_read', artifactId: 'notes'}]}, 'forged-batch')]};
+      return {content: 'Batch unavailable.'};
     }});
     try {
       const original = JSON.stringify(f.authority);
-      assert.ok(!f.authority.tools.some(tool => tool.modelVisibleName === BATCH));
       const result = await f.invoke();
       const forged = result.messages.find(message => ToolMessage.isInstance(message) && message.tool_call_id === 'forged-batch');
-      assert.ok(forged, 'graph must return a result for the attempted unauthorized batch');
       assert.equal(forged.status, 'error');
+      assert.match(forged.content, /not an available tool/);
       assert.deepEqual(f.capabilityCalls, []);
-      assert.equal(f.rows().filter(row => row.envelope.parentTool === BATCH).length, 0);
-      const revision = f.revision();
-      assert.ok(!revision.toolCatalog.descriptors.some(tool => tool.name === BATCH));
-      assert.ok(revision.subagents.every(spec => !spec.tools.includes(BATCH)));
+      assert.ok(!f.rows().some(row => row.envelope.parentTool === BATCH || row.envelope.name === BATCH));
+      assert.ok(!f.revision().tools.some(tool => tool.name === BATCH));
+      assert.ok(f.revision().subagents.every(spec => !spec.tools.includes(BATCH)));
       assert.equal(JSON.stringify(f.authority), original);
     } finally {f.close();}
   });

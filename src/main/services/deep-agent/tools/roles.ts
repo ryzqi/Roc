@@ -74,14 +74,13 @@ function domain(id: string, domains: readonly string[], explanation: string): To
 }
 const basicRead = named('basic_read', 'builtin', ['ls', 'read_file', 'glob', 'grep', 'read_context_artifact', 'select_tools'], ['none'],
   'Read supplied context, workspace files and this role\'s allowed tool cards; excludes delegation, todo writes, shell, network and research tools.');
-const projectRead = named('project_context', 'research', ['research_project_status', 'research_inspect_workflow', 'research_list_artifacts', 'research_read_artifact', 'research_batch_read'], ['none'],
+const projectRead = named('project_context', 'research', ['research_project_status', 'artifact_read'], ['none'],
   'Inspect project status and artifacts.');
 const fileWrite = named('workspace_authoring', 'builtin', ['write_file', 'edit_file'], ['workspace_mutation'],
   'Author workspace files only when the frozen manifest and parent policy already permit subagent writes.');
-const wikiReads = ['research_wiki_search', 'research_wiki_search_science', 'research_wiki_read_relations',
-  'research_wiki_follow', 'research_wiki_read_content', 'research_wiki_lint', 'research_compare_claims'];
-const evidenceReads = ['research_search_knowledge', 'research_read_knowledge_context', 'research_search_scientific_knowledge',
-  'research_read_scientific_context', 'research_validate_scientific_evidence', 'research_list_evidence'];
+const wikiReads = ['wiki_search', 'wiki_read', 'inspect_evidence'];
+const evidenceReads = ['research_search_knowledge', 'research_search_scientific_knowledge',
+  'read_evidence_context', 'research_validate_scientific_evidence', 'inspect_evidence'];
 
 /**
  * Role selectors restrict existing authority. Domain rules are read-only and match exact local
@@ -93,11 +92,10 @@ const definitionInputs: readonly Omit<ToolRoleDefinition, 'definitionVersion'>[]
     named('public_sources', 'web', ['web_search', 'web_read'], ['network_read'], 'Search and read public web sources.')] },
   { role: 'literature', purpose: 'Discover literature and inspect or manage authorized imports.', rules: [basicRead, projectRead,
     domain('literature_read', ['literature'], 'Read tools in the exact literature domain.'),
-    named('literature_read_names', 'research', ['research_search_literature_plan', 'research_search_literature',
+    named('literature_read_names', 'research', ['research_search_literature',
       'research_read_literature_search', 'research_literature_status'], readEffects, 'Inspect literature searches and processing status.'),
-    named('literature_import', 'research', ['research_add_literature', 'research_cancel_literature_import',
-      'research_retry_literature_processing', 'research_cancel_literature_processing'], ['external_call'],
-      'Import/cancel/retry only if this run already authorizes the exact operation in subagent scope.')] },
+    named('literature_import', 'research', ['research_add_literature'], ['external_call'],
+      'Import only if this run already authorizes the exact operation in subagent scope.')] },
   { role: 'evidence', purpose: 'Retrieve, inspect and validate scientific evidence.', rules: [basicRead, projectRead,
     domain('evidence_read', ['evidence'], 'Read tools in the exact evidence domain.'),
     named('evidence_read_names', 'research', [...evidenceReads, ...wikiReads], readEffects,
@@ -106,27 +104,18 @@ const definitionInputs: readonly Omit<ToolRoleDefinition, 'definitionVersion'>[]
       'Capture evidence only under an existing subagent authorization.')] },
   { role: 'writing', purpose: 'Use Wiki guidance and original evidence for writing; author only authorized files.', rules: [basicRead, projectRead,
     domain('writing_read', ['writing', 'wiki'], 'Read tools in the exact writing or wiki domain.'),
-    named('writing_read_names', 'research', [...wikiReads, ...evidenceReads, 'research_inspect_writing', 'research_lint_manuscript', 'research_lint_tex', 'research_check_references'], readEffects,
+    named('writing_read_names', 'research', [...wikiReads, ...evidenceReads, 'research_inspect_writing'], readEffects,
       'Cross-check Wiki guidance with knowledge search, original scientific objects and grounding reports.'), fileWrite,
-    named('writing_prepare', 'research', ['research_prepare_writing_context', 'research_wiki_create', 'research_wiki_draft',
-      'research_wiki_resynthesize', 'research_wiki_update_sources'], ['external_call'],
-      'Prepare context and update Wiki only if the existing manifest allows the exact operation in subagent scope.')] },
-  { role: 'review', purpose: 'Inspect systematic reviews and perform explicitly authorized review operations.', rules: [basicRead, projectRead,
+    named('writing_prepare', 'research', ['research_prepare_writing_context'], ['external_call'],
+      'Prepare writing context only if the existing manifest allows the exact operation in subagent scope.')] },
+  { role: 'review', purpose: 'Inspect systematic review protocols, receipts and independent human decisions.', rules: [basicRead, projectRead,
     domain('review_read', ['review'], 'Read tools in the exact review domain.'),
-    named('review_read_names', 'research', ['research_review_read', 'research_review_get_query'], ['none'],
-      'Inspect review protocols, evidence and query receipts.'),
-    named('review_operations', 'research', ['research_review_execute_query', 'research_review_cancel_query',
-      'research_review_suggest_title', 'research_review_suggest_fulltext'], ['external_call'],
-      'Review query/suggestion operations remain gated by frozen scope and approvals.')] },
+    named('review_read_names', 'research', ['research_review_read'], ['none'],
+      'Inspect review protocols, evidence, query receipts and host-submitted suggestions; never submit a human decision.')] },
   { role: 'experiment', purpose: 'Inspect experiment results and run authorized isolated workspace experiments.', rules: [basicRead, projectRead,
     domain('experiment_read', ['experiment'], 'Read tools in the exact experiment domain.'),
-    named('experiment_results', 'research', ['research_derive_results'], ['none'], 'Inspect and derive results from existing experiment receipts.'),
-    named('experiment_figures', 'research', ['research_prepare_result_figure'], ['workspace_mutation'], 'Prepare result figures only with an existing subagent grant.'),
     fileWrite, named('isolated_experiment', 'builtin', ['execute', 'run_isolated_read_command'], ['isolated_execution'],
-      'Use existing isolated command tools for experiments, including Python scripts; host execution is excluded.'),
-    named('experiment_command_read', 'builtin', ['read_command'], ['none'], 'Read a command session owned by this run and agent.'),
-    named('experiment_command_cancel', 'builtin', ['cancel_command'], ['external_call'],
-      'Cancel a command session owned by this run and agent under its original execution authority.')] },
+      'Use existing isolated command tools for experiments, including Python scripts; host execution and session controls are excluded.')] },
   { role: 'general-purpose', purpose: 'Read supplied context and workspace files for a bounded general task.', rules: [basicRead] }
 ];
 const definitions = freezeCatalogValue(definitionInputs.map(definition => ({
@@ -172,9 +161,11 @@ export function createToolRolePolicy(manifest: Pick<RunCapabilityManifestV1, 'to
     const descriptor = descriptors.get(contract.canonicalIdentity);
     const selectors = definition.rules.filter(rule => matchesRuleSelector(rule, contract, descriptor));
     const rules = selectors.filter(rule => rule.effects.includes(contract.effectClass));
-    const reason = !contract.executionScopes.includes('subagent') ? 'missing_subagent_scope'
-      : options.allowedCanonicalIds !== undefined && !options.allowedCanonicalIds.includes(contract.canonicalIdentity) ? 'outside_parent_allowlist'
-        : selectors.length === 0 ? 'role_selector_mismatch' : rules.length === 0 ? 'role_effect_not_allowed' : 'allowed';
+    let reason: ToolRoleDecision['reason'] = 'allowed';
+    if (contract.executionScopes.includes('subagent') === false) reason = 'missing_subagent_scope';
+    else if (options.allowedCanonicalIds !== undefined && options.allowedCanonicalIds.includes(contract.canonicalIdentity) === false) reason = 'outside_parent_allowlist';
+    else if (selectors.length === 0) reason = 'role_selector_mismatch';
+    else if (rules.length === 0) reason = 'role_effect_not_allowed';
     return { id: contract.canonicalIdentity, name: contract.modelVisibleName, domain: descriptor?.domain ?? null,
       effectClass: contract.effectClass, allowed: reason === 'allowed', reason, matchedRuleIds: rules.map(rule => rule.id) };
   });

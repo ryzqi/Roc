@@ -92,7 +92,7 @@ export type AssistantPanelProps = {
   stageLabel?: string | null;
   onOpenSettings: () => void;
   /** Prefilled composer text handed in by another surface (P9's memory tab). */
-  composerSeed?: { text: string; nonce: number } | null;
+  composerSeed?: { text: string; nonce: number; mode?: 'append' } | null;
   /** Tells the owner the seed has been applied, so it can be dropped (a remount must not replay it). */
   onComposerSeedConsumed?: () => void;
   /**

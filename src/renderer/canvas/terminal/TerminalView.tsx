@@ -16,6 +16,7 @@ import {ConfirmDialog} from '../../shell/ConfirmDialog';
 import {useViewActive} from '../../shared/view-activity';
 import {TerminalOutputCursor} from './terminal-output-cursor';
 import {ActionStatus} from '../../shared/action-status';
+import {HostCommandBar} from './HostCommandBar';
 
 /** The main process owns PTYs; this view owns only an attached xterm display. */
 export type TerminalSessionViewProps = {
@@ -45,7 +46,7 @@ function readTerminalTheme(host: HTMLElement): Record<string, string> {
     context.fillStyle = styles.color;
     context.fillRect(0, 0, 1, 1);
     const rgba = context.getImageData(0, 0, 1, 1).data;
-    return '#' + Array.from(rgba, channel => channel.toString(16).padStart(2, '0')).join('');
+    return `#${Array.from(rgba, channel => channel.toString(16).padStart(2, '0')).join('')}`;
   };
   try {
     return {
@@ -322,10 +323,11 @@ export function TerminalSessionView({ client, projectId = null, workspacePath, w
     <div dir="ltr" className="flex h-full min-h-0 flex-col bg-[var(--terminal-bg)]" data-testid="terminal-view" data-phase={phase}>
       <header className="tools-terminal-header">
         <DesktopIcon glyph={TerminalSquare}/><h1>终端</h1>
-        <span role="status">{phase==='ready'?'已连接':phase==='exited'?'已退出':phase==='error'?'连接失败':'连接中'}</span>
+        <span role="status">{{ready: '已连接', exited: '已退出', error: '连接失败', starting: '连接中'}[phase]}</span>
         <button type="button" disabled={phase!=='ready'} title="清除当前终端显示，不中断运行中的命令" data-testid="terminal-clear" onClick={()=>{terminalRef.current?.clear();terminalRef.current?.focus();}}>清屏</button>
         <button type="button" disabled={phase !== 'ready' || closing} data-testid="terminal-end" onClick={() => setCloseOpen(true)}>结束会话</button>
       </header>
+      <HostCommandBar key={workspacePath} client={client} workspacePath={workspacePath}/>
       {truncated ? <p role="status" data-testid="terminal-replay-truncated" className="shrink-0 px-3 py-2 text-[var(--terminal-text)] text-[length:var(--font-meta-size)]">已恢复最近输出；更早内容超出回放容量，终端显示已重置。</p> : null}
       {error === null ? null : (
         <div className="shrink-0 p-2">

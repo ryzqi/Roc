@@ -13,6 +13,8 @@ function setup(workspacePath) {
   const fixture = createResearchFixture(api, 'figure', workspacePath);
   const { repository, project, run } = fixture;
   const figures = {
+    async inspect() {return {hash:'a'.repeat(64)};},
+    async wait(projectId,id) {repository.figureRuns.finish(projectId,id,{status:'failed',files:[],exitCode:1,error:'fixture_render_failure'});},
     async start(request) {
       return repository.figureRuns.create(request, project.workspacePath, project.workspacePath, '/tmp/roc-storage');
     },
@@ -30,7 +32,7 @@ function setup(workspacePath) {
   return { ...fixture, effects, tools, figures };
 }
 
-test('figure role polls its own repository with runId from start_figure', async () => {
+test('figure role awaits its own terminal result without exposing poll or publication tools', async () => {
   const directory = await realpath(await mkdtemp(join(tmpdir(), 'roc-figure-owned-')));
   for (const name of ['figure.vl.json', 'measurements.csv']) {
     await copyFile(`tests/fixtures/research-workflow/${name}`, join(directory, name));
@@ -39,14 +41,17 @@ test('figure role polls its own repository with runId from start_figure', async 
   try {
     await fixture.withWorker(async () => {
     const { tools, repository, run, project } = fixture;
-    assert.ok(tools.some((entry) => entry.name === 'get_figure'));
+    assert.ok(tools.some((entry) => entry.name === 'start_figure'));
+    assert.ok(!tools.some(entry=>['get_figure','publish_figure'].includes(entry.name)));
     assert.ok(!tools.some((entry) => entry.name === 'get_experiment'));
     const { projectId, ownerRunId, ...request } = figureRequest(project.id, run.id);
-    const started = await tools.find((entry) => entry.name === 'start_figure').invoke(request);
+    const started = await tools.find((entry) => entry.name === 'start_figure').invoke({...request,replacesFigureId:null});
     assert.ok(started.runId.startsWith('figure_run_'));
     assert.ok(!Object.hasOwn(started, 'experimentId'));
-    const result = await tools.find((entry) => entry.name === 'get_figure').invoke({ runId: started.runId });
-    assert.equal(result.status, 'preparing');
+    const result = started;
+    assert.equal(result.status, 'failed');
+    assert.equal(result.error,'fixture_render_failure');
+    assert.equal(result.artifactId,null);
     assert.equal(result.fileCount, 0);
     assert.throws(() => repository.experiments.get(project.id, started.runId), /research_experiment_not_found/);
       });
@@ -122,8 +127,8 @@ test('figure tool rejects obsolete experimentId input instead of accepting alias
   const fixture = setup();
   try {
     await fixture.withWorker(async () => {
-    await assert.rejects(fixture.tools.find((entry) => entry.name === 'get_figure').invoke({ experimentId: 'old' }));
-    await assert.rejects(fixture.tools.find((entry) => entry.name === 'publish_figure').invoke({
+    await assert.rejects(fixture.tools.find((entry) => entry.name === 'start_figure').invoke({ experimentId: 'old' }));
+    await assert.rejects(fixture.tools.find((entry) => entry.name === 'start_figure').invoke({
       experimentId: 'old', replacesFigureId: null
     }));
       });
@@ -135,11 +140,11 @@ test('obsolete frozen figure tool snapshot stays unchanged and cannot be retried
   try {
     await fixture.withWorker(async () => {
     const { db, run, repository, project } = fixture;
-    const old = { ...run, toolNames: run.toolNames.map((name) => name === 'get_figure' ? 'get_experiment' : name) };
+    const old = { ...run, toolNames: run.toolNames.map((name) => name === 'start_figure' ? 'get_figure' : name) };
     db.prepare('UPDATE research_stage_runs SET snapshot_json = ? WHERE id = ?').run(JSON.stringify(old), run.id);
     repository.runs.terminate(run.id, project.id, 'failed', 'fixture_failure');
     assert.throws(() => repository.runs.retry({ projectId: project.id, runId: run.id, requestId: 'retry' }), /research_run_tool_contract_changed/);
-    assert.ok(repository.runs.get(run.id, project.id).toolNames.includes('get_experiment'));
+    assert.ok(repository.runs.get(run.id, project.id).toolNames.includes('get_figure'));
       });
   } finally { fixture.close(); }
 });

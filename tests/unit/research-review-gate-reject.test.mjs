@@ -34,7 +34,7 @@ function waitingReviewWithUnreviewedSummary() {
 
 async function gateGraph(f) {
   const transitions = [];
-  const tools = api.createResearchTools({
+  const tools = api.createLegacyGateTools({
     projectId: f.project.id, signal: new AbortController().signal,
     dispatchStage: async () => assert.fail('a human decision cannot dispatch a model'),
     dispatchReviewQuery: async () => assert.fail('unexpected search'),

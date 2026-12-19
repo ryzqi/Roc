@@ -1,3 +1,4 @@
+import {ReviewSuggestionDraft} from './ReviewSuggestionDraft';
 import {DetailsMotion} from '../shared/DetailsMotion';
 import {TechnicalDetails} from '../shared/TechnicalDetails';
 import {useRef, useState} from 'react';
@@ -55,7 +56,11 @@ export function ReviewTitleDecision({client, protocol, plan, hitId, reviewerId, 
         disabled={editor.locked} data-testid="artifact-review-title-revise" onClick={() => {if (!editor.isLocked()) setEditing(true);}}>修订此审核人决定</button>}
     </section>}
     <section className="flex flex-col gap-2 pt-4" data-testid="artifact-review-title-suggestions">
-      <h4 className="font-medium">独立模型建议</h4>
+      <h4 className="font-medium">独立助手建议</h4>
+      <ReviewSuggestionDraft key={`${plan.snapshotHash}:${hitId}`} writable={writable && !save.pending}
+        onPending={onPending} onSaved={suggestions.reload} onSubmit={(outcome, requestId) =>
+          client.api.research.submitReviewScreeningSuggestion({projectId, corpusId, expectedPlanHash: plan.snapshotHash,
+            hitId, phase: 'title_abstract', requestId, outcome})} />
       <button type="button" className={`${button} self-start`} disabled={save.pending || suggestions.status === 'loading'}
         onClick={suggestions.reload}>重读模型建议</button>
       {suggestions.status !== 'loading' ? null : <p role="status">正在读取原始建议…</p>}
@@ -65,7 +70,7 @@ export function ReviewTitleDecision({client, protocol, plan, hitId, reviewerId, 
           className="flex flex-col gap-1" data-testid="artifact-review-title-suggestion">
           <p>建议 {screeningDecisions[item.snapshot.request.outcome.decision]}</p>
           <p className="break-words">{item.snapshot.request.outcome.reason}</p>
-          <DetailsMotion><summary className="cursor-default text-ink-muted">建议准则与工具来源</summary>
+          <DetailsMotion><summary className="cursor-default text-ink-muted">建议准则与记录来源</summary>
             <pre tabIndex={0} className="max-h-80 overflow-auto whitespace-pre-wrap break-all text-[length:var(--font-meta-size)] font-mono">
               {JSON.stringify({outcome: item.snapshot.request.outcome, origin: item.snapshot.origin, recordedAt: item.snapshot.recordedAt}, null, 2)}
             </pre>

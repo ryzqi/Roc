@@ -116,6 +116,11 @@ export const wikiResynthesizeSchema = wikiPageRequestSchema.extend({
   sectionIds: z.array(id).min(1).max(3).refine(value => new Set(value).size === value.length, 'Duplicate sections'),
   expectedRevision: revision.positive(), expectedBasisDigest: digest
 }).strict();
+export const wikiSynthesisDraftSchema = wikiResynthesizeSchema.omit({sectionIds: true}).extend({
+  sections: z.array(wikiSectionInputSchema).min(1).max(3)
+    .refine(sections => new Set(sections.map(section => section.id)).size === sections.length, 'Duplicate sections')
+}).strict();
+export type WikiSynthesisDraft = z.infer<typeof wikiSynthesisDraftSchema>;
 export const wikiUpdateSourcesSchema = wikiResynthesizeSchema.extend({
   paperKnowledgeSources: paperKnowledgeSources.min(1)
 }).strict();

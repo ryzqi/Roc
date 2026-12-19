@@ -1,7 +1,7 @@
 import {WritingContextService} from './writing-context-service';
 import {registerResearchWritingContextCapabilities} from './writing-context-capabilities';
 import { ResearchDiagramService } from './diagram-service';
-import { researchDiagramCapability, registerResearchDiagramCapability } from './diagram-capabilities';
+import { researchDiagramCapability, researchDiagramHostCapability, registerResearchDiagramCapability } from './diagram-capabilities';
 import type { RocPluginContext } from '../../kernel/types';
 import { ResearchProseLintService } from './prose-lint-service';
 import { registerResearchProseCapabilities, researchProseCapabilities } from './prose-lint-capabilities';
@@ -32,7 +32,7 @@ export function registerResearchWriting(
   }, production.db));
   let diagrams: ResearchDiagramService | null = null;
   let prose: ResearchProseLintService | null = null;
-  lifecycle.provide(context, 'diagram', [researchDiagramCapability], child => {
+  lifecycle.provide(context, 'diagram', [researchDiagramCapability, researchDiagramHostCapability], child => {
     diagrams = new ResearchDiagramService(researchRepository);
     registerResearchDiagramCapability(child, diagrams);
     return diagrams;

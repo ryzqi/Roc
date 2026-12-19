@@ -76,8 +76,8 @@ before(async () => {
           cancelBackgroundTask: id => window.changeBackground('cancel', id),
           listScheduledRuns: async () => ok([]),
           updateBackgroundTask: request => {window.updates.push(request); return new Promise(resolve => {window.finishUpdate = resolve;});},
-          createBackgroundTaskPreview: request => {window.previews.push(request); return new Promise(resolve => {window.finishPreview = resolve;});},
-          createBackgroundTask: request => {window.creates.push(request); return new Promise(resolve => {window.finishCreate = resolve;});},
+          previewCreation: request => {window.previews.push(request); return new Promise(resolve => {window.finishPreview = resolve;});},
+          commitCreation: request => {window.creates.push(request); return new Promise(resolve => {window.finishCreate = resolve;});},
           onUpdated: () => () => {}},
         mcp: {
           getConfig: async () => ok(config), listServers: async () => ok([]),
@@ -429,15 +429,16 @@ test('task preview and creation freeze authored inputs and use the accepted prev
   assert.equal(await page.evaluate(() => window.previews.length), 1);
   await expect(page.getByTestId('mgmt-task-draft-goal')).toBeDisabled();
   await expect(page.getByTestId('mgmt-task-editor-cancel')).toBeDisabled();
-  await page.evaluate(() => window.finishPreview({ok: true, data: {scheduled: false, cronExpression: null,
-    nextRunAt: null, riskLevel: 'low', requiresConfirmation: false}}));
+  await page.evaluate(() => window.finishPreview({ok: true, data: {...window.previews[0],
+    previewId: '00000000-0000-4000-8000-000000000001', expiresAt: '2099-01-01T00:00:00.000Z',
+    scheduled: false, cronExpression: null, nextRunAt: null, riskLevel: 'low', requiresConfirmation: false}}));
   await expect(page.getByTestId('mgmt-task-create-run')).toBeEnabled();
   await page.evaluate(() => {
     window.firstCreate = window.stores.tasks.create.run();
     window.secondCreate = window.stores.tasks.create.run();
   });
   assert.equal(await page.evaluate(() => window.creates.length), 1);
-  assert.deepEqual(await page.evaluate(() => window.creates[0]), await page.evaluate(() => window.previews[0]));
+  assert.deepEqual(await page.evaluate(() => window.creates[0]), {previewId: '00000000-0000-4000-8000-000000000001'});
   await page.evaluate(() => window.finishCreate({ok: false, error: {message: 'Task creation refused'}}));
   await expect(page.getByTestId('mgmt-task-create-error')).toContainText('Task creation refused');
   await expect(page.getByTestId('mgmt-task-draft-goal')).toHaveValue('Review local papers');

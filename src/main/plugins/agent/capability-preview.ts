@@ -74,10 +74,7 @@ export function buildDeepAgentConfigPreview(input: {
     memoryAccess: 'store_backend',
     builtInTools: [...DEEP_AGENT_BUILT_IN_TOOLS],
     rocTools: [],
-    todoMapping: {
-      sourceTool: 'write_todos',
-      target: 'task_steps'
-    },
+    todoMapping: null,
     interruptOn: compiled.interruptOn,
     reason: 'Roc 不在 config preview 阶段装配选中的 MCP 或 Skill；本结果仅反映默认内置工具参数。'
   };

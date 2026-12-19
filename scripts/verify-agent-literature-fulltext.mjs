@@ -19,7 +19,7 @@ export const fulltextToolNames = {
   plan: 'research_search_literature_plan',
   search: 'research_search_literature', read: 'research_read_literature_search', add: 'research_add_literature',
   cancel: 'research_cancel_literature_import',
-  status: 'research_literature_status', retry: 'research_retry_literature_processing', cancelProcessing: 'research_cancel_literature_processing'
+  status: 'research_literature_status'
 };
 const runtimeImports = `
 import {createHash} from 'node:crypto';
@@ -33,6 +33,7 @@ import {applyAgentDatabaseSchema, applyResearchDatabaseSchema} from './src/main/
 import {CapabilityRegistry} from './src/main/kernel/capability-registry';
 import {withLiteratureContext} from './src/main/services/literature-context';
 import {createLiteratureTools, createLiteratureProcessingTools} from './src/main/plugins/agent/literature-tools';
+import {createPluginCapabilityAdapter} from './src/main/ipc/plugin-capability-adapter';
 import {ResearchRepository} from './src/main/plugins/research/repository';
 import {ResearchTaskRepository} from './src/main/plugins/research/research-task-repository';
 import {ResearchDocumentService} from './src/main/plugins/research/document-service';
@@ -275,8 +276,11 @@ async function createRuntimeFixture(root, options = {}) {
       files, counters: {...counters}, pdfRequests: [...pdfRequests], providerUrls: [...providerUrls], embeddedTexts: [...embeddedTexts], unexpectedRequests: [...unexpectedRequests], stages: [...stages], toolCalls: [...toolCalls], toolNames: [...tools.keys()],
       foreignKeys: db.pragma('foreign_key_check'), integrity: db.pragma('integrity_check'), expectedPdfHashes: pdfs.map(hash)};
   };
+  const host = createPluginCapabilityAdapter({invokeCapability: (name, input) => registry.invoke(name, input)});
   return {close, async invoke(name, input = {}) {
     if (closed) throw new Error('fixture_closed');
+    if (name === 'fixture.host') return await host.invoke(input.method, [input.request], input.windowId ?? 41);
+    if (name === 'fixture.backup') {await db.backup(input.path); return true;}
     if (tools.has(name)) {toolCalls.push(name); return await tools.get(name).invoke(input);}
     if (allowed.has(name)) return await withLiteratureContext(scope, () => registry.invoke(name, input));
     if (name === 'fixture.inspect') return await inspect();
@@ -409,6 +413,8 @@ export async function exerciseFulltextAcceptance(invoke) {
   assert.deepEqual(after.unexpectedRequests, []);
   for (const name of [fulltextToolNames.plan, fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.status]) assert(after.toolCalls.includes(name), `actual Agent tool was not exercised: ${name}`);
   for (const name of Object.values(fulltextToolNames)) assert(after.toolNames.includes(name), `Agent tool was not mounted: ${name}`);
+  for (const name of ['research_retry_literature_processing', 'research_cancel_literature_processing'])
+    assert.equal(after.toolNames.includes(name), false, `retired host control was mounted: ${name}`);
   pass('idempotent import retains SQLite integrity without unexpected provider traffic');
   const automaticWiki = after.jobs.filter(job => job.documentId).every(job => job.status === 'ready');
   return {status: automaticWiki ? 'Verified passing' : 'Changed, unverified', checks, automaticWiki,

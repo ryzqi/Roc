@@ -13,7 +13,7 @@ import {createReviewSearchFixture, awaitReviewSearchFixture} from '../unit/fixtu
 
 let api, directory, app, page, active, windowId;
 const fixtures = [], errors = [], calls = [];
-const artifacts = join(process.cwd(), '.artifacts/research-optimization/pr09-a7b-ui');
+const artifacts = process.env.ROC_REVIEW_HOST_ARTIFACTS ?? join(process.cwd(), '.artifacts/research-optimization/pr09-a7b-ui');
 const channels = {
   listReviewProtocols: 'roc:research:review-protocol-list', getReviewProtocol: 'roc:research:review-protocol-get',
   getReviewProtocolHistory: 'roc:research:review-protocol-history', saveReviewProtocol: 'roc:research:review-protocol-save',
@@ -81,7 +81,10 @@ before(async () => {
 });
 after(async () => {
   try {await app?.close();} finally {
-    for (const f of fixtures) await f.dispose();
+    for (const [index, f] of fixtures.entries()) {
+      writeFileSync(join(artifacts, `research-${index + 1}.sqlite`), f.db.serialize());
+      await f.dispose();
+    }
     api?.dispose(); if (directory) rmSync(directory, {recursive: true, force: true});
   }
   assert.deepEqual(errors, []);
@@ -90,7 +93,7 @@ function fixture({queries = ['synthetic query one'], count = 4, pageSize = 2, ma
   const f = createReviewSearchFixture(api, {queries, maxPages, fetch: async (url, init) => {
     if (f.mode === 'hold') {
       f.fetchStarted();
-      return new Promise((resolve, reject) => {
+      return new Promise((_resolve, reject) => {
         init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true});
       });
     }
@@ -124,6 +127,18 @@ function fixture({queries = ['synthetic query one'], count = 4, pageSize = 2, ma
   api.registerResearchReviewSearchCapabilities(context, f.reviews);
   api.registerResearchReviewCorpusCapabilities(context, f.corpora);
   f.bridge = api.createPluginCapabilityAdapter({invokeCapability: (name, input) => registry.invoke(name, input)});
+  f.manifest = api.compileRunCapabilityManifest({mode: 'run', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
+    mcpServers: [], skills: [], workflowHint: null, requestedCapabilities: {mcpServers: [], skills: []},
+    researchProjectId: f.project.id}).manifest;
+  f.reader = api.createResearchTools({capabilities: registry, projectId: f.project.id, signal: new AbortController().signal,
+    dispatchStage: () => assert.fail('query inspection never starts a stage'),
+    dispatchReviewQuery: () => assert.fail('query lifecycle belongs to the human host')})
+    .find(tool => tool.name === 'research_review_read');
+  assert.ok(f.manifest.tools.some(tool => tool.modelVisibleName === f.reader.name));
+  for (const name of ['research_review_execute_query', 'research_review_get_query', 'research_review_cancel_query']) {
+    assert.ok(!api.RESEARCH_TOOL_DESCRIPTORS.some(tool => tool.name === name));
+    assert.ok(!f.manifest.tools.some(tool => tool.modelVisibleName === name));
+  }
   fixtures.push(f); return f;
 }
 async function mount(f, writable = true) {
@@ -145,6 +160,21 @@ async function inspectPool(index = 0) {
   await tid('artifact-review-pool-record').first().waitFor();
 }
 const audit = label => auditReviewInspector(page, artifacts, label);
+async function modelRead(f, search) {
+  const before = f.changes(), network = f.calls.length;
+  const message = await f.reader.invoke({type: 'tool_call', id: `host-read:${search.snapshot.id}:${search.revision}`,
+    name: f.reader.name, args: {kind: 'search', reviewSearchId: search.snapshot.id}});
+  const data = JSON.parse(message.content), {reviewLinks, ...inspection} = data;
+  assert.deepEqual(inspection, search);
+  assert.deepEqual(api.reviewLinksPayload(message), reviewLinks);
+  assert.deepEqual(reviewLinks[0].target, {kind: 'query', reviewSearchId: search.snapshot.id, expectedSnapshotHash: search.snapshotHash});
+  assert.equal(reviewLinks[0].projectId, f.project.id);
+  assert.equal(f.changes(), before); assert.equal(f.calls.length, network);
+  await assert.rejects(f.reader.invoke({kind: 'search', reviewSearchId: search.snapshot.id, projectId: 'forged-project'}));
+  await assert.rejects(f.reader.invoke({kind: 'search', reviewSearchId: `${search.snapshot.id}-missing`}));
+  assert.equal(f.changes(), before); assert.equal(f.calls.length, network);
+  writeFileSync(join(artifacts, `model-${search.snapshot.id}-${search.revision}.json`), JSON.stringify({data, artifact: message.artifact}, null, 2));
+}
 
 test('actual per-query main execution keeps exact frozen parameters and manual all-query corpus references with repeated records', async () => {
   const f = fixture({queries: ['synthetic query one', 'synthetic query two']}); await mount(f);
@@ -158,6 +188,7 @@ test('actual per-query main execution keeps exact frozen parameters and manual a
     assert.deepEqual(run.snapshot.parameters.sources, ['openalex']);
     assert.equal(run.snapshot.parameters.yearFrom, 2020); assert.equal(run.snapshot.parameters.limit, 2);
     assert.equal(run.rawRecordCount, 4); assert.equal(run.coverageComplete, true);
+    await modelRead(f, run);
   }
   await chooseOption(page.getByLabel('语料来源 1-1'), runs.find(run => run.snapshot.request.queryIndex === 0).snapshot.id);
   assert.equal(await tid('artifact-review-corpus-create').isDisabled(), true);
@@ -209,6 +240,7 @@ test('partial coverage remains visible; explicit retry binds predecessor and fix
   assert.equal(next.coverageComplete, false);
   assert.notEqual(next.receipt.executionId, original.receipt.executionId);
   assert.equal(next.sources[0].pages[0].cache.state, 'hit');
+  await modelRead(f, original); await modelRead(f, next);
   assert.equal(f.calls.length, 1);
   assert.match(await query(0).innerText(), /检索覆盖不完整/u);
   await audit('retried');
@@ -230,6 +262,7 @@ test('real running query cancels through exact revision/human note and never tur
   assert.equal(stopped.cancellation.request.expectedRevision, before.revision);
   assert.equal(stopped.receipt.status, 'cancelled');
   assert.equal(stopped.coverageComplete, false);
+  await modelRead(f, stopped);
 });
 
 test('lost start and corpus replies reuse exact requests after actual commits without repeating network execution or corpus rows', async () => {
@@ -243,6 +276,7 @@ test('lost start and corpus replies reuse exact requests after actual commits wi
   assert.equal(f.db.prepare('SELECT count(*) FROM research_review_searches').pluck().get(), 1);
   assert.equal(f.calls.length, 2);
   const run = f.reviews.list({projectId: f.project.id, versionId: f.protocol.version.id, limit: 100})[0];
+  await modelRead(f, run);
   await chooseOption(page.getByLabel('语料来源 1-1'), run.snapshot.id);
   f.loseReply = 'createReviewCorpus'; await tid('artifact-review-corpus-create').click();
   await page.getByRole('alert').filter({hasText: 'reply lost'}).waitFor();
@@ -263,6 +297,7 @@ test('failed Provider remains a failed source, archived/history reads preserve r
   assert.equal(await query(0).getByTestId('artifact-review-query-start').count(), 0);
   assert.equal(await tid('artifact-review-corpus-create').count(), 0);
   assert.equal(f.changes(), unchanged);
+  await modelRead(f, run);
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
   await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(860, 650));
   await audit('failed-archived-dark-narrow');
@@ -291,6 +326,7 @@ test('original pool corruption is a visible refusal; refresh cannot permit a cor
   const changed = JSON.parse(original); changed.records[0].record.title = 'Tampered original record';
   f.db.prepare('UPDATE research_literature_search_pools SET pool_json=? WHERE execution_id=?').run(JSON.stringify(changed), run.receipt.executionId);
   const unchanged = f.changes();
+  await assert.rejects(f.reader.invoke({kind: 'search', reviewSearchId: run.snapshot.id}));
   await tid('artifact-review-pool').getByRole('button', {name: '重读原始记录'}).click();
   await tid('artifact-review-pool').getByRole('alert').waitFor();
   assert.equal(await tid('artifact-review-pool-record').count(), 0);
@@ -325,4 +361,5 @@ test('bounded recent history never labels an omitted old query unexecuted or sta
   assert.equal(await tid('artifact-review-corpus-create').isDisabled(), true);
   assert.equal(f.db.prepare('SELECT count(*) FROM research_review_searches').pluck().get(), 101);
   assert.deepEqual(f.reviews.get({projectId: f.project.id, reviewSearchId: first.snapshot.id}), first);
+  await modelRead(f, first);
 });

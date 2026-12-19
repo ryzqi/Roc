@@ -10,6 +10,7 @@ const {projectDeepAgentInterrupts} = await importTypeScriptModule(
   {platform:'node',tempDir:'.runtime/tmp'}
 );
 const payload = {kind:'approval',request:{
+  toolProtocolVersion:2,operation:'research.gate.review',
   actionRequests:[{name:'research_approve_gate',args:{stage:'discovery'}}],
   reviewConfigs:[{actionName:'research_approve_gate',allowedDecisions:['approve','reject']}]
 }};

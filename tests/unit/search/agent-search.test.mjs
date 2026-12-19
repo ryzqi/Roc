@@ -90,28 +90,31 @@ test('actual agent graph continues to another tool and a final answer after all 
         assert.deepEqual(JSON.parse(result.content), unavailable());
       }
       if (modelCalls === 3) {
+        assert.equal(messages.find(message => message.tool_call_id === 'select-recall')?.status, 'success');
+      }
+      if (modelCalls === 4) {
         assert.equal(messages.find(message => message.tool_call_id === 'local-call')?.content, 'existing local evidence');
       }
-      const message = modelCalls === 3 ? new AIMessage('Search unavailable; completed from existing evidence.')
+      const message = modelCalls === 4 ? new AIMessage('Search unavailable; completed from existing evidence.')
         : new AIMessage({ content: '', tool_calls: [{
-          id: modelCalls === 1 ? 'search-call' : 'local-call',
-          name: modelCalls === 1 ? 'web_search' : 'read_context_artifact', type: 'tool_call',
-          args: modelCalls === 1 ? { query: 'fixture query' } : {}
+          id: modelCalls === 1 ? 'search-call' : modelCalls === 2 ? 'select-recall' : 'local-call',
+          name: modelCalls === 1 ? 'web_search' : modelCalls === 2 ? 'select_tools' : 'read_context_artifact', type: 'tool_call',
+          args: modelCalls === 1 ? { query: 'fixture query' } : modelCalls === 2 ? {group: 'recall'} : {}
         }] });
       return { generations: [{ text: '', message }] };
     }
   }
   const manifest = api.compileRunCapabilityManifest(manifestInput).manifest;
-  const tools = [search, localRead];
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run', {initialGroup: 'web'});
+  const tools = [search, localRead, policy.createSelectToolsTool()];
+  policy.bindRuntimeTools(tools);
   const agent = createAgent({ model: new Model({ maxRetries: 0 }), tools, middleware: [
-    api.createToolProtocolMiddleware({
-      policy: api.createEffectiveToolPolicy(manifest, 'main', 'run'), boundToolNames: tools.map(item => item.name)
-    }),
+    api.createToolProtocolMiddleware({policy, boundToolNames: tools.map(item => item.name)}),
     api.createToolRuntimeErrorMiddleware()
   ] });
   const result = await agent.invoke({ messages: [new HumanMessage('Search, then use available local evidence.')] });
   assert.equal(result.messages.at(-1).content, 'Search unavailable; completed from existing evidence.');
-  assert.equal(modelCalls, 3);
+  assert.equal(modelCalls, 4);
   assert.equal(searches, 1);
   assert.equal(reads, 1);
 });

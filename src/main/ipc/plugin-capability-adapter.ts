@@ -1,6 +1,7 @@
+import {researchDiagramHostRequestSchema} from '../../shared/schemas/research-diagrams';
 import { isRecord } from '../../shared/records';
 import {researchLibraryDeleteRequestSchema} from '../../shared/schemas/research-library';
-import {wikiSaveSchema, wikiRollbackSchema} from '../../shared/schemas/research-wiki-pages';
+import {wikiSaveSchema, wikiRollbackSchema, wikiSynthesisDraftSchema} from '../../shared/schemas/research-wiki-pages';
 import {researchTaskRequestSchema} from '../../shared/schemas/research-tasks';
 import {taskFactsSaveSchema} from '../../shared/schemas/research-task-facts';
 import {zenodoCredentialSchema, zenodoCredentialReadSchema, zenodoStartSchema, zenodoOperationActionSchema, zenodoPublicationApproveSchema, zenodoPublishSchema, zenodoOperationReadSchema} from '../../shared/schemas/research-zenodo-remote';
@@ -15,7 +16,9 @@ import {researchJournalSaveSchema} from '../../shared/schemas/research-journal-c
 import {resourceAssociationSaveSchema} from '../../shared/schemas/research-resource-associations';
 import {hfDownloadStartSchema} from '../../shared/schemas/research-huggingface-downloads';
 import {researchResponseMatrixSaveSchema} from '../../shared/schemas/research-response-matrix';
-import {researchProposalRejectSchema} from '../../shared/schemas/research-proposals';
+import {researchProposalCreateSchema, researchProposalRejectSchema} from '../../shared/schemas/research-proposals';
+import {researchStageRunStartRequestSchema, researchStageRunIdRequestSchema, researchStageRunRetryRequestSchema} from '../../shared/schemas/research-runs';
+import {researchWorkflowTransitionRequestSchema} from '../../shared/schemas/research';
 import {researchManuscriptSyncAttachSchema, researchManuscriptSyncApplySchema} from '../../shared/schemas/research-manuscript-sync';
 import {researchRepairStartSchema} from '../../shared/schemas/research-repair';
 import {researchArgumentOutlineSaveSchema, researchArgumentOutlineMaterializeSchema} from '../../shared/schemas/research-argument-outline';
@@ -38,13 +41,13 @@ import {researchReviewProtocolSaveRequestSchema, researchReviewProtocolFreezeReq
 import {researchReviewSearchStartSchema, researchReviewSearchCancelSchema} from '../../shared/schemas/research-review-search';
 import {researchReviewCorpusCreateSchema} from '../../shared/schemas/research-review-corpus';
 import {researchReviewFullTextBindingSaveSchema} from '../../shared/schemas/research-review-fulltext';
-import {researchReviewFullTextDecisionSaveSchema,researchReviewFullTextArbitrationSaveSchema,researchReviewFullTextFreezeRequestSchema} from '../../shared/schemas/research-review-fulltext-screening';
+import {researchReviewFullTextDecisionSaveSchema,researchReviewFullTextArbitrationSaveSchema,researchReviewFullTextFreezeRequestSchema,researchReviewFullTextSuggestionCreateSchema} from '../../shared/schemas/research-review-fulltext-screening';
 import {researchReviewExtractionSaveSchema} from '../../shared/schemas/research-review-extraction';
 import {researchReviewStudiesSaveSchema} from '../../shared/schemas/research-review-studies';
 import {researchReviewQualityPlanCreateSchema,researchReviewQualityAssessmentSaveSchema} from '../../shared/schemas/research-review-quality';
 import {researchReviewDuplicateSaveSchema, researchReviewDeduplicationFreezeSchema} from '../../shared/schemas/research-review-deduplication';
 import {researchReviewScreeningPlanCreateSchema, researchReviewScreeningDecisionSaveSchema, researchReviewScreeningArbitrationSaveSchema,
-  researchReviewScreeningFreezeRequestSchema} from '../../shared/schemas/research-review-screening';
+  researchReviewScreeningFreezeRequestSchema, researchReviewScreeningSuggestionCreateSchema} from '../../shared/schemas/research-review-screening';
 import {
   researchEvidenceRelationProposalSchema, researchEvidenceRelationReviewSchema
 } from '../../shared/schemas/research-evidence-relations';
@@ -90,6 +93,11 @@ export function createPluginCapabilityAdapter(invoker: PluginCapabilityInvoker,
         if (target.capabilityName.startsWith('terminal.')) {
           return withTerminalOwner(windowId, () => invoker.invokeCapability(target.capabilityName, input));
         }
+        if (target.capabilityName === 'research.diagrams.renderFromHost') {
+          const request = researchDiagramHostRequestSchema.parse(input);
+          return withResearchHumanContext({capability: target.capabilityName, projectId: request.projectId, windowId},
+            () => invoker.invokeCapability(target.capabilityName, request));
+        }
         if (target.capabilityName === 'research.library.delete') {
           const request = researchLibraryDeleteRequestSchema.parse(input);
           return withResearchHumanContext({capability: target.capabilityName, projectId: request.id, windowId},
@@ -97,6 +105,11 @@ export function createPluginCapabilityAdapter(invoker: PluginCapabilityInvoker,
         }
         if (target.capabilityName === 'research.wiki.save' || target.capabilityName === 'research.wiki.rollback') {
           const request = target.capabilityName === 'research.wiki.save' ? wikiSaveSchema.parse(input) : wikiRollbackSchema.parse(input);
+          return withResearchHumanContext({capability: target.capabilityName, projectId: request.projectId, windowId},
+            () => invoker.invokeCapability(target.capabilityName, request));
+        }
+        if (target.capabilityName === 'research.wiki.synthesis.submit') {
+          const request = wikiSynthesisDraftSchema.parse(input);
           return withResearchHumanContext({capability: target.capabilityName, projectId: request.projectId, windowId},
             () => invoker.invokeCapability(target.capabilityName, request));
         }
@@ -192,6 +205,20 @@ export function createPluginCapabilityAdapter(invoker: PluginCapabilityInvoker,
         }
         if (target.capabilityName === 'research.responseMatrix.save') {
           const request = researchResponseMatrixSaveSchema.parse(input);
+          return withResearchHumanContext({capability: target.capabilityName, projectId: request.projectId, windowId},
+            () => invoker.invokeCapability(target.capabilityName, request));
+        }
+        if (target.capabilityName === 'research.proposals.submit') {
+          const request = researchProposalCreateSchema.parse(input);
+          return withResearchHumanContext({capability: target.capabilityName, projectId: request.projectId, windowId},
+            () => invoker.invokeCapability(target.capabilityName, request));
+        }
+        if (target.capabilityName === 'research.workflow.startRun' || target.capabilityName === 'research.workflow.cancelRun' ||
+            target.capabilityName === 'research.workflow.retryRun' || target.capabilityName === 'research.workflow.transition') {
+          const schema = {'research.workflow.startRun': researchStageRunStartRequestSchema,
+            'research.workflow.cancelRun': researchStageRunIdRequestSchema, 'research.workflow.retryRun': researchStageRunRetryRequestSchema,
+            'research.workflow.transition': researchWorkflowTransitionRequestSchema}[target.capabilityName];
+          const request = schema.parse(input);
           return withResearchHumanContext({capability: target.capabilityName, projectId: request.projectId, windowId},
             () => invoker.invokeCapability(target.capabilityName, request));
         }
@@ -336,6 +363,12 @@ export function createPluginCapabilityAdapter(invoker: PluginCapabilityInvoker,
           return withResearchHumanContext({capability:target.capabilityName,projectId:request.projectId,windowId},
             ()=>invoker.invokeCapability(target.capabilityName,request));
         }
+        if (target.capabilityName === 'research.reviewScreening.submitSuggestion' || target.capabilityName === 'research.reviewFullTextScreening.submitSuggestion') {
+          const request = (target.capabilityName === 'research.reviewScreening.submitSuggestion' ?
+            researchReviewScreeningSuggestionCreateSchema : researchReviewFullTextSuggestionCreateSchema).parse(input);
+          return withResearchHumanContext({capability: target.capabilityName, projectId: request.projectId, windowId},
+            () => invoker.invokeCapability(target.capabilityName, request));
+        }
         if (target.capabilityName === 'research.reviewScreening.freeze') {
           const request = researchReviewScreeningFreezeRequestSchema.parse(input);
           return withResearchHumanContext({capability: target.capabilityName, projectId: request.projectId, windowId},
@@ -410,6 +443,7 @@ export function createPluginCapabilityAdapter(invoker: PluginCapabilityInvoker,
             () => invoker.invokeCapability(target.capabilityName, request));
         }
         const scoped = ['research.literature.search', 'research.literature.getSearch', 'research.library.addLiterature',
+          'research.library.checkReferences',
           'research.library.getImportOperation', 'research.library.cancelImportOperation', 'research.library.listAcquisition',
           'research.library.retryAcquisition', 'research.library.cancelAcquisition', 'research.literature.getPool',
           'research.zotero.preview', 'research.zotero.getPreview', 'research.zotero.sources', 'research.zotero.review',

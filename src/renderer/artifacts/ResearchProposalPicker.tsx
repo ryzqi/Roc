@@ -1,10 +1,12 @@
 import {DetailsMotion} from '../shared/DetailsMotion';
+import {ResearchSnapshotHandoff} from '../shared/ResearchSnapshotHandoff';
 import {useLayoutEffect, useRef, useState} from 'react';
 import type {ResearchProposalCreate, ResearchProposalInspection, ResearchProposalReject} from '../../shared/schemas/research-proposals';
 import type {RocClient} from '../shared/roc-client';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
 import {formInputClass, formSecondaryButtonClass} from '../shared/form-ui';
 import {useArtifactEditorStatus} from './artifact-editor-guard';
+import {ResearchProposalDraft} from './ResearchProposalDraft';
 
 type Proposal = ResearchProposalCreate['proposal'];
 type Props = {
@@ -44,12 +46,16 @@ function ProposalPicker(props: Props): React.JSX.Element {
     (matches?.(item.snapshot.request.proposal) ?? true);
   const items = list.status === 'ready' ? list.data?.items.filter(relevant) ?? [] : [];
   const refresh = (): void => {setSelected(null); setRejecting(null); setReason(''); setMessage(null); list.reload();};
-  return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-proposal-picker" aria-label="Agent 科研提案">
+  return <section className="flex min-w-0 flex-col gap-2" data-testid="artifact-proposal-picker" aria-label="科研提案">
     <button type="button" className={`${button} self-start`} disabled={pending || list.status === 'loading'}
       data-testid="artifact-proposal-load"
       onClick={() => {if (offset === null) setOffset(0); else refresh();}}>
-      {offset === null ? '读取 Agent 提案' : '刷新提案'}
+      {offset === null ? '读取科研提案' : '刷新提案'}
     </button>
+    {!writable ? null : <DetailsMotion><summary>创建待审核提案</summary>
+      <ResearchProposalDraft client={client} projectId={projectId} artifactId={artifactId} artifactVersion={artifactVersion}
+        kind={kind} disabled={disabled || pending} onSubmitted={() => {if (offset === null) setOffset(0); else refresh();}}/>
+    </DetailsMotion>}
     {list.status === 'loading' ? <p role="status">正在读取提案…</p> : null}
     {list.error === null ? null : <p role="alert" className="break-words text-[var(--st-warn)]">{list.error}</p>}
     {list.status !== 'ready' || list.data === null || offset === null ? null : <>
@@ -62,6 +68,8 @@ function ProposalPicker(props: Props): React.JSX.Element {
         return <li key={item.snapshot.id} className="flex min-w-0 flex-col gap-2 pt-4"
           data-testid="artifact-proposal-item">
           <p className="whitespace-pre-wrap break-words">{request.rationale}</p>
+          <ResearchSnapshotHandoff projectId={projectId} subject="待核对科研提案" version={item.snapshotHash}
+            snapshot={item} disabled={pending || disabled || stale || inactive}/>
           <div className="flex flex-wrap gap-x-3 gap-y-1 text-ink-muted">
             <span>{inactive ? '已拒绝' : stale ? '来源已变化' : '待人工核对'}</span>
             <time className="tabular-nums" dateTime={item.snapshot.recordedAt}>{new Date(item.snapshot.recordedAt).toLocaleString()}</time>
@@ -69,7 +77,7 @@ function ProposalPicker(props: Props): React.JSX.Element {
           <DetailsMotion className="min-w-0 text-ink-muted"><summary className="cursor-default">来源与依据</summary>
             <dl className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1">
               <dt>提案</dt><dd className="break-all">{item.snapshot.id}</dd>
-              <dt>助手运行</dt><dd className="break-all">{item.snapshot.origin.runId}</dd>
+              <dt>{item.snapshot.origin.kind === 'chat' ? '助手运行' : '操作窗口'}</dt><dd className="break-all">{item.snapshot.origin.kind === 'chat' ? item.snapshot.origin.runId : item.snapshot.origin.actor.id}</dd>
               <dt>目标工件</dt><dd className="break-all">{request.artifactId}</dd>
               <dt>基准版本</dt><dd className="break-all">{request.expectedArtifactVersion}</dd>
             </dl>

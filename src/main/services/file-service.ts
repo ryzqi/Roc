@@ -685,9 +685,22 @@ export class FileService {
     const workspacePath = this.workspaceService.requireWorkspace().path;
     const relativePath = this.normalizeRelativePath(relativePathInput);
     const absolutePath = this.workspaceService.resolveInsideWorkspace(relativePath);
+    if (!relative(workspacePath, absolutePath)) {
+      throw new RocDomainError({code: 'delete_file_target_root', message: '不能删除工作区根目录。',
+        category: 'validation', retryable: false, userAction: '请选择工作区内的文件或空目录。'});
+    }
     let fileStat;
     try {
-      fileStat = await stat(absolutePath);
+      let current = workspacePath;
+      for (const segment of relative(workspacePath, absolutePath).split(sep)) {
+        current = join(current, segment);
+        if ((await lstat(current)).isSymbolicLink()) {
+          throw new RocDomainError({code: 'delete_file_target_symlink', message: '不能通过符号链接删除目标。',
+            category: 'validation', retryable: false, userAction: '请选择工作区内的真实路径。'});
+        }
+      }
+      await this.workspaceService.assertRealPathInsideWorkspace(absolutePath);
+      fileStat = await lstat(absolutePath);
     } catch (error) {
       if (this.isRecoverableFileSystemError(error) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
         throw new RocDomainError({
@@ -772,7 +785,10 @@ export class FileService {
     snapshotPath: string
   ): Promise<{ contentSha256: string; sourceExisted: boolean }> {
     try {
-      await stat(sourcePath);
+      if ((await stat(sourcePath)).isDirectory()) {
+        await writeFile(snapshotPath, Buffer.alloc(0));
+        return {contentSha256: createHash('sha256').update(Buffer.alloc(0)).digest('hex'), sourceExisted: true};
+      }
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         await writeFile(snapshotPath, Buffer.alloc(0));

@@ -4,6 +4,8 @@ import {mkdir, mkdtemp, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
+import {frozenV1SourcePlugin} from '../../evaluation/lib/tool-exposure/frozen-v1-source.mjs';
+// Historical V1 behavior only; current V2 is covered by select-tools and production flows.
 import {createAgent} from 'langchain';
 import {ChatOpenAI} from '@langchain/openai';
 import {AIMessage, HumanMessage, SystemMessage, ToolMessage} from '@langchain/core/messages';
@@ -21,7 +23,7 @@ before(async () => {
     export {isContextContract, pinContextContract} from './src/main/services/deep-agent/context/context-contract';
     export {defineToolResult} from './src/main/services/deep-agent/tools/definitions/result-contract';
   `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm',
-    loader: {'.md': 'text'}, logLevel: 'silent'});
+    loader: {'.md': 'text'}, logLevel: 'silent', plugins: [frozenV1SourcePlugin({allSource: true})]});
   api = await import(pathToFileURL(outfile).href);
 });
 after(async () => {if (directory) await rm(directory, {recursive: true, force: true});});

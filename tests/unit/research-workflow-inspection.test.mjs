@@ -19,11 +19,11 @@ function connect(f) {
   const journal = new api.ResearchJournalComplianceService(f.repository, {verify: async () => assert.fail('No figure selection')});
   api.registerResearchJournalComplianceCapabilities(context, journal, f.repository.journalCompliance);
   api.registerResearchIdeaPlanCapabilities(context, f.repository.ideaPlans);
-  const tool = api.createResearchTools({projectId: f.project.id, signal: new AbortController().signal,
-    dispatchReviewQuery: async () => assert.fail('Read only'), dispatchStage: async () => assert.fail('Read only'),
-    capabilities: {invoke: async (name, request, signal) => {
-      calls.push(name); return await registry.invoke(name, request, signal);
-    }}}).find(item => item.name === 'research_inspect_workflow');
+  const input = {projectId:f.project.id, signal:new AbortController().signal,
+    capabilities:{invoke:async (name,request,signal) => {calls.push(name); return await registry.invoke(name,request,signal);}}};
+  assert.equal(api.createResearchTools(input).some(item => item.name === 'research_inspect_workflow'), false);
+  // 对实际宿主检查服务保持历史合同回归，但不恢复 V2 模型入口。
+  const [tool] = api.createResearchWorkflowTools(input);
   return {tool, calls, journal};
 }
 
@@ -43,7 +43,7 @@ async function manuscriptScene() {
   return f;
 }
 
-test('assembled main assistant checks actual manuscript sources without writing reviews or approving artifacts', async () => {
+test('host manuscript checks preserve sources without writing reviews or restoring a retired model entry', async () => {
   const f = await manuscriptScene();
   try {
     const c = connect(f), before = f.changes(), request = {artifactId: f.artifactId, expectedHash: null};

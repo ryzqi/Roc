@@ -433,6 +433,8 @@ try {
     });
     const withAssistant = await measureCanvas();
     await page.getByTestId('titlebar-toggle-assistant').click();
+    // 原生布局过渡提交后才撤下打开态 testid；观察真实关闭状态，不用延时绕过。
+    await page.getByTestId('assistant-drawer').waitFor({state: 'detached'});
     const afterAssistant = await measureCanvas();
     assertCheck('窗口', '1184px 下右侧助手覆盖显示，画布至少 760px 且开关前后边界不变',
       beforeAssistant.width >= 760 && assistantBounds.left > beforeAssistant.left &&

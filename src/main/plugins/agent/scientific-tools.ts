@@ -1,4 +1,5 @@
 import {scientificQueryResultSchema} from '../../../shared/schemas/research-scientific-query';
+import {knowledgeContextRequestSchema, knowledgeContextResultSchema} from '../../../shared/schemas/research-knowledge-context';
 import {tool, ToolInputParsingException, type StructuredToolInterface} from '@langchain/core/tools';
 import {z} from 'zod';
 import type {RocCapabilityRegistry} from '../../kernel/types';
@@ -15,7 +16,7 @@ import {defineToolResult} from '../../services/deep-agent/tools/definitions/resu
 
 export const scientificToolNames = {
   search: 'research_search_scientific_knowledge',
-  context: 'research_read_scientific_context',
+  context: 'read_evidence_context',
   validate: 'research_validate_scientific_evidence'
 } as const;
 type Names = {search: string; context: string; validate: string};
@@ -55,6 +56,16 @@ const contextViewSchema = scientificContextResultSchema.extend({
   contextId: z.string().min(1), evidence: z.array(evidenceViewSchema),
   supportStatus: z.literal('requires_validation'), nextStep: z.string()
 });
+const scientificContextRequestSchema = z.object({searchId: z.string().min(1), candidateIds: z.array(z.string().min(1)).max(100).default([]),
+  budget: scientificContextBudgetSchema.default(scientificContextBudgetSchema.parse({}))}).strict();
+const textContextRequestSchema = knowledgeContextRequestSchema.omit({projectId: true}).extend({view: z.literal('text')});
+const evidenceContextRequestSchema = z.object({view: z.enum(['text', 'scientific']),
+  chunkId: textContextRequestSchema.shape.chunkId.optional(), expectedIndexedVersion: textContextRequestSchema.shape.expectedIndexedVersion.optional(),
+  maxChars: textContextRequestSchema.shape.maxChars.unwrap().optional(), neighbors: textContextRequestSchema.shape.neighbors.unwrap().optional(),
+  searchId: scientificContextRequestSchema.shape.searchId.optional(), candidateIds: scientificContextRequestSchema.shape.candidateIds.unwrap().optional(),
+  budget: scientificContextBudgetSchema.partial().optional()
+}).strict().pipe(z.discriminatedUnion('view', [textContextRequestSchema,
+  scientificContextRequestSchema.extend({view: z.literal('scientific')})]));
 const evidenceResultViewSchema = scientificEvidenceResultSchema.extend({
   resolvedQuotes: z.array(z.object({statementId: z.string().min(1), sourceId: z.string().min(1), evidenceId: z.string().min(1),
     text: z.string(), sourceLocator: researchSourceLocatorSchema,
@@ -76,6 +87,15 @@ export function createScientificTools(input: {
     handles: result => ['scientific.contextId', ...(result.evidence.some(evidence => evidence.passages.length ||
       evidence.hits.some(hit => hit.sources.length)) ? ['scientific.sourceId'] : [])]
   });
+  const evidenceContextResult = defineToolResult(z.discriminatedUnion('view', [
+    z.object({view: z.literal('text'), data: knowledgeContextResultSchema}).strict(),
+    z.object({view: z.literal('scientific'), data: contextViewSchema}).strict()
+  ]), {
+    discovery: {domain: 'evidence', taskTags: ['context', 'scientific', 'text'],
+      consumes: ['knowledge.chunkId', 'knowledge.indexedVersion', 'scientific.searchId', 'scientific.candidateId'],
+      produces: ['scientific.contextId', 'scientific.sourceId']},
+    handles: result => result.view === 'scientific' ? contextResult.contract.decodeHandles(JSON.stringify(result.data)) : []
+  });
   const validationResult = defineToolResult(evidenceResultViewSchema, {
     discovery: {domain: 'evidence', taskTags: ['validation', 'scientific'], prerequisites: [`research:${names.context}`],
       aliases: ['核对表格', '验证引文', '核对公式', 'verify table cell', 'verify exact quote', 'verify equation'],
@@ -88,6 +108,25 @@ export function createScientificTools(input: {
     const saved = searches.get(searchId);
     if (!saved) throw new ToolInputParsingException(`research_scientific_search_handle_missing: run ${names.search} again.`);
     return saved;
+  };
+  const readContext = async ({searchId, candidateIds, budget}: z.output<typeof scientificContextRequestSchema>) => {
+    active();
+    const result = scientificContextResultSchema.parse(await invoke('research.knowledge.scientificContext',
+      {search: search(searchId), candidateIds, budget}));
+    if (result.projectId !== input.projectId) throw new Error('research_scientific_tool_project_mismatch');
+    const sources = new Map<string, QuoteSource>();
+    const sourceId = (evidenceId: string, text: string, sourceLocator: ResearchSourceLocator) => {
+      const id = `scientific-source:${researchContentHash(JSON.stringify([result.id, evidenceId, text, sourceLocator]))}`;
+      sources.set(id, {evidenceId, text, sourceLocator});
+      return id;
+    };
+    const evidence = result.evidence.map(e => ({...e,
+      hits: e.hits.map(h => ({...h, sources: h.sources.map(s => ({...s,
+        sourceId: sourceId(e.id, s.text, s.locator)}))})),
+      passages: e.passages.map(p => ({...p, sourceId: sourceId(e.id, p.text, p.sourceLocator)}))}));
+    contexts.set(result.id, {searchId, context: result, sources});
+    return contextResult.parse({contextId: result.id, ...result, evidence,
+      supportStatus: 'requires_validation', nextStep: names.validate});
   };
   return [
     searchResult.bind(tool(async request => {
@@ -113,28 +152,17 @@ export function createScientificTools(input: {
     }, {name: names.search,
       description: '定位已索引论文的表格、公式、图、原句和实验条件。用同轮 searchId 及候选 ID 读取科学上下文；预览和 legacyHits 不是已验证证据。',
       schema: scientificSearchToolRequestSchema})),
-    contextResult.bind(tool(async ({searchId, candidateIds, budget}) => {
-      active();
-      const result = scientificContextResultSchema.parse(await invoke('research.knowledge.scientificContext',
-        {search: search(searchId), candidateIds, budget}));
-      if (result.projectId !== input.projectId) throw new Error('research_scientific_tool_project_mismatch');
-      const sources = new Map<string, QuoteSource>();
-      const sourceId = (evidenceId: string, text: string, sourceLocator: ResearchSourceLocator) => {
-        const id = `scientific-source:${researchContentHash(JSON.stringify([result.id, evidenceId, text, sourceLocator]))}`;
-        sources.set(id, {evidenceId, text, sourceLocator});
-        return id;
-      };
-      const evidence = result.evidence.map(e => ({...e,
-        hits: e.hits.map(h => ({...h, sources: h.sources.map(s => ({...s,
-          sourceId: sourceId(e.id, s.text, s.locator)}))})),
-        passages: e.passages.map(p => ({...p, sourceId: sourceId(e.id, p.text, p.sourceLocator)}))}));
-      contexts.set(result.id, {searchId, context: result, sources});
-      return contextResult.parse({contextId: result.id, ...result, evidence,
-        supportStatus: 'requires_validation', nextStep: names.validate});
+    names.context === scientificToolNames.context ? evidenceContextResult.bind(tool(async request => {
+      if (request.view === 'text') {
+        const {view: _view, ...textFields} = request;
+        return evidenceContextResult.parse({view: 'text', data: await invoke('research.knowledge.context', {...textFields, projectId: input.projectId})});
+      }
+      return evidenceContextResult.parse({view: 'scientific', data: await readContext(request)});
     }, {name: names.context,
+      description: 'view=text 用 chunkId/expectedIndexedVersion 读父块及可选邻块，预算内原文不生成 evidenceId；scientific 用同轮 searchId/candidateIds/budget 读科学对象和原文，返回 contextId/sourceId/omissions。版本变化须重新检索；读取不等于核验。仅传对应分支字段。',
+      schema: evidenceContextRequestSchema})) : contextResult.bind(tool(readContext, {name: names.context,
       description: '用同轮 searchId 读取预算内原文、科学对象与图片引用，省略 candidateIds 时读命中。返回 contextId、sourceId 和 omissions；依据变化须重新检索，读取不等于核验。',
-      schema: z.object({searchId: z.string().min(1), candidateIds: z.array(z.string().min(1)).max(100).default([]),
-        budget: scientificContextBudgetSchema.default(scientificContextBudgetSchema.parse({}))}).strict()})),
+      schema: scientificContextRequestSchema})),
     validationResult.bind(tool(async ({searchId, contextId, statements}) => {
       active();
       const saved = contexts.get(contextId);

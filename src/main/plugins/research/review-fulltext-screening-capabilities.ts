@@ -15,6 +15,7 @@ const capabilities={
   save:descriptor('research.reviewFullTextScreening.save',researchReviewFullTextDecisionSaveSchema,researchReviewFullTextDecisionInspectionSchema),
   history:descriptor('research.reviewFullTextScreening.history',researchReviewFullTextDecisionHistorySchema,researchReviewFullTextDecisionInspectionSchema.array()),
   suggest:descriptor('research.reviewFullTextScreening.suggest',researchReviewFullTextSuggestionCreateSchema,researchReviewFullTextSuggestionInspectionSchema),
+  submitSuggestion:descriptor('research.reviewFullTextScreening.submitSuggestion',researchReviewFullTextSuggestionCreateSchema,researchReviewFullTextSuggestionInspectionSchema),
   suggestions:descriptor('research.reviewFullTextScreening.suggestions',researchReviewFullTextSuggestionListSchema,researchReviewFullTextSuggestionInspectionSchema.array()),
   phase:descriptor('research.reviewFullTextScreening.phase',researchReviewFullTextPhaseGetSchema,researchReviewFullTextFrozenPhaseSchema),
   freeze:descriptor('research.reviewFullTextScreening.freeze',researchReviewFullTextFreezeRequestSchema,researchReviewFullTextFrozenPhaseSchema),
@@ -32,6 +33,12 @@ export function registerResearchReviewFullTextScreeningCapabilities(context:RocP
   register(capabilities.save,request=>repository.save(request,requireResearchHuman('research.reviewFullTextScreening.save',request.projectId)));
   register(capabilities.history,request=>repository.history(request));
   register(capabilities.suggestions,request=>repository.listSuggestions(request));
+  register(capabilities.submitSuggestion,request=>{
+    const actor=requireResearchHuman('research.reviewFullTextScreening.submitSuggestion',request.projectId);
+    return repository.suggest(request,{kind:'host_draft',actor,
+      operationId:`host-review:${actor.id}:${request.requestId}`,idempotencyKey:request.requestId,
+      capabilityName:'research.reviewFullTextScreening.submitSuggestion',capabilityVersion:'1.0.0'});
+  });
   register(capabilities.phase,request=>freezing.getPhase(request));
   register(capabilities.freeze,request=>freezing.freeze(request,requireResearchHuman('research.reviewFullTextScreening.freeze',request.projectId)));
   register(capabilities.adjudicate,request=>arbitration.save(request,requireResearchHuman('research.reviewFullTextScreening.adjudicate',request.projectId)));

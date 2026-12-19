@@ -7,7 +7,7 @@ import {join} from 'node:path';
 import Database from 'better-sqlite3';
 import {unknownExperiment, withResearchTestWorker, createResearchFixture, loadResearchTestApi, captureResearchArtifactVersions} from './fixtures/research-test-kit.mjs';
 import {createPublishedFigureFixture} from './fixtures/research-production-test-kit.mjs';
-import {proposalChat} from './fixtures/research-proposal-origin.mjs';
+import {proposalHost} from './fixtures/research-proposal-origin.mjs';
 
 let api;
 before(async () => {api = await loadResearchTestApi();});
@@ -406,10 +406,10 @@ test('a journal proposal replays its original receipt when a selected supplement
     const {projectId, requestId: _humanRequest, ...payload} = await f.request({...selection(), supplementPaths: ['supplement.txt']});
     const args = {projectId, artifactId: f.artifactId, expectedArtifactVersion: payload.expectedArtifactVersion,
       rationale: 'Check declared supplement', basis: [], proposal: {kind: 'journal_compliance', payload}};
-    const chat = proposalChat(api, f), operation = chat.operation(args);
+    const chat = proposalHost(api, f), operation = chat.operation(args);
     const request = {...args, requestId: operation.idempotencyKey};
     const proposals = new api.ResearchProposalService(f.repository, {}, {}, {}, f.service);
-    const submit = () => api.runWithCapabilityOperationContext(operation, () => proposals.create(request));
+    const submit = () => operation.submit(() => proposals.create(request));
     const recorded = await submit();
     assert.equal(recorded.freshness, 'current');
     assert.equal(f.history().total, 0);

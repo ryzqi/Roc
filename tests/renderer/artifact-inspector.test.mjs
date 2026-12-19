@@ -1,7 +1,6 @@
 import {artifactPanelAuditPath} from './fixtures/audit-review-inspector.mjs';
 import {readTechnicalText} from './fixtures/technical-details.mjs';
 import {chooseOption, choiceValue} from './fixtures/choose-option.mjs';
-import {Annotation, Command, END, MemorySaver, START, StateGraph} from '@langchain/langgraph';
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -28,13 +27,20 @@ before(async()=>{
     import {flushSync} from 'react-dom';
     import {LazyMotion,MotionConfig,domAnimation} from 'motion/react';
     import {ResearchGateApprovalCard} from './src/renderer/assistant/blocks/approval-cards';
+    import {StageWorkflowPanel} from './src/renderer/project/StageWorkflowPanel';
     import {ArtifactInspector} from './src/renderer/artifacts/ArtifactInspector';
     import {requestArtifactInspectorChange} from './src/renderer/artifacts/artifact-interactions';
     import {requestNavigation} from './src/renderer/app/navigation-guard';
     import {ViewActivity} from './src/renderer/shared/view-activity';
     const root=createRoot(document.getElementById('root'));
     window.disposeHarness=()=>flushSync(()=>root.render(null));
+    const callHost=(method,input)=>window.callHostFromMain(method,input).then(result=>{
+      if(method==='transitionWorkflow'){window.decisions.push(input);window.hostReplies.push(result);}
+      return result;
+    });
     const client={api:{research:{inspectArtifact:input=>window.inspectFromMain(input),getGateReviewContext:input=>window.readGateFromMain(input),
+      getWorkflow:input=>callHost('getWorkflow',input),listStageRuns:input=>callHost('listStageRuns',input),
+      transitionWorkflow:input=>callHost('transitionWorkflow',input),
       inspectEvidence:input=>window.relationFromMain('inspectEvidence',input),
       createClaim:input=>window.relationFromMain('createClaim',input),
       proposeEvidenceRelation:input=>window.relationFromMain('proposeEvidenceRelation',input),
@@ -61,19 +67,14 @@ before(async()=>{
       const [reviewCallback,setReviewCallback]=useState(null);
       window.selectArtifact=value=>flushSync(()=>setRequest(value));
       window.navigateAway=()=>requestNavigation({page:'project',projectId:'another-project'},()=>window.navigations++);
-      const [approval,setApproval]=useState(initialApproval);
-      window.replaceApproval=value=>flushSync(()=>setApproval(value));
+      const approval=initialApproval;
       const [inactive,setInactive]=useState(false);
       window.setGateInactive=value=>flushSync(()=>setInactive(value));
       return <main className="p-4"><ResearchGateApprovalCard key={approval.interruptId} approval={approval} onReadGateContext={client.api.research.getGateReviewContext}
-        onOpenArtifact={(request,callback)=>{setReviewCallback(()=>callback);setRequest(request);}}
-        onApprovalDecision={inactive ? undefined : (id,decisions)=>{
-          window.decisions.push({id,decisions});
-          window.submitGateFromMain(id,decisions).then(result=>{
-            window.resumeResult=result;
-            if(result.approval!==null) window.replaceApproval(result.approval);
-          }).catch(error=>window.resumeError=error.message);
-        }}/>
+        onOpenArtifact={(request,callback)=>{setReviewCallback(()=>callback);setRequest(request);}}/>
+        <StageWorkflowPanel client={client} projectId={link.projectId} writable={!inactive}
+          onOpenTask={id=>window.tasks.push(id)}
+          onOpenArtifact={(request,callback)=>{setReviewCallback(()=>callback);setRequest(request);}}/>
         <button data-testid="inspector-return-focus">助手输入入口</button>
         <div hidden={!selected} inert={!selected} style={embedded ? {display:selected?'flex':'none',width:344,height:760,minHeight:0} : undefined}>
         <ViewActivity active={selected}>
@@ -84,7 +85,7 @@ before(async()=>{
           onClose={()=>setRequest(null)} onOpenTask={taskId=>{window.tasks.push(taskId);setRequest(null);}}/>}</ViewActivity></div></main>;
     }
     let generation=0;
-     window.mount=(link,approval)=>{window.decisions=[];window.tasks=[];window.navigations=0;window.resumeResult=null;window.resumeError=null;flushSync(()=>root.render(
+     window.mount=(link,approval)=>{window.decisions=[];window.hostReplies=[];window.tasks=[];window.navigations=0;flushSync(()=>root.render(
       <MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict>
         <Harness key={++generation} link={link} initialApproval={approval}/></LazyMotion></MotionConfig>));};
   `,style:`
@@ -127,14 +128,12 @@ before(async()=>{
     if(f.deferRelation===method)return new Promise(resolve=>{f.finishRelation=()=>resolve(result);});
     return result;
   });
-  await page.exposeFunction('submitGateFromMain',async(id,decisions)=>{
+  await page.exposeFunction('callHostFromMain',async(method,input)=>{
     const f=active;
-    assert.equal(id,f.approval.interruptId);
-    const result=await f.graph.invoke(new Command({resume:{decisions}}),f.graphConfig);
-    const pending=result.__interrupt__?.[0];
-    const approval=pending===undefined?null:{kind:'approval',interruptId:pending.id,...pending.value.request};
-    if(approval!==null) f.approval=approval;
-    return {done:result.done,approval};
+    const channel={getWorkflow:'roc:research:workflow-get',listStageRuns:'roc:research:workflow-list-runs',
+      transitionWorkflow:'roc:research:workflow-transition'}[method];
+    api.parseIpcRequestArgs(channel,[input]);
+    return f.bridge.invoke(`research.${method}`,[input],windowId);
   });
   await page.waitForFunction(()=>typeof mount==='function');
 });
@@ -195,26 +194,36 @@ async function scene({long=false,managed=false,experiment=false,child=false}={})
   api.registerResearchArtifactInspectorCapability({pluginId:'fixture',capabilities:{register(pluginId,descriptor,handler){handlers.set(descriptor.name,handler);}}},f.repository);
   api.registerResearchEvidenceCapabilities({pluginId:'fixture',capabilities:{register(pluginId,descriptor,handler){handlers.set(descriptor.name,handler);}}},f.repository.evidence);
   handlers.set('research.experiment.get',input=>f.repository.experiments.get(input.projectId,input.runId));
-  f.bridge=api.createPluginCapabilityAdapter({invokeCapability(name,input){return handlers.get(name)(input);}});
+  const gate=api.createResearchHumanGate({repository:f.repository});
+  handlers.set('research.workflow.get',input=>f.repository.getWorkflow(input.id));
+  handlers.set('research.workflow.listRuns',input=>f.repository.runs.list(input));
+  handlers.set('research.workflow.transition',input=>{
+    api.requireResearchHuman('research.workflow.transition',input.projectId);
+    if(input.action==='approve')return gate.approve(input);
+    if(input.action==='reject')return gate.reject(input);
+    assert.fail('inspector cannot start or complete a stage');
+  });
+  f.capabilityErrors=[];
+  f.bridge=api.createPluginCapabilityAdapter({async invokeCapability(name,input){
+    try{return await handlers.get(name)(input);}
+    catch(error){f.capabilityErrors.push({name,message:error.message});throw error;}
+  }});
   f.link={projectId:f.project.id,artifactId,expectedVersion:snapshot.version,title:snapshot.artifact.title,kind:snapshot.artifact.kind};
   f.empty=empty;f.snapshot=snapshot;
-  const gate=api.createResearchHumanGate({repository:f.repository});
-  const tools=api.createResearchTools({projectId:f.project.id,signal:new AbortController().signal,
-    dispatchReviewQuery:async()=>assert.fail('unexpected owned query dispatch'),dispatchStage:async()=>assert.fail('UI gate cannot dispatch a model'),capabilities:{invoke:async(name,input)=>{
-      if(name==='research.workflow.get')return f.repository.getWorkflow(f.project.id);
-      if(name==='research.workflow.gateReview')return f.repository.readGateReviewContext(input);
-      if(name==='research.workflow.transition')return input.action==='approve'?gate.approve(input):gate.reject(input);
-      assert.fail(name);
-    }}});
-  const tool=tools.find(tool=>tool.name==='research_approve_gate');
-  f.graph=new StateGraph(Annotation.Root({done:Annotation()})).addNode('gate',async()=>{
-    await tool.invoke({});return{done:true};
-  }).addEdge(START,'gate').addEdge('gate',END).compile({checkpointer:new MemorySaver()});
-  f.graphConfig={configurable:{thread_id:`inspector-${f.project.id}`}};
-  const pending=(await f.graph.invoke({done:false},f.graphConfig)).__interrupt__[0];
-  f.approval={kind:'approval',interruptId:pending.id,...pending.value.request};
+  const context=f.repository.readGateReviewContext({projectId:f.project.id,expectedStage:'reading',artifactId:null});
+  // 历史卡片仅保存真实工件引用，不具有当前协议身份或恢复回调。
+  f.approval={kind:'approval',interruptId:`historical-${f.run.id}`,
+    actionRequests:[{name:'research_approve_gate',args:{projectId:f.project.id,stage:context.stage,
+      summary:'历史阶段审核记录；当前决定只能由项目宿主提交。',artifactLinks:context.artifactLinks}}],
+    reviewConfigs:[{actionName:'research_approve_gate',allowedDecisions:['approve','reject']}]};
   await page.evaluate(({link,approval})=>mount(link,approval),{link:f.link,approval:f.approval});
   return f;
+}
+async function readHostReview() {
+  if(await page.getByTestId('host-stage-toggle').getAttribute('aria-expanded')==='false')
+    await activateRendered(page.getByTestId('host-stage-toggle'));
+  await activateRendered(page.getByTestId('host-stage-review-read'));
+  await expect(page.getByTestId('host-stage-approve')).toBeEnabled();
 }
 async function openArtifact(panel = 'relations') {
   await page.getByTestId('assistant-gate-artifact').last().focus();await page.keyboard.press('Enter');
@@ -337,8 +346,10 @@ test('keyboard source selection creates a real proposal, human confirmation refr
   assert.deepEqual(await page.evaluate(()=>decisions),[]);
   await page.getByTestId('artifact-inspector-panel').waitFor({state:'detached'});
   await page.waitForFunction(()=>document.activeElement.dataset.testid==='assistant-gate-refresh');
-  await activateRendered(page.getByTestId('assistant-gate-approve'));
-  await page.waitForFunction(()=>window.resumeResult?.done===true);
+  assert.equal(await page.getByTestId('assistant-gate-approve').isDisabled(),true);
+  await readHostReview();
+  await activateRendered(page.getByTestId('host-stage-approve'));
+  await page.waitForFunction(()=>window.hostReplies.at(-1)?.ok===true);
   assert.equal(f.repository.getWorkflow(f.project.id).currentStage,'ideation');
 });
 
@@ -592,7 +603,7 @@ test('source drawer supports keyboard reading and fixed chrome at light dark 110
 });
 
 
-test('inspector rereads the entire stage and returns to the original real interrupt before explicit keyboard approval',async()=>{
+test('inspector rereads the entire stage and returns to historical context before explicit keyboard host approval',async()=>{
   const f=await scene();
   const original=f.approval.interruptId;
   await openArtifact();
@@ -615,33 +626,35 @@ test('inspector rereads the entire stage and returns to the original real interr
   assert.match(await page.getByTestId('assistant-gate-reviewed-at').innerText(),/已重读 2 个工件，需重新确认/u);
   await page.screenshot({path:join(artifacts,'gate-returned-card.png')});
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
-  await page.getByTestId('assistant-gate-approve').focus();await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>window.resumeResult?.done===true||window.resumeError!==null);
-  assert.equal(await page.evaluate(()=>window.resumeError),null);
+  assert.equal(await page.getByTestId('assistant-gate-approve').isDisabled(),true);
+  assert.equal(f.approval.interruptId,original);
+  await readHostReview();
+  await activateRendered(page.getByTestId('host-stage-approve'));
+  await page.waitForFunction(()=>window.hostReplies.at(-1)?.ok===true);
   assert.equal(f.repository.getWorkflow(f.project.id).currentStage,'ideation');
   const decision=(await page.evaluate(()=>decisions))[0];
-  assert.equal(decision.id,original);
-  assert.equal(decision.decisions[0].reviewedArtifactVersions.length,2);
-  assert.notEqual(decision.decisions[0].reviewedArtifactVersions.find(value=>value.artifactId===f.link.artifactId).version,f.link.expectedVersion);
+  assert.equal(decision.expectedStage,'reading');
+  assert.equal(decision.expectedArtifactVersions.length,2);
+  assert.notEqual(decision.expectedArtifactVersions.find(value=>value.artifactId===f.link.artifactId).version,f.link.expectedVersion);
 });
 
-test('old card approval refuses stale data and displays a new real interrupt before a new human decision',async()=>{
+test('historical card cannot decide and host approval refuses stale data before a newly read human decision',async()=>{
   const f=await scene(),original=f.approval.interruptId;
+  assert.equal(await page.getByTestId('assistant-gate-approve').isDisabled(),true);
+  await readHostReview();
   f.db.prepare("UPDATE research_artifacts SET title='Changed after review' WHERE id=?").run(f.link.artifactId);
   const before=f.db.prepare('SELECT total_changes()').pluck().get();
-  await page.getByTestId('assistant-gate-approve').click();
-  await page.getByTestId('assistant-gate-review-error').waitFor();
-  assert.match(await page.getByTestId('assistant-gate-review-error').innerText(),/research_artifact_review_changed/);
-  assert.notEqual(f.approval.interruptId,original);
+  await activateRendered(page.getByTestId('host-stage-approve'));
+  await expect(page.getByRole('alert')).toHaveText('Roc 内部错误，已记录到本地日志。');
+  assert.deepEqual(f.capabilityErrors.at(-1),{name:'research.workflow.transition',message:'research_artifact_review_changed'});
+  assert.equal(f.approval.interruptId,original);
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
   assert.equal(f.repository.getArtifact(f.link.artifactId).status,'draft');
   assert.equal((await page.evaluate(()=>decisions)).length,1);
-  await page.getByTestId('assistant-gate-refresh').focus();await page.keyboard.press('Enter');
-  await page.getByTestId('assistant-gate-reviewed-at').waitFor();
+  await readHostReview();
   assert.equal((await page.evaluate(()=>decisions)).length,1);
-  await page.getByTestId('assistant-gate-reject').focus();await page.keyboard.press('Enter');
-  await page.waitForFunction(()=>window.resumeResult?.done===true||window.resumeError!==null);
-  assert.equal(await page.evaluate(()=>window.resumeError),null);
+  await activateRendered(page.getByTestId('host-stage-reject'));
+  await page.waitForFunction(()=>window.hostReplies.at(-1)?.ok===true);
   assert.equal(f.repository.getWorkflow(f.project.id).currentStage,'reading');
   assert.equal(f.repository.getWorkflow(f.project.id).stages.find(value=>value.stage==='reading').status,'running');
 });
@@ -663,9 +676,12 @@ test('human rereading cannot approve a tampered immutable worker result',async()
   const before=f.db.prepare('SELECT total_changes()').pluck().get();
   await page.getByTestId('assistant-gate-refresh').click();
   await page.getByTestId('assistant-gate-reviewed-at').waitFor();
-  await page.getByTestId('assistant-gate-approve').click();
-  await page.waitForFunction(()=>window.resumeResult?.done===true||window.resumeError!==null);
-  assert.equal(await page.evaluate(()=>window.resumeError),'research_node_output_changed');
+  assert.equal(await page.getByTestId('assistant-gate-approve').isDisabled(),true);
+  await readHostReview();
+  await activateRendered(page.getByTestId('host-stage-approve'));
+  await expect(page.getByRole('alert')).toHaveText('Roc 内部错误，已记录到本地日志。');
+  assert.deepEqual(f.capabilityErrors.at(-1),{name:'research.workflow.transition',message:'research_node_output_changed'});
+  assert.equal((await page.evaluate(()=>window.hostReplies.at(-1))).ok,false);
   assert.equal(f.repository.getWorkflow(f.project.id).currentStage,'reading');
   assert.equal(f.repository.getArtifact(f.link.artifactId).status,'draft');
   assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(),before);
@@ -1271,7 +1287,7 @@ test('a missing figure caption is saved through real IPC and still requires huma
   try {
   active=f;
   const handlers=new Map();
-  const context={pluginId:'fixture',capabilities:{register(pluginId,descriptor,handler){handlers.set(descriptor.name,handler);}}};
+  const context={pluginId:'fixture',capabilities:{register(_pluginId,descriptor,handler){handlers.set(descriptor.name,handler);}}};
   api.registerResearchArtifactInspectorCapability(context,f.repository);
   api.registerResearchEvidenceCapabilities(context,f.repository.evidence);
   f.bridge=api.createPluginCapabilityAdapter({invokeCapability(name,input){return handlers.get(name)(input);}});

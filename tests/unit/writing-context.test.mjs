@@ -401,7 +401,7 @@ test('real role preparation preserves approved input identity and can complete w
       }}});
     const status = await main.find(tool=>tool.name==='research_project_status').invoke({view:'runs',runId:run.id});
     assert.deepEqual(status.data.handoff.reads, [{artifactId, tool:'read_artifact'}]);
-    const draft = await main.find(tool=>tool.name==='research_read_artifact').invoke({artifactId:finished.outputArtifactIds[0]});
+    const draft = await main.find(tool=>tool.name==='artifact_read').invoke({view:'get',artifactId:finished.outputArtifactIds[0]});
     assert.deepEqual(draft.writingContexts, [{contextId:context.contextId,basisDigest:context.basisDigest,
       sectionTitle:'Related Work',anchorArtifactId:artifactId,freshness:'stored_not_rechecked'}]);
     const {data:checked} = await main.find(tool=>tool.name==='research_inspect_writing').invoke({check:'grounding',

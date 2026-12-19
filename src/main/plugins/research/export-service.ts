@@ -40,6 +40,12 @@ export class ResearchExportService {
 
   recover(): void { this.repository.exports.recover(); }
 
+  async wait(projectId: string, exportId: string): Promise<ResearchExportExecution> {
+    this.repository.exports.get(projectId, exportId);
+    await this.preparing.wait(exportId);
+    return this.repository.exports.get(projectId, exportId);
+  }
+
   async inputs(request: ResearchExportInputsRequest): Promise<ResearchExportInputs> {
     return this.session.run(signal => this.sources.inputs(request, signal));
   }

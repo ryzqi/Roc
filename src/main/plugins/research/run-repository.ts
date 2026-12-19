@@ -30,6 +30,7 @@ import {relationSourceDigest} from './evidence-relation-repository';
 import type {ConsumedResearchDispatchGrant} from '../../services/deep-agent/execution-grant-broker';
 import {assertResearchDispatchGrant} from '../../services/deep-agent/execution-grant-broker';
 import {researchDispatchRequestHash} from '../../services/research-dispatch-context';
+import {hasResearchHumanContext, requireResearchHuman} from '../../services/research-human-context';
 import {executionInputVersionSchema, TOOL_PROTOCOL_VERSION} from '../../../shared/schemas/execution';
 import {scientificReviewInputSchema} from '../../../shared/schemas/research-scientific-review';
 
@@ -125,11 +126,15 @@ export class ResearchRunRepository {
 
   begin(request: ResearchStageRunStartRequest, retryOf?: ResearchStageRun, dispatch: ConsumedResearchDispatchGrant | null = null): ResearchStageRun {
     if (dispatch !== null) assertResearchDispatchGrant(dispatch);
+    const hostCapability = retryOf === undefined ? 'research.workflow.startRun' : 'research.workflow.retryRun';
+    const hostActor = hasResearchHumanContext(hostCapability, request.projectId) ? requireResearchHuman(hostCapability, request.projectId) : undefined;
     const result = this.db.transaction(() => {
       const existing = this.db.prepare('SELECT id, project_id, task_id, status, stage, request_id, parent_run_id, snapshot_json FROM research_stage_runs WHERE project_id = ? AND request_id = ?')
         .get(request.projectId, request.requestId) as StageRunRow | undefined;
       if (existing !== undefined) {
         const run = parseStageRunRow(existing);
+        if (hostActor !== undefined && (run.executionSnapshot?.origin.kind !== 'human' ||
+            run.executionSnapshot.origin.actor.id !== hostActor.id)) throw new Error('research_run_owner_mismatch');
         if (run.parentRunId !== null || run.instruction !== request.instruction || run.stage !== request.expectedStage || run.retryOfRunId !== (retryOf?.id ?? null)) {
           throw new Error('research_run_request_conflict');
         }
@@ -191,7 +196,7 @@ export class ResearchRunRepository {
 
   retry(request: ResearchStageRunRetryRequest): ResearchStageRun {
     const previous = this.get(request.runId, request.projectId);
-    if (previous.stage === 'figure' && !previous.toolNames.includes('get_figure')) {
+    if (previous.stage === 'figure' && !previous.toolNames.includes('start_figure')) {
       throw new Error('research_run_tool_contract_changed');
     }
     if (previous.parentRunId !== null) throw new Error('research_run_retry_parent_required');
@@ -399,7 +404,7 @@ export class ResearchRunRepository {
 
   markRunning(id: string, projectId: string, model: { providerId: string; modelId: string }): ResearchStageRun {
     const run = this.requireActive(id, projectId);
-    if (run.stage === 'figure' && !run.toolNames.includes('get_figure')) {
+    if (run.stage === 'figure' && !run.toolNames.includes('start_figure')) {
       throw new Error('research_run_tool_contract_changed');
     }
     if (run.status !== 'queued') throw new Error('research_run_already_started');
@@ -833,13 +838,16 @@ export class ResearchRunRepository {
 
   private insertRun(run: ResearchStageRun, context: ResearchExecutionContext, dispatch: ConsumedResearchDispatchGrant | null = null): void {
     let origin: NonNullable<ResearchStageRun['executionSnapshot']>['origin'];
-    if (dispatch !== null) {
-      origin = {kind: 'conversation', runId: dispatch.runId, grantId: dispatch.grantId, requestHash: dispatch.requestHash};
-    } else {
+    if (dispatch === null) {
       let action: 'start' | 'review' | 'retry' = 'start';
       if (run.parentRunId !== null) action = 'review';
       else if (run.retryOfRunId !== null) action = 'retry';
-      origin = {kind: 'main', action, requestId: run.requestId};
+      const capability = run.retryOfRunId === null ? 'research.workflow.startRun' : 'research.workflow.retryRun';
+      origin = run.parentRunId === null && hasResearchHumanContext(capability, run.projectId)
+        ? {kind: 'human', requestId: run.requestId, actor: requireResearchHuman(capability, run.projectId)}
+        : {kind: 'main', action, requestId: run.requestId};
+    } else {
+      origin = {kind: 'conversation', runId: dispatch.runId, grantId: dispatch.grantId, requestHash: dispatch.requestHash};
     }
     run.executionSnapshot = {schemaVersion: 1, toolProtocolVersion: TOOL_PROTOCOL_VERSION, nodeBinding: {kind: 'none'},
       frozenInputs: freezeStageInputs(run, context), origin};

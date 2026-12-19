@@ -5,7 +5,7 @@ import {chooseOption} from './fixtures/choose-option.mjs';
 import {writePythonProjectFiles, createPythonFixtureService, preparePythonFixture} from '../unit/fixtures/python-environment.mjs';
 import {after,before,test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtemp,mkdir,realpath,writeFile,readFile,symlink,rm,chmod} from 'node:fs/promises';
+import {mkdtemp,mkdir,realpath,writeFile,readFile,readdir,symlink,rm,chmod} from 'node:fs/promises';
 import {dirname,join,resolve} from 'node:path';
 import electronPath from 'electron';
 import {_electron} from './fixtures/electron.mjs';
@@ -13,7 +13,7 @@ import {buildViteRenderer} from './fixtures/build-vite-renderer.mjs';
 import {loadResearchTestApi,createResearchFixture} from '../unit/fixtures/research-test-kit.mjs';
 
 let api,root,app,page,f,service,inputs,results,first,repeat,scaled,windowId,bridge,active;
-const calls=[],errors=[],audits=[],artifacts=resolve('.artifacts/research-optimization/xexp-a2-ui');
+const calls=[],errors=[],audits=[],artifacts=resolve(process.env.ROC_RESULT_HOST_ARTIFACTS??'.artifacts/research-optimization/xexp-a2-ui');
 const routes={
   inspectProductionReview:['roc:research:production-review-inspect','research.inspectProductionReview'],
   readProductionReviewFile:['roc:research:production-review-read','research.readProductionReviewFile'],
@@ -129,7 +129,10 @@ before(async()=>{
   windowId=await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].webContents.id);
   await page.exposeFunction('callMain',async(method,input)=>{
     calls.push({method,input});api.parseIpcRequestArgs(routes[method][0],[input]);
-    const current=active,result=await bridge.invoke(routes[method][1],[input],windowId);
+    const current=active;
+    const request=current.invalidFigure&&method==='prepareResultFigureSource'?{...input,sourceHash:'0'.repeat(64)}:input;
+    if(method==='prepareResultFigureSource')delete current.invalidFigure;
+    const result=await bridge.invoke(routes[method][1],[request],windowId);
     if(current.loseReply===method) {
       delete current.loseReply;
       assert.equal(result.ok,true);
@@ -483,4 +486,71 @@ test('archived metric capture is disabled and a late evidence read cannot restor
   while(typeof held.finish!=='function')await new Promise(done=>setTimeout(done,10));
   await page.evaluate(()=>clear());held.finish();
   assert.equal(await page.getByTestId('artifact-experiment-result-receipt').count(),0);
+});
+
+// Native host acceptance: rejected hashes/projects, retry, idempotent file bytes,
+// read-only result handoff and no implicit stage execution or scientific approval.
+test('native result host rejects changed sources, retries exact selections and returns independently readable receipts',async()=>{
+  const receipt=await review(first,'host-result-acceptance');
+  await scene();await openResult(receipt);
+  await page.getByTestId('artifact-experiment-derivation-toggle').click();
+  const methods=page.getByTestId('artifact-experiment-methods');await methods.waitFor();
+  const base={projectId:f.project.id,resultId:receipt.snapshot.id,expectedHash:receipt.snapshotHash};
+  const before=f.db.serialize();
+  for(const request of [{...base,expectedHash:'0'.repeat(64)},{...base,projectId:'foreign'}]) {
+    const rejected=await bridge.invoke('research.previewResultDerivation',[request],windowId);
+    assert.equal(rejected.ok,false);
+  }
+  assert.deepEqual(f.db.serialize(),before,'invalid host reads must not change the saved result');
+  const filesBefore=await readdir(join(f.project.workspacePath,'results'));
+  active.invalidFigure=true;
+  const prepare=page.getByTestId('artifact-experiment-figure-prepare');
+  await prepare.focus();await page.keyboard.press('Enter');
+  await page.getByTestId('artifact-experiment-derivation').getByRole('alert').waitFor();
+  assert.equal(await page.getByTestId('artifact-experiment-figure-source-path').count(),0);
+  assert.deepEqual(await readdir(join(f.project.workspacePath,'results')),filesBefore);
+  await prepare.click();
+  const sourcePath=page.getByTestId('artifact-experiment-figure-source-path');await sourcePath.waitFor();
+  const path=await sourcePath.innerText(),source=await readFile(join(f.project.workspacePath,path),'utf8');
+  const spec=JSON.parse(source);
+  assert.equal(spec.usermeta.roc.expectedHash,receipt.snapshotHash);
+  assert.deepEqual(spec.data.values.map(({value,sampleSize})=>({value,sampleSize})),[{value:-2,sampleSize:3}]);
+  const exact=calls.filter(call=>call.method==='prepareResultFigureSource').map(call=>call.input);
+  assert.equal(exact.length,2);assert.deepEqual(exact[0],exact[1]);
+  const replay=await bridge.invoke('research.prepareResultFigureSource',[exact[1]],windowId);
+  assert.equal(replay.ok,true,JSON.stringify(replay));assert.equal(replay.data.sourcePath,path);
+  assert.equal(await readFile(join(f.project.workspacePath,path),'utf8'),source);
+
+  // Clipboard transport is captured in this isolated renderer; the user's system
+  // clipboard is not touched. The production copy action receives exact material.
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,
+    value:{writeText:async value=>{window.hostResultHandoff=value;}}}));
+  await page.getByRole('button',{name:'复制方法',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.hostResultHandoff),await methods.innerText());
+  const modelTools=api.createResearchTools({projectId:f.project.id,signal:new AbortController().signal,
+    capabilities:{invoke:async(name,request)=>{
+      assert.equal(name,'research.workflow.getRun');return f.repository.runs.get(request.runId,request.projectId);
+    }},dispatchStage:async()=>assert.fail('host result reads must not dispatch'),
+    dispatchReviewQuery:async()=>assert.fail('host result reads must not query')});
+  const manifest=api.compileRunCapabilityManifest({mode:'chat',researchProjectId:f.project.id,workflowHint:null,
+    deleteFileApprovalMode:'default',mcpApprovalMode:'default',mcpServers:[],skills:[],
+    requestedCapabilities:{mcpServers:[],skills:[]}}).manifest;
+  for(const name of ['research_derive_results','research_prepare_result_figure','research_prepare_external_figure']) {
+    assert.ok(!modelTools.some(tool=>tool.name===name));
+    assert.ok(!manifest.tools.some(tool=>tool.modelVisibleName===name));
+  }
+  assert.equal(modelTools.length,18);assert.equal(manifest.tools.length,35);
+  const read=modelTools.find(tool=>tool.name==='research_project_status');assert.ok(read);
+  const raw=await read.invoke({view:'runs',runId:f.run.id});
+  const status=typeof raw==='string'?JSON.parse(raw):raw;
+  assert.equal(status.verification,'stored_receipt');assert.equal(status.data.status,'completed');
+  assert.equal(f.repository.getArtifact(first.artifactId).status,'draft');
+  await scene(first,false);await openResult(receipt);
+  await page.getByTestId('artifact-experiment-derivation-toggle').click();await methods.waitFor();
+  assert.equal(await page.getByTestId('artifact-experiment-figure-prepare').count(),0);
+  await f.db.backup(join(artifacts,'host-results.sqlite'));
+  await writeFile(join(artifacts,'host-results.json'),JSON.stringify({actualPython:true,actualRenderer:true,
+    mainAdapter:true,clipboardTransport:'isolated_capture',receipt,sourcePath:path,sourceHash:replay.data.sourceHash,
+    exactRequests:exact,status,researchTools:modelTools.map(tool=>tool.name),
+    manifestTools:manifest.tools.map(tool=>tool.modelVisibleName)},null,2));
 });

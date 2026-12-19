@@ -21,10 +21,11 @@ before(async () => {
     import {createRoot} from 'react-dom/client';
     import {flushSync} from 'react-dom';
     import {ResearchGateApprovalCard} from './src/renderer/assistant/blocks/approval-cards';
+    import {TOOL_PROTOCOL_VERSION} from './src/shared/schemas/execution';
     const root = createRoot(document.getElementById('root'));
     window.decisions = [];
-    window.mount = (searchPlan, searchPlanHash, artifactLinks = [{projectId:'synthetic-project',artifactId:'synthetic-artifact',expectedVersion:'a'.repeat(64),title:'检索计划',kind:'search_strategy'}]) => flushSync(() => root.render(React.createElement(ResearchGateApprovalCard, {
-      approval: {kind: 'approval', interruptId: 'plan-gate', actionRequests: [{name: 'research_approve_gate',
+    window.mount = (searchPlan, searchPlanHash, artifactLinks = [{projectId:'synthetic-project',artifactId:'synthetic-artifact',expectedVersion:'a'.repeat(64),title:'检索计划',kind:'search_strategy'}], identity = {toolProtocolVersion: TOOL_PROTOCOL_VERSION, operation: 'research.gate.review'}) => flushSync(() => root.render(React.createElement(ResearchGateApprovalCard, {
+      approval: {kind: 'approval', interruptId: 'plan-gate', ...identity, actionRequests: [{name: 'research_approve_gate',
         args: {projectId:'synthetic-project',stage: 'discovery', summary: '确认本阶段产物是否可以进入下一阶段。', artifactLinks,
           ...(searchPlan === null ? {} : {searchPlan}), searchPlanHash}}],
         reviewConfigs: [{actionName: 'research_approve_gate', allowedDecisions: ['approve', 'reject']}]},
@@ -141,6 +142,18 @@ test('long plan remains readable with keyboard scrolling in light and dark modes
   writeFileSync(join(artifacts, 'shadow-audit.json'), JSON.stringify(audits, null, 2));
 });
 
+
+test('historical approvals remain read-only even with a current plan and exact artifact links', async () => {
+  const plan = researchSearchPlanFixture('Historical plan');
+  for (const identity of [{}, {toolProtocolVersion: 1, operation: 'research.gate.review'},
+    {toolProtocolVersion: 2, operation: 'untrusted.gate.review'}]) {
+    await page.evaluate(({plan, identity}) => {decisions=[];mount(plan, 'a'.repeat(64), undefined, identity);}, {plan, identity});
+    await page.getByTestId('assistant-gate-search-plan').waitFor();
+    assert.equal(await page.getByTestId('assistant-gate-approve').isDisabled(), true);
+    assert.equal(await page.getByTestId('assistant-gate-reject').isDisabled(), true);
+    assert.deepEqual(await page.evaluate(() => decisions), []);
+  }
+});
 
 test('malformed artifact links explicitly disable all gate decisions', async () => {
   for (const links of [null, [], [{title:'Title without identity'}]]) {

@@ -1,4 +1,5 @@
 import type { createDeepAgent } from 'deepagents';
+import {createMiddleware} from 'langchain';
 
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode, RunExecutionSnapshot } from '../../../shared/types';
@@ -128,6 +129,8 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     create: context => createCapabilityFilesystemMiddleware(context.backend, context.policy.filesystemPermissions,
       context.policy.capabilityManifest, 'main', context.toolPolicy.allowedTools, context.executeTool)
   },
+  {name: 'subAgentMiddleware', scopes: ['main'], modes: ALL_MODES,
+    create: context => context.toolPolicy.allowedTools.has('task') ? null : createMiddleware({name: 'subAgentMiddleware'})},
   {
     name: 'MemoryMiddleware', scopes: ['main'], modes: ['run', 'task'],
     create: context => context.memorySources.length === 0 ? null
@@ -154,7 +157,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
     name: 'todoListMiddleware',
     scopes: ALL_SCOPES,
     modes: ALL_MODES,
-    create: context => createCapabilityTodoMiddleware(context.toolPolicy.allowedTools)
+    create: () => createCapabilityTodoMiddleware()
   },
   {
     // main scope 收 run 级 hook 事件，subagent scope 只收 tool 级：子代理不产生 run 生命周期。

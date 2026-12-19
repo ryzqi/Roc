@@ -229,7 +229,7 @@ for (const [profile, name] of [
   }}, profile);
   assert.equal(execute.name, name);
   const invoke = (id, command, toolCallId = id) => execute.invoke({type: 'tool_call', name, id,
-    args: {command, cwd: id, wait: 'started'}}, {toolCallId});
+    args: {command, cwd: id}}, {toolCallId});
   const results = await Promise.all(['one', 'two'].map(id => invoke(id, 'printf ok')));
   assert.deepEqual(results.map(message => JSON.parse(message.content).sessionId), ['one', 'two']);
   await assert.rejects(invoke('denied', 'rm file.txt'));
@@ -238,17 +238,17 @@ for (const [profile, name] of [
   assert.equal(calls.length, 2);
   for (const call of calls) {
     assert.equal(call.toolCallId, call.cwd);
-    assert.equal(call.wait, 'started');
+    assert.equal(call.wait, 'completion');
     assert.equal(call.profile, profile);
   }
 });
 
-test('command sessions support wait without a timeout field', () => {
+test('model commands always await completion and reject wait or timeout overrides', () => {
   const adapter = {executeAgentCommand: async input => input};
   const current = api.createRocCommandTool(adapter, 'isolated_write');
-  assert.equal(current.schema.parse({command: 'printf ok'}).wait, 'completion');
+  assert.deepEqual(current.schema.parse({command: 'printf ok'}), {command: 'printf ok'});
   assert.equal(current.schema.safeParse({command: 'printf ok', timeout: 1}).success, false);
-  assert.equal(current.schema.parse({command: 'printf ok', wait: 'started'}).wait, 'started');
+  assert.equal(current.schema.safeParse({command: 'printf ok', wait: 'started'}).success, false);
 });
 
 

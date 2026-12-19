@@ -33,7 +33,7 @@ async function setup(respond = name => assert.fail(`unexpected capability: ${nam
     assert.ok(actual, `expected registered tool: ${name}`);
     return actual;
   };
-  const providerTools = async (...names) => {
+  const providerTools = async (group, ...names) => {
     let definitions;
     const model = new ChatOpenAI({model: 'description-contract-fixture', apiKey: 'fixture-only', maxRetries: 0,
       configuration: {baseURL: 'https://description-contract.invalid/v1', fetch: async (_url, init) => {
@@ -43,12 +43,13 @@ async function setup(respond = name => assert.fail(`unexpected capability: ${nam
           choices: [{index: 0, finish_reason: 'stop', message: {role: 'assistant', content: 'Fixture response.'}}]
         }), {headers: {'content-type': 'application/json'}});
       }}});
-    const policy = a.createEffectiveToolPolicy(manifest, 'main', 'run');
+    const policy = a.createEffectiveToolPolicy(manifest, 'main', 'run', {initialGroup: group});
     const middleware = a.createRocToolExposureMiddleware(policy);
     await middleware.wrapModelCall({model, tools: runTools,
       messages: [new HumanMessage(names.join('；'))], systemMessage: new SystemMessage('Offline fixture.'),
       runtime: {}, state: {}}, request => model.bindTools(request.tools).invoke(request.messages));
     assert.ok(Array.isArray(definitions), 'the OpenAI transport received real exposed definitions');
+    assert.ok(definitions.length <= 8, 'each actual provider call stays within its selected group');
     for (const name of names) assert.equal(definitions.find(d => d.function.name === name)?.function.description,
       findTool(name).description, name);
     return new Map(definitions.map(item => [item.function.name, item.function]));
@@ -68,18 +69,24 @@ test('the provider sees a version-bound knowledge handoff, not a preview as proo
     return {derived: false, context: {chunkId: 'chunk', parentChunkId: 'parent', content: 'Original passage',
       locator: 'p. 2', start: 0, end: 16, totalChars: 16, indexedVersion: digest}, neighbors: []};
   });
-  const definitions = await f.providerTools('research_search_knowledge', 'research_read_knowledge_context',
-    'research_capture_evidence', 'research_prepare_writing_context', 'research_inspect_writing');
+  const definitions = new Map([
+    ...await f.providerTools('evidence', 'research_search_knowledge', 'read_evidence_context'),
+    ...await f.providerTools('evidence_capture', 'research_capture_evidence'),
+    ...await f.providerTools('writing', 'research_prepare_writing_context', 'research_inspect_writing')
+  ]);
   const descriptions = name => definitions.get(name).description;
   assert.match(descriptions('research_search_knowledge'), /预览.*chunkId.*indexedVersion/u);
-  assert.match(descriptions('research_read_knowledge_context'), /indexedVersion.*expectedIndexedVersion/u);
+  assert.match(descriptions('read_evidence_context'), /chunkId\/expectedIndexedVersion/u);
   assert.match(descriptions('research_capture_evidence'), /笔记.*无定位/u);
   assert.match(descriptions('research_prepare_writing_context'), /Wiki.*仅.*导航/u);
   assert.match(descriptions('research_inspect_writing'), /grounding.*已保存.*impact/u);
-  const fields = definitions.get('research_read_knowledge_context').parameters;
-  assert.ok(fields.required.includes('expectedIndexedVersion'));
-  const result = await f.call('research_read_knowledge_context', {chunkId: 'chunk', expectedIndexedVersion: digest});
-  assert.equal(result.context.indexedVersion, digest);
+  const fields = definitions.get('read_evidence_context').parameters;
+  assert.ok(fields.properties.expectedIndexedVersion);
+  await assert.rejects(f.call('read_evidence_context', {view: 'text', chunkId: 'chunk'}));
+  assert.deepEqual(f.requests, [], 'the text branch rejects a missing version before invoking the capability');
+  const result = await f.call('read_evidence_context', {view: 'text', chunkId: 'chunk', expectedIndexedVersion: digest});
+  assert.equal(result.view, 'text');
+  assert.equal(result.data.context.indexedVersion, digest);
   assert.deepEqual(f.requests[0].input, {chunkId: 'chunk', expectedIndexedVersion: digest,
     maxChars: 6000, neighbors: true, projectId: 'inventory-project'});
 });
@@ -96,14 +103,15 @@ test('Wiki search feedback uses available navigation and section reads pin the r
         claimIds: [], links: [], owner: 'assistant', status: 'current', dependencies: []}};
     assert.fail(name);
   });
-  const definitions = await f.providerTools('research_wiki_search', 'research_wiki_read_content');
+  const definitions = await f.providerTools('wiki_read', 'wiki_search', 'wiki_read');
   assert.ok(!definitions.has('research_wiki_read_section'));
-  assert.match(definitions.get('research_wiki_read_content').description, /section.*expectedRevision.*nextOffset/u);
-  const found = await f.call('research_wiki_search', {query: 'method'});
-  assert.doesNotMatch(found.scientificReview, /research_wiki_read_section/u);
-  assert.match(found.scientificReview, /revision.*sectionId/u);
-  const match = found.pages[0];
-  const section = await f.call('research_wiki_read_content', {view: 'section', pageId: match.id,
+  assert.match(definitions.get('wiki_read').description, /section.*sectionId\/expectedRevision.*offset/u);
+  const found = await f.call('wiki_search', {kind: 'page', query: 'method'});
+  assert.equal(found.kind, 'page');
+  assert.doesNotMatch(found.data.scientificReview, /research_wiki_read_section/u);
+  assert.match(found.data.scientificReview, /revision.*sectionId/u);
+  const match = found.data.pages[0];
+  const section = await f.call('wiki_read', {view: 'section', pageId: match.id,
     expectedRevision: match.revision, sectionId: match.matches[0].sectionId});
   assert.equal(section.data.page.revision, 4);
   assert.deepEqual(f.requests[1].input, {projectId: 'inventory-project', pageId: 'page', sectionId: 'methods',
@@ -118,22 +126,22 @@ test('current stage feedback does not direct the model to a compatibility-only t
     if (name === 'research.artifacts.count') return 0;
     assert.fail(name);
   });
-  const definitions = await f.providerTools('research_project_status', 'research_inspect_workflow', 'research_run_stage');
+  const definitions = await f.providerTools('project', 'research_project_status');
+  assert.equal(definitions.has('research_inspect_workflow'), false);
   assert.ok(!definitions.has('research_stage_runs'));
-  assert.match(definitions.get('research_run_stage').description, /stage.*当前阶段/u);
+  assert.equal(definitions.has('research_run_stage'), false);
   const summary = await f.call('research_project_status', {view: 'summary'});
-  const world = await f.call('research_inspect_workflow', {kind: 'workflow'});
+  await assert.rejects(f.call('research_inspect_workflow', {kind: 'workflow'}));
   assert.doesNotMatch(summary.data.nextAction, /research_stage_runs/u);
   assert.match(summary.data.nextAction, /runId/u);
-  const action = world.nextActions.find(a => a.code === 'stage_running');
-  assert.ok(action);
-  assert.doesNotMatch(action.instruction, /research_stage_runs/u);
-  assert.deepEqual(action.subjectIds, ['writing-run']);
+  assert.equal(summary.data.stageStatus, 'running');
+  assert.equal(summary.data.activeRunId, 'writing-run');
+  assert.deepEqual(summary.data.stages, [{stage: 'writing', status: 'running', artifacts: 0}]);
 });
 
 test('literature import descriptions distinguish explicit entries from background readiness', async () => {
   const f = await setup();
-  const definitions = await f.providerTools('research_add_literature', 'research_literature_status');
+  const definitions = await f.providerTools('literature_import', 'research_add_literature', 'research_literature_status');
   const add = definitions.get('research_add_literature');
   assert.ok(add.parameters.required.includes('entries'));
   assert.deepEqual([add.parameters.properties.entries.minItems, add.parameters.properties.entries.maxItems], [1, 30]);

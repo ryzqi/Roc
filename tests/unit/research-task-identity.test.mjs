@@ -1,3 +1,4 @@
+import {compileLegacyResearchManifest} from './fixtures/legacy-research-manifest.mjs';
 import assert from 'node:assert/strict';
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,7 +22,7 @@ function fixture() {
   const runId = 'chat-run';
   const threadId = 'chat-thread';
   const timestamp = '2026-11-03T00:00:00.000Z';
-  const manifest = api.compileRunCapabilityManifest({
+  const manifest = compileLegacyResearchManifest(api, {
     deleteFileApprovalMode: 'fully_automatic', mcpApprovalMode: 'fully_automatic', mcpServers: [],
     mode: 'chat', requestedCapabilities: { mcpServers: [], skills: [] }, selfConfigAvailable: false,
     shellAllowedCommands: undefined, trustedHostAvailable: false, skills: [], workflowHint: null,
@@ -202,9 +203,9 @@ test('dispatch expires, revokes on cancellation and restart, and verifies stored
       if (condition === 'thread') assert.throws(() => f.issue({ threadId: 'invented' }), /research_dispatch_parent_not_active/);
       else if (condition === 'missing-tool') assert.throws(() => f.issue({ manifest: { ...f.manifest, tools: [] } }), /research_dispatch_capability_denied/);
       else assert.throws(() => f.broker.consumeResearchDispatch(reference, f.request), /research_dispatch_/);
-      if (condition === 'expired') assert.equal(f.agentDb.prepare('SELECT state FROM agent_research_dispatch_grants WHERE id = ?').pluck().get(reference), 'expired');
+      if (condition === 'expired') assert.equal(f.agentDb.prepare('SELECT state FROM agent_operation_grants WHERE id = ?').pluck().get(reference), 'expired');
       if (condition === 'restart' || condition === 'revoked') {
-        assert.equal(f.agentDb.prepare('SELECT state FROM agent_research_dispatch_grants WHERE id = ?').pluck().get(reference), 'revoked');
+        assert.equal(f.agentDb.prepare('SELECT state FROM agent_operation_grants WHERE id = ?').pluck().get(reference), 'revoked');
       }
     } finally { f.close(); }
   }

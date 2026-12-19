@@ -26,7 +26,7 @@ before(async () => {
 after(() => { if (directory) rmSync(directory, { recursive: true, force: true }); });
 
 function contract(name, overrides = {}) {
-  const namespace = name.startsWith('research_') ? 'research' : name.startsWith('web_') ? 'web' : 'builtin';
+  const namespace = (name.startsWith('research_') || ['wiki_search', 'wiki_read', 'inspect_evidence', 'read_evidence_context', 'artifact_read'].includes(name)) ? 'research' : name.startsWith('web_') ? 'web' : 'builtin';
   return {
     canonicalIdentity: `${namespace}:${name}`, modelVisibleName: name, toolVersion: 'fixture-v1',
     provenance: { kind: 'builtin', source: 'roc' }, executionScopes: ['main', 'subagent'],
@@ -77,14 +77,14 @@ test('seven roles are independently explainable and unknown roles fail closed', 
 });
 
 test('general-purpose receives only basic readonly files, context and scoped tool search', () => {
-  const basic = ['ls', 'read_file', 'glob', 'grep', 'read_context_artifact', 'tool_search'];
-  const tools = [...basic, 'task', 'write_todos', 'research_project_status', 'research_wiki_read_content', 'execute',
+  const basic = ['ls', 'read_file', 'glob', 'grep', 'read_context_artifact', 'select_tools'];
+  const tools = [...basic, 'task', 'write_todos', 'research_project_status', 'wiki_read', 'execute',
     'write_file', 'delete_file'].map(name => contract(name));
   tools.push(contract('web_read', { effectClass: 'network_read' }));
   assert.deepEqual(names(policy('general-purpose', tools)), basic.sort());
   assert.deepEqual(names(policy('research', tools)), [...basic, 'web_read'].sort());
   assert.equal(decision(policy('general-purpose', tools), 'research_project_status').reason, 'role_selector_mismatch');
-  assert.deepEqual(names(policy('general-purpose', [contract('tool_search', { effectClass: 'external_call' })])), []);
+  assert.deepEqual(names(policy('general-purpose', [contract('select_tools', { effectClass: 'external_call' })])), []);
   assert.deepEqual(names(policy('general-purpose', [contract('read_file', { executionScopes: ['main'] })])), []);
 });
 
@@ -107,12 +107,12 @@ test('specialist exact selectors retain task-specific and deliberately shared re
   }
 });
 
-test('consolidated C names and old frozen names are recognized without aliasing or migration', () => {
+test('V2 consolidated names are recognized without aliasing or mutating frozen contracts', () => {
   const groups = [
-    ['evidence', ['research_wiki_search_science']],
-    ['writing', ['research_wiki_search_science']],
+    ['evidence', ['wiki_search']],
+    ['writing', ['wiki_search']],
     ['literature', ['research_literature_status']],
-    ['review', ['research_project_status', 'research_inspect_workflow']]
+    ['review', ['research_project_status']]
   ];
   for (const [role, accepted] of groups) for (const name of accepted) {
     const frozen = deepFreeze({ tools: [contract(name)] });
@@ -120,18 +120,22 @@ test('consolidated C names and old frozen names are recognized without aliasing 
     assert.deepEqual(names(api.createToolRolePolicy(frozen, role)), [name]);
     assert.equal(JSON.stringify(frozen), before);
   }
+  const retired = deepFreeze({tools: [contract('research_inspect_workflow')]});
+  const before = JSON.stringify(retired);
+  assert.deepEqual(names(api.createToolRolePolicy(retired, 'review')), []);
+  assert.equal(JSON.stringify(retired), before);
 });
 
 test('a delegated writer can cross-check Wiki with originals, but cannot acquire main-only mutation rights', () => {
-  const reads = ['research_wiki_search','research_wiki_read_content','research_search_knowledge','research_read_knowledge_context',
-    'research_search_scientific_knowledge','research_read_scientific_context','research_validate_scientific_evidence'];
+  const reads = ['wiki_search','wiki_read','inspect_evidence','research_search_knowledge',
+    'research_search_scientific_knowledge','read_evidence_context','research_validate_scientific_evidence'];
   const search = new Set(['research_search_knowledge','research_search_scientific_knowledge']);
   const write = ['research_prepare_writing_context','research_capture_evidence'].map(name =>
     contract(name,{effectClass:'external_call',executionScopes:['main']}));
   const tools = [...reads.map(name=>contract(name,{effectClass:search.has(name)?'network_read':'none'})),...write];
   assert.deepEqual(names(policy('writing',tools)),[...reads].sort(),
     'exact fallback must work when preview/runtime have no catalog metadata');
-  assert.deepEqual(names(policy('writing',tools,{allowedCanonicalIds:['research:research_wiki_read_content']})),['research_wiki_read_content']);
+  assert.deepEqual(names(policy('writing',tools,{allowedCanonicalIds:['research:wiki_read']})),['wiki_read']);
   assert.deepEqual(names(policy('general-purpose',tools)),[]);
 });
 test('main-only scope and omitted tools cannot be granted by a matching role or domain', () => {
@@ -140,7 +144,7 @@ test('main-only scope and omitted tools cannot be granted by a matching role or 
     ['evidence', 'research_capture_evidence', 'external_call'],
     ['writing', 'research_prepare_writing_context', 'external_call'],
     ['review', 'research_review_execute_query', 'external_call'],
-    ['experiment', 'research_prepare_result_figure', 'workspace_mutation']
+    ['experiment', 'write_file', 'workspace_mutation']
   ]) {
     const tool = contract(name, { effectClass, executionScopes: ['main'] });
     const catalog = api.createToolCatalog({ tools: [tool] }, [runtime(name, { domain: role })]);
@@ -167,7 +171,7 @@ test('authorized writes retain the exact frozen approval, idempotency and reconc
   const omitted = contract('read_file');
   delete omitted.reconcileStrategy;
   delete omitted.toolVersion;
-  assert.deepEqual(policy('general-purpose', [omitted]).contracts, [omitted]);
+  assert.throws(() => policy('general-purpose', [omitted]), error => error.name === 'ZodError');
 });
 
 test('exact names, namespace, provenance and effects all participate in narrowing', () => {
@@ -296,7 +300,7 @@ test('real compiler manifest keeps literature mutations and statuses main-only w
     assert.equal(decision(literature, name).reason, 'missing_subagent_scope');
   }
   assert.ok(literature.allowedToolNames.includes('research_project_status'));
-  assert.ok(api.createToolRolePolicy(manifest, 'evidence').allowedToolNames.includes('research_wiki_search_science'));
+  assert.ok(api.createToolRolePolicy(manifest, 'evidence').allowedToolNames.includes('wiki_search'));
   for (const role of api.TOOL_ROLE_IDS) for (const selected of api.createToolRolePolicy(manifest, role).contracts) {
     const frozen = manifest.tools.find(tool => tool.canonicalIdentity === selected.canonicalIdentity);
     assert.deepEqual(selected, frozen);

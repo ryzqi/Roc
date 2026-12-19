@@ -100,7 +100,7 @@ test('Wiki page actions align across button types, densities, wrapping and loadi
       {projectId:f.project.id,snapshot:f.repository.evidence.wikiSnapshot(f.project.id)});
     await page.getByTestId('wiki-page-row').filter({hasText:'Toolbar alignment paper'}).click();
     const actions=page.getByTestId('wiki-page-detail').locator('.knowledge-page-actions');
-    const labels=['刷新页面','重新编译','重新生成论文卡片','修订历史','查看诊断信息','交给助手综合'];
+    const labels=['刷新页面','重新编译','重新生成论文卡片','修订历史','查看诊断信息'];
     for(const label of labels)await actions.getByRole('button',{name:label,exact:true}).waitFor();
     await page.emulateMedia({reducedMotion:'reduce'});
     const measure=()=>actions.evaluate(element=>{
@@ -188,9 +188,8 @@ test('real Electron/IPC: capture → create theme → edit human section → inv
   assert.equal(await detail.getByText('自动编译保留',{exact:true}).count(),0);
   const topic=(await f.repository.wiki.search(f.project.id)).pages.find(p=>p.kind==='comparison');
   assert.equal(f.repository.wiki.read(f.project.id,topic.id).current.reason,'human');
-  await detail.getByRole('button',{name:'交给助手综合',exact:true}).click();
-  await expect.poll(()=>page.evaluate(()=>window.promptForAssistant)).toMatch(/综合主题草稿/);
-  assert.doesNotMatch(await page.evaluate(()=>window.promptForAssistant),/research_(?:wiki|search_scientific|read_scientific|validate_scientific)_[a-z_]+/);
+  await expect(detail.getByRole('button',{name:'生成主题草稿',exact:true})).toHaveCount(0);
+  assert.equal(f.repository.wiki.read(f.project.id,topic.id).current.sections[0].owner,'human');
   f.repository.evidence.invalidateEvidence(f.evidence.id,f.project.id);
   f.repository.wiki.wake();await f.repository.wiki.idle();await detail.getByRole('button',{name:'刷新页面',exact:true}).click();
   await detail.getByTestId('wiki-page-lint').getByText(/原始证据已失效/).waitFor();
@@ -429,7 +428,7 @@ test('stale edits retain typed text and expose conflict; read-only and no-projec
   await expect(page.getByRole('button',{name:'新建主题页',exact:true})).toHaveCount(0);
   await expect(page.getByTestId('wiki-readonly')).toHaveCount(1);
   await page.getByTestId('wiki-page-row').click();await expect(page.getByRole('button',{name:'编辑章节',exact:true})).toHaveCount(0);
-  for(const name of ['重新编译','重新生成论文卡片','交给助手综合','更新此助手章节','用新论文更新此节'])
+  for(const name of ['重新编译','重新生成论文卡片','生成主题草稿','更新此助手章节','用新论文更新此节'])
     await expect(page.getByRole('button',{name,exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'修订历史',exact:true})).toBeEnabled();
   await expect(page.getByRole('button',{name:'刷新页面',exact:true})).toBeEnabled();

@@ -7,11 +7,11 @@ import type { ContextArtifactStore } from './context-artifact-store';
 import { createContextArtifactReadTool } from './context-artifact-tool';
 import { filterPlanModeModelTools, isPlanModeModelVisibleToolName } from '../model-tool-exposure';
 import type { MemoryRememberAdapter, MemorySearchAdapter } from './memory-tools';
-import { createMemorySearchTool, createRememberTool } from './memory-tools';
+import { createRememberTool } from './memory-tools';
 import type { SessionSearchAdapter } from './session-search-tool';
 import type { RuntimeWorkspaceIdentity } from './workspace-scope';
 import { buildPromptBlocks, serializePromptBlocks } from './prompt-blocks';
-import { createSessionSearchTool } from './session-search-tool';
+import { createRecallTool } from './recall-tool';
 import { resolveRuntimeWorkspaceIdentity } from './workspace-scope';
 
 export type ContextHarness = {
@@ -44,11 +44,8 @@ export function assembleContextHarness(input: {
   taskContract: RunExecutionSnapshot['taskContract'];
 }): ContextHarness {
   const workspaceIdentity = resolveRuntimeWorkspaceIdentity(input.workspacePath);
-  const sessionSearchTool = createSessionSearchTool({
-    runtimeWorkspacePath: input.workspacePath,
-    search: input.searchSessions
-  });
-  const memorySearchTool = createMemorySearchTool({ search: input.searchMemory, applicability: input.memoryApplicability });
+  const recallTool = createRecallTool({workspacePath: input.workspacePath, applicability: input.memoryApplicability,
+    searchSessions: input.searchSessions, searchMemory: input.searchMemory});
   const rememberTool = createRememberTool({
     remember: input.remember,
     applicability: input.memoryApplicability,
@@ -65,8 +62,7 @@ export function assembleContextHarness(input: {
   const allowedToolNames = new Set(input.allowedToolNames);
   const manifestAuthorizedTools = [
     ...input.baseTools.filter(tool => allowedToolNames.has(tool.name)),
-    ...(allowedToolNames.has(sessionSearchTool.name) ? [sessionSearchTool] : []),
-    ...(allowedToolNames.has(memorySearchTool.name) ? [memorySearchTool] : []),
+    ...(allowedToolNames.has(recallTool.name) ? [recallTool] : []),
     ...(allowedToolNames.has(rememberTool.name) ? [rememberTool] : []),
     ...(allowedToolNames.has(contextArtifactReadTool.name) ? [contextArtifactReadTool] : [])
   ];

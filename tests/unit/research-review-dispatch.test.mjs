@@ -1,3 +1,4 @@
+import {compileLegacyResearchManifest} from './fixtures/legacy-research-manifest.mjs';
 import assert from 'node:assert/strict';
 import {after, before, test} from 'node:test';
 import {createHash} from 'node:crypto';
@@ -16,7 +17,7 @@ function fixture() {
   const timestamp = '2026-11-05T00:00:00.000Z';
   // The test main process freezes the actual project tool manifest. No model
   // arguments provide this manifest, parent run or project association.
-  const manifest = api.compileRunCapabilityManifest({
+  const manifest = compileLegacyResearchManifest(api, {
     deleteFileApprovalMode: 'fully_automatic', mcpApprovalMode: 'fully_automatic', mcpServers: [],
     mode: 'chat', requestedCapabilities: {mcpServers: [], skills: []}, selfConfigAvailable: false,
     shellAllowedCommands: undefined, trustedHostAvailable: false, skills: [], workflowHint: null,
@@ -53,8 +54,8 @@ test('frozen-query grant binds exact parent, project, request domain and manifes
   const f = fixture();
   try {
     const reference = f.issue();
-    const row = f.agentDb.prepare('SELECT * FROM agent_research_dispatch_grants WHERE id=?').get(reference);
-    assert.equal(row.tool_name, toolName);
+    const row = f.agentDb.prepare('SELECT * FROM agent_operation_grants WHERE id=?').get(reference);
+    assert.equal(row.tool_protocol_version,2); assert.equal(row.operation,'review.search.start');
     assert.equal(row.request_hash, api.reviewSearchDispatchRequestHash(f.request));
     const grant = f.broker.consumeReviewSearchDispatch(reference, f.request);
     assert.equal(grant.runId, f.runId); assert.equal(grant.threadId, f.threadId);
@@ -79,7 +80,7 @@ test('every declared query/retry field and project must match before the one-sho
       {retryOf: 'prior-query', expectedRetrySnapshotHash: 'd'.repeat(64)}
     ]) {
       assert.throws(() => f.broker.consumeReviewSearchDispatch(reference, {...f.request, ...change}), /research_dispatch_request_mismatch/u);
-      assert.equal(f.agentDb.prepare('SELECT state FROM agent_research_dispatch_grants WHERE id=?').pluck().get(reference), 'issued');
+      assert.equal(f.agentDb.prepare('SELECT state FROM agent_operation_grants WHERE id=?').pluck().get(reference), 'issued');
     }
     api.assertReviewSearchDispatchGrant(f.broker.consumeReviewSearchDispatch(reference, f.request));
     assert.throws(() => f.issue({request: {...f.request, runId: f.runId}}));
@@ -117,8 +118,8 @@ test('expired, revoked, restarted, terminal and changed owner snapshots cannot a
       if (condition === 'thread') assert.throws(() => f.issue({threadId: 'invented'}), /research_dispatch_parent_not_active/u);
       else if (condition === 'missing-tool') assert.throws(() => f.issue({manifest: {...f.manifest, tools: []}}), /research_dispatch_capability_denied/u);
       else assert.throws(() => f.broker.consumeReviewSearchDispatch(reference, f.request), /research_dispatch_/u);
-      if (condition === 'expired') assert.equal(f.agentDb.prepare('SELECT state FROM agent_research_dispatch_grants WHERE id=?').pluck().get(reference), 'expired');
-      if (condition === 'revoked' || condition === 'restart') assert.equal(f.agentDb.prepare('SELECT state FROM agent_research_dispatch_grants WHERE id=?').pluck().get(reference), 'revoked');
+      if (condition === 'expired') assert.equal(f.agentDb.prepare('SELECT state FROM agent_operation_grants WHERE id=?').pluck().get(reference), 'expired');
+      if (condition === 'revoked' || condition === 'restart') assert.equal(f.agentDb.prepare('SELECT state FROM agent_operation_grants WHERE id=?').pluck().get(reference), 'revoked');
     } finally {f.close();}
   }
 });
@@ -135,7 +136,7 @@ test('valid parent manifests must explicitly grant the review tool in main scope
         snapshot: {...f.snapshot, capabilityManifest: manifest}});
       f.agentDb.prepare('UPDATE agent_runs SET snapshot_json=? WHERE id=?').run(JSON.stringify(snapshot), f.runId);
       assert.throws(() => f.issue({manifest}), /research_dispatch_capability_denied/u);
-      assert.equal(f.agentDb.prepare('SELECT count(*) FROM agent_research_dispatch_grants').pluck().get(), 0);
+      assert.equal(f.agentDb.prepare('SELECT count(*) FROM agent_operation_grants').pluck().get(), 0);
     } finally {f.close();}
   }
 });

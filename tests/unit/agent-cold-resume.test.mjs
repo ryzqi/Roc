@@ -227,6 +227,14 @@ function streamedResponse(text) {
   return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: ${JSON.stringify(usage)}\n\ndata: [DONE]\n\n`,
     {headers:{'content-type':'text/event-stream'}});
 }
+function streamedToolResponse(name, args, id) {
+  const chunk = {id:randomUUID(),object:'chat.completion.chunk',created:0,model:'resume-fixture',
+    choices:[{index:0,delta:{role:'assistant',tool_calls:[{index:0,id,type:'function',
+      function:{name,arguments:JSON.stringify(args)}}]},finish_reason:'tool_calls'}]};
+  const usage = {...chunk,choices:[],usage:{prompt_tokens:10,completion_tokens:5,total_tokens:15}};
+  return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: ${JSON.stringify(usage)}\n\ndata: [DONE]\n\n`,
+    {headers:{'content-type':'text/event-stream'}});
+}
 function waitForCompletion(fixture) {
   const terminal=Promise.withResolvers();
   fixture.eventBus.subscribe('agent.run.completed',event=>terminal.resolve(event.payload));
@@ -615,6 +623,7 @@ for (const decision of [
     execute(input) {
       received.push(input.resumePayload);
       const interrupts=received.length===1 ? [{interruptId:'gate',payload:{kind:'approval',request:{
+        toolProtocolVersion:2,operation:'research.gate.review',
         actionRequests:[{name:'research_approve_gate',args:{stage:'discovery'}}],
         reviewConfigs:[{actionName:'research_approve_gate',allowedDecisions:['approve','reject','revise']}]
       }}}] : [{interruptId:'question',payload:{kind:'question',question:'Continue?'}}];
@@ -649,7 +658,8 @@ for (const decision of [
 
 for (const action of ['resume', 'cancel', 'retain approval on shutdown']) test(`reopened pending approval is discoverable and can ${action}`, {timeout:10000}, async()=>{
   const file=join(directory,`pending-approval-${action}.db`);
-  const payload={kind:'approval',request:{actionRequests:[{name:'research_approve_gate',args:{stage:'discovery'}}],
+  const payload={kind:'approval',request:{toolProtocolVersion:2,operation:'research.gate.review',
+    actionRequests:[{name:'research_approve_gate',args:{stage:'discovery'}}],
     reviewConfigs:[{actionName:'research_approve_gate',allowedDecisions:['approve','reject']}]}};
   const interrupts=[{interruptId:'cold-gate',payload}];
   const checkpointReader={hasCheckpoint:()=>true,readPendingInterrupts:()=>interrupts};
@@ -785,6 +795,7 @@ test('network retry preserves an unconsumed approval resume and continues the sa
     reviewedArtifactVersions:[{artifactId:'review-artifact',version:'b'.repeat(64)}]};
   const resumePayload={'network-gate':{decisions:[decision]}};
   const interrupts=[{interruptId:'network-gate',payload:{kind:'approval',request:{
+    toolProtocolVersion:2,operation:'tool.review',
     actionRequests:[{name:'resume_retry_gate',args:{}}],
     reviewConfigs:[{actionName:'resume_retry_gate',allowedDecisions:['approve','reject']}]
   }}}];
@@ -865,11 +876,15 @@ for (const rescue of [false, true]) test(`production harness rejects ${rescue ? 
   writeFileSync(path, 'unchanged');
   const {manifestHash:_manifestHash,...compiled} = api.compileRunCapabilityManifest({mode:'chat',deleteFileApprovalMode:'default',mcpApprovalMode:'default',
     mcpServers:[],skills:[],workflowHint:null,requestedCapabilities:{mcpServers:[],skills:[]}}).manifest;
-  const base = {...compiled,tools:compiled.tools.filter(item=>['write_file','read_file'].includes(item.modelVisibleName))};
+  const base = {...compiled,tools:compiled.tools.filter(item=>['select_tools','write_file','read_file'].includes(item.modelVisibleName))};
   const manifest = {...base,manifestHash:api.createRunCapabilityManifestHash(base)};
   const requests=[];
   const fixture=open(':memory:',async(_url,init)=>{
-    const body=JSON.parse(init.body);requests.push(body);
+    const body=JSON.parse(init.body);
+    if (!body.tools.some(item => item.function.name === 'write_file')) {
+      return streamedToolResponse('select_tools',{group:'authoring'},'select-authoring');
+    }
+    requests.push(body);
     assert.ok(requests.length<=3,'one correction and one final answer only');
     const index=requests.length, truncated=index===1, final=index===3;
     if(index===2) {
@@ -900,7 +915,7 @@ for (const rescue of [false, true]) test(`production harness rejects ${rescue ? 
     assert.deepEqual(effects,[{tool_call_id:'write-2',status:'succeeded'}]);
     assert.deepEqual(readRootCheckpoint(fixture.db).rocOutputCorrection,{runId:started.runId,attempts:1});
     const calls=fixture.db.prepare("SELECT state FROM agent_calls WHERE kind='model'").all();
-    assert.deepEqual(calls.map(call=>call.state),['settled','settled','settled'],'rejected model usage must remain accounted');
+    assert.deepEqual(calls.map(call=>call.state),['settled','settled','settled','settled'],'group selection and rejected model usage must remain accounted');
   } finally {await fixture.close();}
 });
 
@@ -912,7 +927,7 @@ test('declarative subagent sees only scoped tools and resumes approval without i
     workflowHint: null, requestedCapabilities: {mcpServers: [], skills: []}
   }).manifest;
   const base = {...compiled, tools: compiled.tools.filter(tool =>
-    ['task', 'read_file', 'write_file'].includes(tool.modelVisibleName)
+    ['select_tools', 'task', 'read_file', 'write_file'].includes(tool.modelVisibleName)
   ).map(tool => {
     if (tool.modelVisibleName === 'read_file') {
       return {...tool, approvalPolicy: {kind: 'required', allowedDecisions: ['approve', 'reject']}};
@@ -926,18 +941,19 @@ test('declarative subagent sees only scoped tools and resumes approval without i
     requests.push(body);
     const index = requests.length;
     const names = body.tools.map(tool => tool.function.name);
-    if (index === 2 || index === 3) {
+    if (index === 1) return streamedToolResponse('select_tools',{group:'delegate'},'select-delegate');
+    if (index === 3 || index === 4) {
       assert.deepEqual(names, ['read_file']);
       assert.doesNotMatch(JSON.stringify(body.messages), /parent-only reference/);
       assert.match(JSON.stringify(body.messages), /Read the delegated file/);
     }
-    if (index === 3) {
+    if (index === 4) {
       assert.match(body.messages.find(message => message.tool_call_id === 'child-read')?.content, /isolated evidence/);
       return streamedResponse('Read the requested evidence.');
     }
-    if (index === 4) return streamedResponse('Delegation complete.');
-    assert.ok(index <= 2);
-    const call = index === 1
+    if (index === 5) return streamedResponse('Delegation complete.');
+    assert.ok(index <= 3);
+    const call = index === 2
       ? {id: 'delegate', name: 'task', args: {description: 'Read the delegated file', subagent_type: 'general-purpose'}}
       : {id: 'child-read', name: 'read_file', args: {file_path: '/workspace/evidence.txt'}};
     const chunk = {id: `delegation-${index}`, object: 'chat.completion.chunk', created: 0, model: 'resume-fixture',
@@ -956,14 +972,14 @@ test('declarative subagent sees only scoped tools and resumes approval without i
     const started = await fixture.runtime.startRun({input: 'Delegate. parent-only reference', mode: 'chat',
       taskSource: 'workbench', workspacePath: workspace, enabledCapabilities: {mcpServers: [], skills: []}});
     await Promise.race([interrupted.promise, done.then(result => assert.fail(`Child read did not pause: ${result.assistantMessage}`))]);
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 3);
     const [approval] = new api.RocSqliteCheckpointer(fixture.db).readPendingInterrupts(started.threadId);
     assert.ok(approval);
     await fixture.runtime.activeRunLifecycle.pendingRuns.get(started.runId);
     await fixture.runtime.resumeRun({kind: 'approval', ...started, interruptId: approval.interruptId,
       decisions: [{type: 'approve'}]});
     assert.equal((await done).assistantMessage, 'Delegation complete.');
-    assert.equal(requests.length, 4);
+    assert.equal(requests.length, 5);
     assert.deepEqual(fixture.db.prepare("SELECT state FROM agent_calls WHERE kind = 'child'").all(), [{state: 'settled'}]);
   } finally {
     await fixture.close();
@@ -976,13 +992,19 @@ test('real graph replays a reconciled write from the checkpoint before tool comp
   const path=join(workspace,'result.txt'),snapshotPath=join(root,'crashed.db');
   const {manifestHash:_manifestHash,...compiled}=api.compileRunCapabilityManifest({mode:'chat',deleteFileApprovalMode:'default',
     mcpApprovalMode:'default',mcpServers:[],skills:[],workflowHint:null,requestedCapabilities:{mcpServers:[],skills:[]}}).manifest;
-  const base={...compiled,tools:compiled.tools.filter(item=>['write_file','read_file'].includes(item.modelVisibleName))};
+  const base={...compiled,tools:compiled.tools.filter(item=>['select_tools','write_file','read_file'].includes(item.modelVisibleName))};
   const manifest={...base,manifestHash:api.createRunCapabilityManifestHash(base)};
   const captured=Promise.withResolvers();
   let first,reopened,initialRequests=0,completedWrites=0;
   try {
-    first=open(join(root,'before.db'),async()=>{
-      assert.equal(++initialRequests,1,'the original graph must stop at the captured write boundary');
+    first=open(join(root,'before.db'),async(_url,init)=>{
+      const request=JSON.parse(init.body);
+      ++initialRequests;
+      if (!request.tools.some(item => item.function.name === 'write_file')) {
+        assert.equal(initialRequests,1);
+        return streamedToolResponse('select_tools',{group:'authoring'},'select-before-write');
+      }
+      assert.equal(initialRequests,2,'the original graph must stop at the captured write boundary after group selection');
       const chunk={id:'before-effect-crash',object:'chat.completion.chunk',created:0,model:'resume-fixture',choices:[{
         index:0,delta:{role:'assistant',tool_calls:[{index:0,id:'write-once',type:'function',function:{name:'write_file',
           arguments:JSON.stringify({file_path:'/workspace/result.txt',content:'written once'})}}]},finish_reason:'tool_calls'}]};
@@ -1048,7 +1070,7 @@ test('real graph replays a reconciled write from the checkpoint before tool comp
     await reopened.runtime.resumeRun({kind:'checkpoint',...started});
     await done;
     assert.deepEqual(executions,['replay']);
-    assert.equal(requests.length,1);assert.equal(initialRequests,1);assert.equal(completedWrites,1);
+    assert.equal(requests.length,1);assert.equal(initialRequests,2);assert.equal(completedWrites,1);
     const current=statSync(path);
     assert.deepEqual([current.ino,current.size,current.mtimeMs,current.ctimeMs],
       [published.ino,published.size,published.mtimeMs,published.ctimeMs]);
@@ -1075,7 +1097,7 @@ for (const ownerAvailable of [true, false]) test(ownerAvailable ?
       mode:'chat', deleteFileApprovalMode:'default', mcpApprovalMode:'default',
       mcpServers:[], skills:[], workflowHint:null, requestedCapabilities:{mcpServers:[], skills:[]}
     }).manifest;
-    const base = {...compiled, tools:compiled.tools.filter(item => ['read_file','edit_file'].includes(item.modelVisibleName))};
+    const base = {...compiled, tools:compiled.tools.filter(item => ['select_tools','read_file','edit_file'].includes(item.modelVisibleName))};
     const manifest = {...base, manifestHash:api.createRunCapabilityManifestHash(base)};
     const input = 'Replace every x in example.txt with xx exactly once.';
     const toolReply = (name, args, id) => new Response(
@@ -1084,13 +1106,14 @@ for (const ownerAvailable of [true, false]) test(ownerAvailable ?
           function:{name,arguments:JSON.stringify(args)}}]},finish_reason:'tool_calls'}]})+'\n\ndata: [DONE]\n\n',
       {headers:{'content-type':'text/event-stream'}});
     const edit = id => toolReply('edit_file',
-      {file_path:'/workspace/example.txt',old_string:'x',new_string:'xx',replace_all:true},id);
+      {file_path:'/workspace/example.txt',edits:[{old_string:'x',new_string:'xx',replace_all:true}]},id);
     const requests = [], recoveries = [];
     const fixture = open(':memory:', async (_url, init) => {
       const {messages} = JSON.parse(init.body); requests.push(messages);
       if (requests.length === 1) return toolReply('read_file',{file_path:'/workspace/example.txt'},'read-first');
-      if (requests.length === 2) return edit('edit-first');
-      if (requests.length === 3) {
+      if (requests.length === 2) return toolReply('select_tools',{group:'authoring'},'select-edit');
+      if (requests.length === 3) return edit('edit-first');
+      if (requests.length === 4) {
         assert.equal(readFileSync(path,'utf8'),'xx');
         if (!ownerAvailable) {
           const latest = fixture.db.prepare(`SELECT checkpoint_id, metadata_blob FROM langgraph_checkpoints
@@ -1103,7 +1126,7 @@ for (const ownerAvailable of [true, false]) test(ownerAvailable ?
         return new Response('{"error":{"message":"temporary","type":"server_error"}}',
           {status:503,headers:{'content-type':'application/json'}});
       }
-      if (requests.length === 4 && messages.filter(m => m.role === 'user' && m.content === input).length > 1) {
+      if (requests.length === 5 && messages.filter(m => m.role === 'user' && m.content === input).length > 1) {
         return edit('unwanted-second-edit');
       }
       return streamedResponse('Saved once.');
@@ -1120,10 +1143,10 @@ for (const ownerAvailable of [true, false]) test(ownerAvailable ?
       assert.equal(readFileSync(path,'utf8'),'xx');
       assert.deepEqual(fixture.db.prepare("SELECT tool_call_id, status FROM agent_tool_effects WHERE run_id=?").all(started.runId),
         [{tool_call_id:'edit-first',status:'succeeded'}]);
-      assert.equal(requests.length,ownerAvailable ? 4 : 3);
+      assert.equal(requests.length,ownerAvailable ? 5 : 4);
       if (ownerAvailable) {
-        assert.ok(requests[3].some(m => m.role === 'tool' && m.tool_call_id === 'edit-first'));
-        assert.equal(requests[3].filter(m => m.role === 'user' && m.content === input).length,1);
+        assert.ok(requests[4].some(m => m.role === 'tool' && m.tool_call_id === 'edit-first'));
+        assert.equal(requests[4].filter(m => m.role === 'user' && m.content === input).length,1);
         assert.equal(recoveries[0].resetOutput,true);
       } else assert.equal(recoveries.length,0);
     } finally {await fixture.close();}

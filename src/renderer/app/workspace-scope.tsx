@@ -43,6 +43,8 @@ export type AdoptAcceptedRun = (input: {
   projectId: string; workspacePath: string; receipt: ChatStartRunResult;
 }) => void;
 
+export type ProvideAssistantContext = (input: {projectId: string; text: string}) => void;
+
 export type WorkspaceScope = {
   client: RocClient;
   projectId: string | null;
@@ -87,6 +89,7 @@ export type WorkspaceScope = {
   openTasks: (taskId?: string) => void;
   /** Open the current project's composer without starting a run. */
   openAssistant: () => void;
+  provideAssistantContext?: ProvideAssistantContext;
   adoptAcceptedRun: AdoptAcceptedRun;
   openReviewInspector: OpenReviewInspector;
   openArtifact: OpenResearchArtifact;
@@ -95,6 +98,12 @@ export type WorkspaceScope = {
 const WorkspaceScopeContext = createContext<WorkspaceScope | null>(null);
 
 export const WorkspaceScopeProvider = WorkspaceScopeContext.Provider;
+
+/** 独立对象面板可只读展示；只有项目外壳提供助手交接能力。 */
+export function useAssistantContextHandoff(): {projectId: string | null; provide: ProvideAssistantContext | undefined} {
+  const scope = useContext(WorkspaceScopeContext);
+  return {projectId: scope?.projectId ?? null, provide: scope?.provideAssistantContext};
+}
 
 /**
  * Throws rather than returning null: a view rendered outside a project scope is a

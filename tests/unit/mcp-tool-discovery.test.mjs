@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import {frozenV1SourcePlugin} from '../../evaluation/lib/tool-exposure/frozen-v1-source.mjs';
 import { ChatOpenAI } from '@langchain/openai';
 import { Command, MemorySaver } from '@langchain/langgraph';
 import { createDeepAgent } from 'deepagents';
@@ -28,9 +29,9 @@ before(async () => {
     `, resolveDir: process.cwd() },
     outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent',
     // Exercise the real loader without widening the production API.
-    plugins: [{ name: 'mcp-binding-fixture', setup(builder) {
+    plugins: [frozenV1SourcePlugin(), { name: 'mcp-binding-fixture', setup(builder) {
       builder.onLoad({ filter: /[\\/]run-harness\.ts$/ }, ({ path }) => ({
-        contents: readFileSync(path, 'utf8') + '\nexport { loadSelectedMcpTools };\n',
+        contents: `${readFileSync(path, 'utf8')}\nexport { loadSelectedMcpTools };\n`,
         loader: 'ts', resolveDir: dirname(path)
       }));
     } }]
@@ -212,7 +213,7 @@ test('unified discovery ranks builtin and MCP tools without connecting or invoki
   const f = fixture();
   const catalog = mixedCatalog(f), before = JSON.stringify(catalog);
   const discovery = api.createToolDiscovery();
-  const result = await api.searchToolCards(catalog, discovery, constraints(catalog), { query: 'local_lookup paper_lookup', topK: 2 });
+  const result = await api.searchToolCards(catalog, discovery, constraints(catalog), { query: 'local_lookup mcp:fixture:paper_lookup', topK: 2 });
   assert.deepEqual(new Set(result.cards.map(card => card.id)), new Set(['builtin:local_lookup', 'mcp:fixture:paper_lookup']));
   assert.ok(result.matches.every(match => match.scores.exactName === 1));
   assert.deepEqual(result.dense, { status: 'not_used', reason: 'exact_name' });
@@ -221,7 +222,7 @@ test('unified discovery ranks builtin and MCP tools without connecting or invoki
   assert.equal(mcp.parameterSummary.parameters[0].name, 'query');
   assert.equal(mcp.parameterSummary.parameters[0].description, null);
   assert.equal(mcp.approvalPolicy.kind, 'required');
-  const byRuntimeName = await api.searchToolCards(catalog, discovery, constraints(catalog), { query: 'fixture_paper_lookup' });
+  const byRuntimeName = await api.searchToolCards(catalog, discovery, constraints(catalog), { query: f.tool.name });
   assert.equal(byRuntimeName.cards[0].id, mcp.id);
   for (const narrowed of [
     { ...constraints(catalog), allowedCanonicalIds: ['builtin:local_lookup', 'mcp:unselected:paper_lookup'] },
@@ -242,16 +243,17 @@ test('the real runtime loader binds only the frozen server and preserves authori
   const capabilities = { invoke: async (name, request) => { requests.push({ name, request }); return [outside.tool, f.tool]; } };
   const signal = new AbortController().signal;
   const loaded = await api.loadSelectedMcpTools(capabilities, manifest, 'run-offline', signal);
-  assert.deepEqual(loaded.map(tool => tool.name), ['paper_lookup']);
+  assert.deepEqual(loaded.map(tool => tool.name), [f.tool.name]);
   assert.equal(loaded[0], f.tool);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].name, 'mcp.tools.get');
   assert.deepEqual(requests[0].request.servers, manifest.mcpServers);
   assert.equal(requests[0].request.signal, signal);
   const policy = api.createEffectiveToolPolicy(manifest, 'main', 'plan');
-  const catalog = policy.bindRuntimeTools(loaded);
-  const result = await api.searchToolCards(catalog, api.createToolDiscovery(), constraints(catalog), { query: 'paper_lookup' });
-  assert.equal(result.cards[0].name, 'paper_lookup');
+  policy.bindRuntimeTools(loaded);
+  const catalog = api.createToolCatalog({tools: manifest.tools.filter(tool => loaded.some(runtime => runtime.name === tool.modelVisibleName))}, loaded);
+  const result = await api.searchToolCards(catalog, api.createToolDiscovery(), constraints(catalog), { query: f.tool.name });
+  assert.equal(result.cards[0].name, f.tool.name);
   assert.equal(result.cards[0].mcpContract.runtimeToolName, 'fixture_paper_lookup');
   assert.equal(requests.length, 1, 'catalog search must not discover or connect a server');
   const guard = api.createToolProtocolMiddleware({ policy, boundToolNames: [...loaded.map(tool => tool.name), outside.tool.name] });
@@ -294,10 +296,11 @@ test('output metadata is immutable before the first runtime binding and matches 
     const { manifest } = manifestFor(f);
     const tools = await api.loadSelectedMcpTools({ invoke: async () => [f.tool] }, manifest, 'output-drift', new AbortController().signal);
     const policy = api.createEffectiveToolPolicy(manifest, 'main', 'plan');
-    const catalog = policy.bindRuntimeTools(tools);
+    const observations = new Map(policy.bindRuntimeTools(tools));
+    const catalog = api.createToolCatalog({tools: manifest.tools.filter(tool => tools.some(runtime => runtime.name === tool.modelVisibleName))}, tools);
     const original = catalog.descriptors.find(tool => tool.provenance.kind === 'mcp');
     assert.deepEqual(original.outputContract.schema.properties.answer.enum, [hostile]);
-    assert.equal(policy.bindRuntimeTools(tools).catalogVersion, catalog.catalogVersion);
+    assert.deepEqual(policy.bindRuntimeTools(tools), observations);
     assert.equal(f.tool.metadata.mcpContract.schemaHash, f.contract.schemaHash);
     f.setResult({ content: [{ type: 'text', text: 'provider-only' }], structuredContent: { answer: 'provider-only' } });
     await assert.rejects(f.tool.invoke(invocation(f.tool)), /mcp_tool_output_invalid/);
@@ -320,7 +323,8 @@ test('a local stdio fixture flows through authorized loading, catalog discovery 
       mcpServers: [server], requestedCapabilities: { mcpServers: ['receipt'], skills: [] }, skills: [], workflowHint: null });
     const manifest = api.bindMcpToolContracts(compiled.manifest, tools.map(api.readMcpToolContractMetadata));
     const loaded = await api.loadSelectedMcpTools({ invoke: async () => tools }, manifest, 'stdio-offline', signal);
-    const catalog = api.createEffectiveToolPolicy(manifest, 'main', 'plan').bindRuntimeTools(loaded);
+    api.createEffectiveToolPolicy(manifest, 'main', 'plan').bindRuntimeTools(loaded);
+    const catalog = api.createToolCatalog({tools: manifest.tools.filter(tool => loaded.some(runtime => runtime.name === tool.modelVisibleName))}, loaded);
     const before = readFileSync(receiptPath, 'utf8');
     const result = await api.searchToolCards(catalog, api.createToolDiscovery(), constraints(catalog), { query: 'query' });
     assert.deepEqual(result.cards.map(card => card.id), ['mcp:receipt:query']);
@@ -333,14 +337,13 @@ test('a local stdio fixture flows through authorized loading, catalog discovery 
   } finally { await adapter.close(); }
 });
 
-for (const decision of ['approve', 'reject']) test(`real tool_search exposes MCP schema before the DeepAgents approval interrupt and ${decision} resume`, async () => {
-  const f = fixture(), compiled = manifestFor(f), requests = [];
+for (const decision of ['approve', 'reject']) test(`real select_tools exposes the frozen MCP group before the DeepAgents approval interrupt and ${decision} resume`, async () => {
+  const f = fixture(), compiled = manifestFor(f, {mode: 'run'}), requests = [];
   const loaded = await api.loadSelectedMcpTools({ invoke: async () => [f.tool] }, compiled.manifest, decision, new AbortController().signal);
-  const policy = api.createEffectiveToolPolicy(compiled.manifest, 'main', 'plan');
-  const search = policy.createSearchTool();
+  const policy = api.createEffectiveToolPolicy(compiled.manifest, 'main', 'run');
+  const search = policy.createSelectToolsTool();
   assert.ok(search);
   const tools = [search, ...loaded];
-  policy.bindRuntimeTools(tools);
   const model = new ChatOpenAI({ model: 'offline', apiKey: 'offline', streaming: false, maxRetries: 0,
     configuration: { baseURL: 'http://offline.invalid/v1', fetch: async (_url, init) => {
       const body = JSON.parse(String(init.body));
@@ -348,25 +351,22 @@ for (const decision of ['approve', 'reject']) test(`real tool_search exposes MCP
       assert.ok(requests.length <= 3, 'unexpected model retry');
       let message = { role: 'assistant', content: 'done' };
       if (requests.length === 1) {
-        assert.ok(body.tools.some(tool => tool.function.name === 'tool_search'));
-        assert.equal(body.tools.some(tool => tool.function.name === 'paper_lookup'), false);
+        assert.ok(body.tools.some(tool => tool.function.name === 'select_tools'));
+        assert.equal(body.tools.some(tool => tool.function.name === f.tool.name), false);
         message = { role: 'assistant', content: '', tool_calls: [{ id: 'fixture-search', type: 'function',
-          function: { name: 'tool_search', arguments: JSON.stringify({ query: 'fixture_paper_lookup', topK: 1 }) } }] };
+          function: { name: 'select_tools', arguments: JSON.stringify({group: 'mcp:fixture'}) } }] };
       } else if (requests.length === 2) {
         const result = body.messages.find(message => message.role === 'tool' && message.tool_call_id === 'fixture-search');
-        assert.ok(result, 'the model must receive the actual tool_search result');
-        const found = JSON.parse(result.content);
-        assert.deepEqual(found.selectedIds, ['mcp:fixture:paper_lookup']);
-        assert.equal(found.cards[0].id, 'mcp:fixture:paper_lookup');
-        assert.deepEqual(found.cards[0].source, { kind: 'mcp', serverId: 'fixture' });
-        assert.equal(found.cards[0].inputSchema, undefined);
-        const definition = body.tools.find(tool => tool.function.name === 'paper_lookup');
-        assert.ok(definition, 'discovery must expose the MCP schema on the next model turn');
+        assert.ok(result, 'the model must receive the actual select_tools result');
+        assert.match(result.content, /已选择 mcp:fixture/u);
+        assert.match(result.content, /不增加权限或批准/u);
+        const definition = body.tools.find(tool => tool.function.name === f.tool.name);
+        assert.ok(definition, 'the selected frozen MCP group must expose its schema on the next model turn');
         assert.deepEqual(definition.function.parameters.properties.query.enum, ['paper']);
         assert.equal(definition.function.parameters.additionalProperties, false);
         assert.equal(f.calls.length, 0, 'discovery cannot execute the MCP tool');
         message = { role: 'assistant', content: '', tool_calls: [{ id: 'fixture-call', type: 'function',
-          function: { name: 'paper_lookup', arguments: '{"query":"paper"}' } }] };
+          function: { name: f.tool.name, arguments: '{"query":"paper"}' } }] };
       }
       return new Response(JSON.stringify({ id: `offline-${requests.length}`, object: 'chat.completion', created: 0, model: 'offline',
         choices: [{ index: 0, finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }] }),
@@ -380,7 +380,7 @@ for (const decision of ['approve', 'reject']) test(`real tool_search exposes MCP
   assert.ok(paused.__interrupt__?.length);
   assert.equal(f.calls.length, 0);
   assert.equal(requests.length, 2);
-  assert.equal(policy.contracts.get('paper_lookup').approvalPolicy.kind, 'required');
+  assert.equal(policy.contracts.get(f.tool.name).approvalPolicy.kind, 'required');
   const completed = await graph.invoke(new Command({ resume: { decisions: [{ type: decision }] } }), config);
   assert.equal(f.calls.length, decision === 'approve' ? 1 : 0);
   assert.equal(completed.messages.at(-1).content, 'done');

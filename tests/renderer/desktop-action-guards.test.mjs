@@ -72,7 +72,9 @@ before(async () => {
       const [policy, setPolicy] = useState('all');
       window.setApprovalActive = setActive;
       window.setApprovalPolicy = setPolicy;
-      const approval = name => ({kind: 'approval', interruptId: name, actionRequests: [{name, args: {goal: 'Review draft'}}],
+      const approval = name => ({kind: 'approval', toolProtocolVersion: 2,
+        operation: name === 'update_background_task' ? 'background.task.update' : 'tool.review',
+        interruptId: name, actionRequests: [{name, args: {goal: 'Review draft'}}],
         reviewConfigs: policy === 'missing' ? [] : [{actionName: name, allowedDecisions:
           policy === 'all' || policy === 'mixed' ? ['approve', 'reject', 'edit'] : [policy]}]});
       const generic = approval('write_file');

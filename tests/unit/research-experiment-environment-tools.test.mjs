@@ -30,10 +30,10 @@ function tools(f, capabilities = { async invoke(name, request) {
   return Object.fromEntries(createResearchTestRoleTools(api, {
     run: f.run, context: f.repository.runs.getContext(f.run.id), repository: f.repository,
     capabilities, signal
-  }).map(tool => [tool.name, tool]));
+  }, api.createLegacyExperimentReadTools).map(tool => [tool.name, tool]));
 }
 
-test('experiment role lists only its project environments without preparing and returns newest identities first', async () => {
+test('historical inspection lists only its project environments without restoring V2 model tools', async () => {
   const f = createResearchFixture(api, 'experiment');
   const other = createResearchFixture(api, 'figure', '/tmp/foreign-environment-tools');
   try {

@@ -1,0 +1,75 @@
+import assert from 'node:assert/strict';
+import {mkdir, writeFile, cp} from 'node:fs/promises';
+import {resolve, join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {prepareFulltextFixture, fulltextToolNames} from '../../../scripts/verify-agent-literature-fulltext.mjs';
+
+const artifacts = resolve(process.argv[2]);
+await mkdir(artifacts, {recursive: true});
+const checks = [];
+const fixture = await prepareFulltextFixture({configureEmbedding: false});
+try {
+  await fixture.start();
+  const initial = await fixture.invoke('fixture.inspect');
+  const projectId = initial.projectId;
+  const host = async (method, request, windowId = 41) => fixture.invoke('fixture.host', {method: `research.${method}`, request, windowId});
+  const unwrap = result => {assert.equal(result.ok, true, JSON.stringify(result)); return result.data;};
+  const wait = async predicate => {
+    const deadline = Date.now() + 30000;
+    do {
+      const state = await fixture.invoke('fixture.inspect');
+      if (predicate(state)) return state;
+      await delay(50);
+    } while (Date.now() < deadline);
+    throw new Error('literature_host_controls_timeout');
+  };
+  const search = unwrap(await host('searchLiterature', {projectId, query: 'Synthetic secure agents', sources: ['openalex'], limit: 4, maxPages: 1}));
+  const candidate = search.candidates.find(item => item.record.doi === '10.5555/roc-fulltext-1');
+  assert(candidate);
+  const request = {projectId, requestId: 'host-processing-first', entries: [{kind: 'candidate', searchId: search.searchId, candidateId: candidate.candidateId}]};
+  const imported = unwrap(await host('addLiterature', request));
+  const replay = unwrap(await host('addLiterature', request));
+  assert.equal(replay.operationId, imported.operationId);
+  checks.push('trusted host search/import retries reuse one operation');
+  const blocked = await wait(state => state.jobs[0]?.status === 'blocked' && state.jobs[0].stage === 'index');
+  const job = blocked.jobs[0];
+  const parseId = blocked.documents[0].document.currentParseId;
+  const reference = {projectId, jobId: job.id, generation: job.generation};
+  const foreign = await host('cancelAcquisition', {...reference, projectId: 'foreign-project'});
+  assert.equal(foreign.ok, false);
+  assert.equal((await fixture.invoke('fixture.inspect')).jobs[0].status, 'blocked');
+  checks.push('foreign project cannot cancel an actual persisted task');
+  const cancelled = unwrap(await host('cancelAcquisition', reference));
+  assert.equal(cancelled.status, 'cancelled');
+  assert.equal(cancelled.generation, job.generation);
+  const status = await fixture.invoke(fulltextToolNames.status, {processing: {libraryItemId: job.libraryItemId}});
+  assert.equal(status.processing.jobs[0].status, 'cancelled');
+  checks.push('host cancels exact generation and model status reports authoritative cancellation');
+  const stale = await host('retryAcquisition', {...reference, generation: 'stale-generation'});
+  assert.equal(stale.ok, false);
+  assert.equal((await fixture.invoke('fixture.inspect')).jobs[0].status, 'cancelled');
+  checks.push('stale generation retry leaves task unchanged');
+  const retried = unwrap(await host('retryAcquisition', reference));
+  assert.notEqual(retried.generation, job.generation);
+  assert.equal(retried.id, job.id);
+  assert.equal((await host('cancelAcquisition', reference)).ok, false);
+  checks.push('retry starts new generation; old cancellation cannot cancel it');
+  await fixture.invoke('fixture.enableEmbedding');
+  const ready = await wait(state => state.jobs[0]?.status === 'ready' && state.documents[0]?.allLeafVectors);
+  assert.equal(ready.documents[0].document.currentParseId, parseId);
+  assert.equal(ready.counters.downloads, 1);
+  assert.equal(ready.counters.parses, 1);
+  assert.deepEqual(ready.unexpectedRequests, []);
+  assert.deepEqual(ready.foreignKeys, []);
+  const readback = await fixture.invoke(fulltextToolNames.status, {processing: {libraryItemId: job.libraryItemId}});
+  assert.equal(readback.processing.jobs[0].status, 'ready');
+  assert.equal(readback.processing.jobs[0].generation, retried.generation);
+  checks.push('new generation finishes indexing/Wiki without another PDF or parse; model reads final receipt');
+  await fixture.invoke('fixture.backup', {path: join(artifacts, 'research.sqlite')});
+  await cp(join(fixture.root, 'workspace'), join(artifacts, 'workspace'), {recursive: true});
+  await writeFile(join(artifacts, 'result.json'), JSON.stringify({status: 'Verified passing', checks, ready, runtime: initial.runtime}, null, 2));
+  console.log(JSON.stringify({status: 'Verified passing', checks}, null, 2));
+} catch (error) {
+  await writeFile(join(artifacts, 'failure.json'), JSON.stringify({status: 'Changed, unverified', checks, error: String(error), stack: error.stack}, null, 2));
+  throw error;
+} finally {await fixture.close();}

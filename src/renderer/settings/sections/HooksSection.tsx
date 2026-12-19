@@ -79,6 +79,9 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
   const [jsonEdit, setJsonEdit] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null), errorId = useId();
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [report, setReport] = useState<string | null>(null);
+  const inspection = useAsyncAction(() => store.client.api.settings.inspect(), {label: '检查设置'});
+  const dryRun = useAsyncAction((handlerId: string) => store.client.api.settings.dryRunHook({handlerId}), {label: '试运行 Hook'});
 
   const trust = useAsyncAction(
     (input: { handlerId: string; hash: string }) => trustHook(store.client, input),
@@ -93,7 +96,7 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
     setJsonError(null);
   };
   const requestTransition = useSettingsEditorTransition();
-  useTransientSettingsEditor({ label: 'Hooks JSON', dirty, busy: trust.pending, discard: discardJson });
+  useTransientSettingsEditor({ label: 'Hooks JSON', dirty, busy: trust.pending || dryRun.pending, discard: discardJson });
 
   if (draft === null || snapshot === null) {
     return <FormNote testId="settings-hooks-unavailable">Hooks 配置尚未读取完成。</FormNote>;
@@ -125,6 +128,14 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
         <KeyValueRow label="配置文件" value={snapshot.configPath} testId="settings-hooks-path" />
         <KeyValueRow label="存在" value={snapshot.exists ? '是' : '否'} testId="settings-hooks-exists" />
       </dl>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" data-testid="settings-hooks-inspect" className={formSecondaryButtonClass}
+          disabled={inspection.pending || dryRun.pending} onClick={() => {
+            void inspection.run().then(result => {if (result.ok) setReport(result.data);});
+          }}>{inspection.pending ? '检查中…' : '检查设置'}</button>
+      </div>
+      {inspection.error === null && dryRun.error === null ? null : <FormNote tone="warn" testId="settings-hooks-host-error">{dryRun.error ?? inspection.error}</FormNote>}
+      {report === null ? null : <pre data-testid="settings-hooks-report" dir="ltr" className="max-h-56 select-text overflow-auto whitespace-pre-wrap break-words font-mono text-[length:var(--font-meta-size)] leading-6">{report}</pre>}
 
       {snapshot.validationErrors.length === 0 ? null : (
         <FormNote tone="warn" testId="settings-hooks-validation-errors">
@@ -199,6 +210,12 @@ export function HooksSection({ store }: { store: SettingsStore }): React.JSX.Ele
                   信任这条 hook
                 </button>
               ) : null}
+              <button type="button" data-testid={`settings-hook-dry-run-${handler.id}`} className={formSecondaryButtonClass}
+                title={dirty || store.dirtySections.has('hooks') ? '请先保存 Hook 配置' : '试运行已保存的 Hook'}
+                disabled={dryRun.pending || trust.pending || store.save.pending || dirty || store.dirtySections.has('hooks')}
+                onClick={() => {void dryRun.run(handler.id).then(result => {if (result.ok) setReport(result.data);});}}>
+                {dryRun.pending ? '等待确认或运行中…' : '试运行'}
+              </button>
               {handler.lastRun === null ? null : (
                 <span className="text-ink-muted text-[length:var(--font-micro-size)]">
                   最近运行：{handler.lastRun.status}

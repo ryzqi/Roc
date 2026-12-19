@@ -1,5 +1,6 @@
 // Local host-side benchmark. The embeddings below are simulated, not a model evaluation.
 import {build} from 'esbuild';
+import {frozenV1SourcePlugin, frozenV1Commit} from '../evaluation/lib/tool-exposure/frozen-v1-source.mjs';
 import {mkdir, mkdtemp, rm, symlink} from 'node:fs/promises';
 import {join} from 'node:path';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -14,7 +15,7 @@ try {
     export {createDynamicToolMenu} from './src/main/services/deep-agent/tools/dynamic-menu';
     export {createRuntimeToolCatalog} from './src/main/services/deep-agent/tools/runtime-catalog';
     export {createUsageAccumulator,updateUsageAccumulator} from './src/main/services/deep-agent/stream-usage-accumulator';
-  `}, outfile, bundle:true, platform:'node', format:'esm', packages:'external', logLevel:'silent'});
+  `}, outfile, bundle:true, platform:'node', format:'esm', packages:'external', logLevel:'silent',plugins:[frozenV1SourcePlugin()]});
   const api = await import(new URL('../'+outfile, import.meta.url));
   const clauseNames = ['spectroscopy','chromatography','calorimetry','microscopy','replication','histology','observations','pressure'];
   const tools = Array.from({length:72},(_,index)=>({name:`fixture_read_${index}`,
@@ -60,7 +61,7 @@ try {
     snapshots.push(performance.now()-start);
   }
   const median = values=>[...values].sort((a,b)=>a-b)[Math.floor(values.length/2)];
-  console.log(JSON.stringify({fixtureTools:tools.length,clauses:clauseNames.length,simulatedEmbeddingDelayMs:12,
+  console.log(JSON.stringify({evidenceClass:'historical-v1-engineering',sourceCommit:frozenV1Commit,fixtureTools:tools.length,clauses:clauseNames.length,simulatedEmbeddingDelayMs:12,
     ambientMedianMs:median(ambient.map(result=>result.ms)),ambientEmbeddingCalls:ambient.at(-1).embeddingCalls,
     ambientVisible:ambient.at(-1).visible,explicitEmbeddingCalls:explicitCalls,usageEvents:4000,
     usageMedianMs:median(snapshots)},null,2));

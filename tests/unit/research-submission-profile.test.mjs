@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after,before,test} from 'node:test';
 import {createResearchFixture,loadResearchTestApi} from './fixtures/research-test-kit.mjs';
-import {proposalChat} from './fixtures/research-proposal-origin.mjs';
+import {proposalHost} from './fixtures/research-proposal-origin.mjs';
 let api;
 before(async()=>{api=await loadResearchTestApi();});
 after(()=>api.dispose());
@@ -51,9 +51,10 @@ test('Agent profile proposals carry versioned rules and original run identity wi
     const {projectId,requestId:_request,...payload}=f.request();
     const request={projectId,artifactId:artifact.id,expectedArtifactVersion:f.repository.inspectArtifact({projectId,artifactId:artifact.id,expectedVersion:null}).snapshot.version,
       rationale:'Proposed submission policy from the official rules',basis:[],proposal:{kind:'submission_profile',payload}};
-    const chat=proposalChat(api,f), operation=chat.operation(request);
-    const result=api.runWithCapabilityOperationContext(operation,()=>f.repository.proposals.create({...request,requestId:operation.idempotencyKey}));
-    assert.equal(result.snapshot.origin.runId,chat.runId);
+    const chat=proposalHost(api,f), operation=chat.operation(request);
+    const result=operation.submit(()=>f.repository.proposals.create({...request,requestId:operation.idempotencyKey}));
+    assert.equal(result.snapshot.origin.kind,'human');
+    assert.deepEqual(result.snapshot.origin.actor,chat.actor);
     assert.equal(f.repository.submissionProfiles.list({projectId,offset:0,limit:10}).total,0);
     const saved=f.save(f.request());
     const other=f.repository.createProject({title:'Other',description:'',workspacePath:'/tmp/submission-profile-other'});

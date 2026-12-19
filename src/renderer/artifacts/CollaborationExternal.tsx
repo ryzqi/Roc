@@ -1,4 +1,5 @@
 import {DetailsMotion} from '../shared/DetailsMotion';
+import {ResearchSnapshotHandoff} from '../shared/ResearchSnapshotHandoff';
 import {useDraftUndo} from '../shared/use-draft-undo';
 import {ChoiceField} from '../shared/ChoiceField';
 import {CopyFeedbackIcon} from '../shared/CopyFeedbackIcon';
@@ -138,6 +139,8 @@ function ExternalContract({client, snapshot, writable, record, onReload}: Collab
     ...original.expectedFiles.map(file => `${file.role}：${file.path}`)].join('\n');
   return <section className="flex min-w-0 flex-col gap-3" data-testid="artifact-external-contract">
     <h3 className="font-semibold break-words">{original.title}，{statuses[record.status]}</h3>
+    <ResearchSnapshotHandoff projectId={projectId} subject="外部实验交接与回传" version={record.recordHash}
+      snapshot={record} disabled={pending || status.locked || !record.sourceCurrent}/>
     {!record.sourceCurrent ? <p className="text-ink-muted">合同来源已变化；历史合同与回传报告仍保留原版本。</p> : null}
     <DetailsMotion className="min-w-0"><summary className="cursor-default text-ink-muted">冻结的交接要求</summary>
       <p className="mt-2 whitespace-pre-wrap break-words">{original.instructions}</p>

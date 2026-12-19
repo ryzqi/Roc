@@ -1,3 +1,4 @@
+import {planLiteratureQueries, type ResolvedLiteratureSearch} from '../../shared/literature-query-planner';
 import {RestoreCandidateDialog} from './RestoreCandidateDialog';
 import type {LiteratureCandidate} from '../../shared/schemas/literature-import';
 import {DetailsMotion} from '../shared/DetailsMotion';
@@ -54,6 +55,8 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
   const readingRoot = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
   const [years, setYears] = useState<0 | 2 | 5>(0);
+  const [planMode, setPlanMode] = useState<'quick' | 'deep'>('quick');
+  const [plan, setPlan] = useState<ReturnType<typeof planLiteratureQueries> | null>(null);
   const [sources, setSources] = useState<LiteratureSearchSource[]>(SOURCES.slice(0, 6).map(source => source.id));
   const [resultQuery, setResultQuery] = useState('');
   const [result, setResult] = useState<LiteratureSearchResult | null>(null);
@@ -112,20 +115,20 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
   };
   const batch = selectable.slice(0, 30);
 
-  const search = async (): Promise<void> => {
-    if (operationInFlight.current || query.trim() === '' || sources.length === 0) return;
+  const search = async (planned?: ResolvedLiteratureSearch): Promise<void> => {
+    if (operationInFlight.current || (planned?.query ?? query.trim()) === '' || (planned?.sources ?? sources).length === 0) return;
     operationInFlight.current = true;
     setPending('search'); setError(null); setReceipt(null); setProgress([]);
     try {
       const year = new Date().getFullYear();
-      const response = await actions.searchLiterature(query.trim(), sources, 30,
-        years === 0 ? undefined : { yearFrom: year - years + 1, yearTo: year },
+      const response = await actions.searchLiterature(planned?.query ?? query.trim(), planned?.sources ?? sources, planned?.limit ?? 30,
+        planned ?? (years === 0 ? undefined : { yearFrom: year - years + 1, yearTo: year }),
         {paginated: true, onProgress: event => {
           if (mounted.current) setProgress(current => [...current.filter(item => item.source.source !== event.source.source), event]);
         }});
       if (!mounted.current) return;
       if (!response.ok) { setError(response.message); return; }
-      setResult(response.result); setResultQuery(query.trim()); setSelected(new Set()); setAdded(new Map()); setRestored(new Set());
+      setResult(response.result); setResultQuery(planned?.query ?? query.trim()); setSelected(new Set()); setAdded(new Map()); setRestored(new Set());
       setPreviewId(response.result.candidates[0]?.candidateId ?? null); setPreviewOpen(false);
       resultList.current?.scrollTo({top: 0});
     } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : String(cause)); }
@@ -214,6 +217,27 @@ function DiscoverySearchScope({store, actions, writable, onOpenLibrary}: Props):
         </div>
       </DetailsMotion>
       </div>
+      <DetailsMotion>
+        <summary>检索策略预览</summary>
+        <div className="flex flex-col gap-2 py-2" data-testid="discovery-plan">
+          <div role="group" aria-label="检索策略" className="flex gap-3">
+            {(['quick', 'deep'] as const).map(mode => <label key={mode}><input type="radio" name="discovery-plan-mode"
+              checked={planMode === mode} disabled={pending !== null} onChange={() => {setPlanMode(mode); setPlan(null);}}/>
+              {mode === 'quick' ? '原始查询' : '互补术语展开'}</label>)}
+          </div>
+          <ActionButton disabled={pending !== null || query.trim() === '' || sources.length === 0} data-testid="discovery-plan-preview"
+            onClick={() => {try {setPlan(planLiteratureQueries({query: query.trim(), sources, mode: planMode, limit: 30, maxPages: 1,
+              ...(years === 0 ? {} : {recentYears: years})})); setError(null);} catch (cause) {setPlan(null); setError(cause instanceof Error ? cause.message : String(cause));}}}>预览查询与预算</ActionButton>
+          {plan === null ? null : <>
+            <p className="text-ink-muted tabular-nums">至多 {plan.maximumProviderPages.toLocaleString()} 个来源页；仅展开术语，不保证主题覆盖。</p>
+            <p className="text-ink-muted">时间范围：{plan.time.dateFrom ?? '不限'} 至 {plan.time.dateTo ?? '不限'}（UTC）</p>
+            <ul className="flex flex-col gap-2">{plan.queries.map((entry, index) => <li key={index} className="flex min-w-0 flex-col items-start gap-1">
+              <p className="break-words">{entry.query}</p><p className="break-words text-ink-muted">{entry.sources.join(', ')}</p>
+              <ActionButton disabled={pending !== null} data-testid={`discovery-plan-execute-${index}`} onClick={() => void search(entry)}>执行此查询</ActionButton>
+            </li>)}</ul>
+          </>}
+        </div>
+      </DetailsMotion>
     </form>
 
     {viewSelected ? <div className="discovery-result-workspace" data-preview-open={previewOpen}>

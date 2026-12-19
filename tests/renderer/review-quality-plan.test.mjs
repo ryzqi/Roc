@@ -225,17 +225,19 @@ test('pending quality freeze keeps its form visible and blocks extraction revisi
 
 test('pending quality freeze locks undo even after its removed domain section has detached',async()=>{
   const f=await fixture();await mount(f);await select();await fill(f);
-  await page.getByRole('button',{name:'移除评价域 2',exact:true}).click();
+  await page.getByRole('button',{name:'移除评价域 2',exact:true}).focus();await page.keyboard.press('Enter');
   assert.equal(await page.getByLabel('评价域 2ID',{exact:true}).count(),0);
   await tid('draft-undo').waitFor();
   const begun=new Promise(resolve=>{f.started=resolve;});f.deferMethod='createReviewQualityPlan';
   try {
-    await tid('artifact-review-quality-plan-create').click();await begun;
+    await tid('artifact-review-quality-plan-create').focus();await page.keyboard.press('Enter');
+    // 撤销提示仅保留六秒；在真实请求刚发出时检查锁定，不等耗时的宿主提交结束。
     assert.equal(await tid('draft-undo').isDisabled(),true);
     // Programmatic activation must respect the same lock as keyboard/pointer use.
     await tid('draft-undo').dispatchEvent('click');
     assert.equal(await page.getByLabel('评价域 2ID',{exact:true}).count(),0);
     assert.equal(await tid('artifact-review-quality-plan-create').isDisabled(),true);
+    await begun; // 仍等待实际提交，再释放被测试夹具扣留的真实回执。
   } finally {f.deferMethod=null;f.release?.();}
   await tid('artifact-review-quality-plan-frozen').waitFor();
   const plan=f.qualityPlans.get(f.qualityGet(f.extraction.snapshot.id));

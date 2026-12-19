@@ -65,15 +65,16 @@ test('real figure rendering is polled with runId and published into a persisted 
   try {
     await fixture.withWorker(async () => {
     const { project, run, tools, effects, repository, service } = fixture;
-    const { projectId, ownerRunId, ...request } = figureRequest(project.id, run.id, { timeoutMs: 10_000 });
-    const started = await tools.find((entry) => entry.name === 'start_figure').invoke(request);
-    assert.equal(started.status, 'preparing');
+    const { projectId:_projectId, ownerRunId:_ownerRunId, ...request } = figureRequest(project.id, run.id, { timeoutMs: 10_000 });
+    await assert.rejects(tools.find(entry=>entry.name==='start_figure').invoke({...request,replacesFigureId:'missing-figure'}), /research_figure_not_found/);
+    assert.equal(repository.figures.list(project.id,10).length,0);
+    const started = await tools.find(entry=>entry.name==='start_figure').invoke({...request,replacesFigureId:null});
+    assert.equal(started.status,'completed');
     const execution = fixture.tasks.requireExecution('figure', started.runId, project.id);
-    assert.equal(execution.taskId, run.taskId);
-    assert.equal(execution.parentKind, 'stage');
-    assert.equal(execution.parentExecutionId, run.id);
-    await waitFor(() => !['preparing', 'running'].includes(effects.getFigure(run.id, project.id, started.runId).status));
-    const completed = await tools.find((entry) => entry.name === 'get_figure').invoke({ runId: started.runId });
+    assert.equal(execution.taskId, run.taskId);assert.equal(execution.parentKind,'stage');assert.equal(execution.parentExecutionId,run.id);
+    const hostCompleted = await effects.completeFigure(run.id,project.id,{...request,expectedEnvironmentHash:started.environment.hash},null,new AbortController().signal);
+    assert.equal(hostCompleted.id,started.runId);assert.notEqual(hostCompleted.artifactId,null);
+    const completed = started;
     assert.equal(completed.status, 'completed', completed.error);
     assert.equal(completed.error, null);
     assert.equal(completed.fileCount, 9);
@@ -87,11 +88,9 @@ test('real figure rendering is polled with runId and published into a persisted 
     assert.equal(trace.marks.length, 1);
     assert.equal(trace.marks[0].directFields.y, 'mean_end');
     assert.deepEqual(trace.marks[0].items.map(item => item.numericFields.mean_end), [2, 4]);
-    const published = await tools.find((entry) => entry.name === 'publish_figure').invoke({
-      runId: started.runId, replacesFigureId: null
-    });
+    const published = started;
     assert.equal(published.runId, started.runId);
-    assert.equal(published.status, 'rendered');
+    assert.equal(published.status, 'completed');
     assert.equal(repository.getArtifact(published.artifactId).kind, 'figure');
     assert.equal((await service.verify(project.id, published.figureId)).id, published.figureId);
     const repeated = await effects.publishFigure(run.id, project.id, started.runId, null);
@@ -299,7 +298,9 @@ test('rendering cancellation persists terminal state and rejects late publicatio
     const { project, run, effects, service, repository } = fixture;
     const figure = await effects.startFigure(run.id, project.id, figureRequest(project.id, run.id));
     await waitFor(() => started);
+    const finishing = effects.completeFigure(run.id, project.id, figureRequest(project.id, run.id), null, new AbortController().signal);
     const cancelled = await service.cancel(project.id, figure.id);
+    assert.deepEqual(await finishing, cancelled);
     assert.equal(cancelled.status, 'cancelled');
     assert.equal(effects.getFigure(run.id, project.id, figure.id).error, 'research_figure_cancelled');
     await assert.rejects(effects.publishFigure(run.id, project.id, figure.id, null), /research_figure_completed_required/);
@@ -309,10 +310,10 @@ test('rendering cancellation persists terminal state and rejects late publicatio
 });
 
 
-test('actual figure agent corrects a stale environment before any host effect and renders once', async () => {
+test('actual figure agent rejects model supplied environment identity before any host effect and renders once', async () => {
   const f = await setup(realRenderer());
   const output = {title: 'Environment corrected', markdown: 'Actual renderer run started.', claims: [], sections: [], verdict: 'uncertain'};
-  const {projectId, ownerRunId, ...request} = figureRequest(f.project.id, f.run.id, {timeoutMs: 10_000});
+  const {projectId:_projectId, ownerRunId:_ownerRunId, ...request} = figureRequest(f.project.id, f.run.id, {timeoutMs: 10_000});
   let requests = 0, responseToolName, startedId;
   class Model extends BaseChatModel {
     _llmType() { return 'figure-environment-recovery-fixture'; }
@@ -325,20 +326,14 @@ test('actual figure agent corrects a stale environment before any host effect an
       requests++;
       assert.ok(requests <= 4);
       let call;
-      if (requests === 1) call = {id: 'stale', name: 'start_figure', args: {...request, expectedEnvironmentHash: '0'.repeat(64)}};
+      if (requests === 1) call = {id: 'stale', name: 'start_figure', args: {...request,replacesFigureId:null,expectedEnvironmentHash:'0'.repeat(64)}};
       else if (requests === 2) {
         const rejected = messages.find(message => message.tool_call_id === 'stale');
         assert.equal(rejected?.status, 'error');
-        assert.match(String(rejected.content), /research_figure_environment_changed/);
-        assert.match(String(rejected.content), /inspect_figure_environment/);
-        assert.equal(f.agentDb.prepare('SELECT COUNT(*) FROM agent_tool_effects').pluck().get(), 0);
-        assert.equal(f.service.list(f.project.id, 10).length, 0);
-        call = {id: 'preview', name: 'inspect_figure_environment', args: {}};
-      } else if (requests === 3) {
-        const preview = JSON.parse(messages.find(message => message.tool_call_id === 'preview').content);
-        const environment = await f.service.inspect(f.project.id);
-        assert.equal(preview.expectedEnvironmentHash, environment.hash);
-        call = {id: 'corrected', name: 'start_figure', args: {...request, expectedEnvironmentHash: preview.expectedEnvironmentHash}};
+        assert.match(String(rejected.content), /expectedEnvironmentHash/);
+        assert.equal(f.agentDb.prepare('SELECT COUNT(*) FROM agent_tool_effects').pluck().get(),0);
+        assert.equal(f.service.list(f.project.id,10).length,0);
+        call = {id:'corrected',name:'start_figure',args:{...request,replacesFigureId:null}};
       } else {
         startedId = JSON.parse(messages.find(message => message.tool_call_id === 'corrected').content).runId;
         assert.ok(startedId.startsWith('figure_run_'));
@@ -355,7 +350,7 @@ test('actual figure agent corrects a stale environment before any host effect an
       tools: f.tools.filter(tool => ['start_figure', 'inspect_figure_environment'].includes(tool.name)), signal: new AbortController().signal,
       loadTaskContext: () => ({task: f.tasks.get(f.run.taskId, f.project.id), facts: new api.ResearchTaskFactsService(f.repository).get({taskId: f.run.taskId, projectId: f.project.id})})}));
     assert.deepEqual(result.output, output);
-    assert.equal(requests, 4);
+    assert.equal(requests, 3);
     assert.equal(f.agentDb.prepare("SELECT COUNT(*) FROM agent_tool_effects WHERE status='unknown'").pluck().get(), 0);
     assert.equal(f.service.list(f.project.id, 10).length, 1);
     await waitFor(() => !['preparing', 'running'].includes(f.service.getRun(f.project.id, startedId).status));
@@ -366,11 +361,12 @@ test('actual figure agent corrects a stale environment before any host effect an
 test('actual figure agent corrects replacement IDs before any publication effect and reuses the completed render', async () => {
   const f = await setup(realRenderer());
   const output = {title: 'Publication corrected', markdown: 'Existing completed render published.', claims: [], sections: [], verdict: 'uncertain'};
+  const {projectId:_projectId,ownerRunId:_ownerRunId,...request}=figureRequest(f.project.id,f.run.id,{timeoutMs:10000});
   let requests = 0, responseToolName, startedId;
   class Model extends BaseChatModel {
     _llmType() { return 'figure-publication-recovery-fixture'; }
     bindTools(tools) {
-      const response = tools.find(tool => (tool.function?.name ?? tool.name) !== 'publish_figure');
+      const response = tools.find(tool => (tool.function?.name ?? tool.name) !== 'start_figure');
       responseToolName = response.function?.name ?? response.name;
       return this;
     }
@@ -378,7 +374,7 @@ test('actual figure agent corrects replacement IDs before any publication effect
       requests++;
       assert.ok(requests <= 5);
       let call;
-      if (requests === 1) call = {id: 'missing', name: 'publish_figure', args: {runId: startedId}};
+      if (requests === 1) call = {id: 'missing', name: 'start_figure', args: request};
       else if (requests <= 4) {
         const previousId = ['missing', 'sentinel', 'unknown'][requests - 2];
         const rejected = messages.find(message => message.tool_call_id === previousId);
@@ -386,21 +382,21 @@ test('actual figure agent corrects replacement IDs before any publication effect
         if (requests >= 3) assert.match(String(rejected.content), /replacesFigureId.*JSON null/u);
         assert.equal(f.agentDb.prepare('SELECT COUNT(*) FROM agent_tool_effects').pluck().get(), 0);
         assert.equal(f.repository.figures.list(f.project.id, 10).length, 0);
-        call = requests === 2 ? {id: 'sentinel', name: 'publish_figure', args: {runId: startedId, replacesFigureId: 'null'}}
-          : requests === 3 ? {id: 'unknown', name: 'publish_figure', args: {runId: startedId, replacesFigureId: 'figure_00000000-0000-0000-0000-000000000000'}}
-          : {id: 'corrected', name: 'publish_figure', args: {runId: startedId, replacesFigureId: null}};
+        if(requests===2) call={id:'sentinel',name:'start_figure',args:{...request,replacesFigureId:'null'}};
+        else if(requests===3) call={id:'unknown',name:'start_figure',args:{...request,replacesFigureId:'figure_00000000-0000-0000-0000-000000000000'}};
+        else call={id:'corrected',name:'start_figure',args:{...request,replacesFigureId:null}};
       } else {
         const published = JSON.parse(messages.find(message => message.tool_call_id === 'corrected').content);
         assert.equal(published.runId, startedId);
         assert.equal(published.replacesFigureId, null);
-        assert.equal(published.status, 'rendered');
+        assert.equal(published.status, 'completed');
         call = {id: 'done', name: responseToolName, args: output};
       }
       return {generations: [{text: '', message: new AIMessage({content: '', tool_calls: [{...call, type: 'tool_call'}]})}]};
     }
   }
   try {
-    const started = await f.withWorker(() => f.service.start(figureRequest(f.project.id, f.run.id, {timeoutMs: 10_000})));
+    const started = await f.withWorker(async () => f.service.start({...figureRequest(f.project.id,f.run.id,{timeoutMs:10000}),expectedEnvironmentHash:(await f.service.inspect(f.project.id)).hash}));
     startedId = started.id;
     await waitFor(() => !['preparing', 'running'].includes(f.service.getRun(f.project.id, startedId).status));
     assert.equal(f.service.getRun(f.project.id, startedId).status, 'completed');
@@ -408,7 +404,7 @@ test('actual figure agent corrects replacement IDs before any publication effect
       return {providerId: 'fixture-provider', modelId: 'fixture-model', langChainHandle: {model: new Model({maxRetries: 0})}};
     }}, new api.RunUsageLedger(f.agentDb)).prepare({kind: 'app_default'}, api.createRunModelConfig({contextWindowTokens: 20_000, maxOutputTokens: 1000}));
     const result = await f.withWorker(() => prepared.execute({run: f.run, context: f.repository.runs.getContext(f.run.id),
-      tools: f.tools.filter(tool => tool.name === 'publish_figure'), signal: new AbortController().signal,
+      tools: f.tools.filter(tool => tool.name === 'start_figure'), signal: new AbortController().signal,
       loadTaskContext: () => ({task: f.tasks.get(f.run.taskId, f.project.id), facts: new api.ResearchTaskFactsService(f.repository).get({taskId: f.run.taskId, projectId: f.project.id})})}));
     assert.deepEqual(result.output, output);
     assert.equal(requests, 5);

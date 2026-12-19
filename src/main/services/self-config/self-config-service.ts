@@ -14,6 +14,7 @@ import {
   type RocHookTrustState
 } from '../../../shared/types';
 import type { ConfigService } from '../config-service';
+import {RocDomainError} from '../errors';
 import { redact, redactUnknown } from '../deep-agent/redaction';
 import type { HookCommandRunner } from '../hooks/command-runner';
 import type { HookConfigService } from '../hooks/config-service';
@@ -258,9 +259,8 @@ export class SelfConfigService {
     const snapshot = await this.deps.hookConfigService.loadConfigSnapshot();
     const handler = snapshot.handlers.find((candidate) => candidate.id === input.handlerId);
     if (handler === undefined) {
-      throw new Error(
-        `self_config_dry_run_handler_not_found:${input.handlerId}:available=${snapshot.handlers.map((candidate) => candidate.id).join(',')}`
-      );
+      throw new RocDomainError({code: 'self_config_dry_run_handler_not_found',
+        message: '未找到已保存的 Hook，请刷新设置后重试。', category: 'validation', retryable: false});
     }
     const command = resolveHandlerCommand(handler);
     const cwd = input.cwd === undefined ? this.deps.paths.root : input.cwd;

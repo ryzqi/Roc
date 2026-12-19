@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {after,before,test} from 'node:test';
 import {createResearchFixture,loadResearchTestApi,unknownExperiment} from './fixtures/research-test-kit.mjs';
-import {proposalChat} from './fixtures/research-proposal-origin.mjs';
+import {proposalHost} from './fixtures/research-proposal-origin.mjs';
 let api;
 before(async()=>{api=await loadResearchTestApi();});
 after(()=>api.dispose());
@@ -62,11 +62,11 @@ test('matrix preserves real human support, qualifications, proposed findings and
 test('outline revisions use current matrix and parent hashes and agent proposals never write a human outline',()=>{
   const f=scene();
   try {
-    const request=f.request(), chat=proposalChat(api,f), {projectId,requestId:_id,...payload}=request;
+    const request=f.request(), chat=proposalHost(api,f), {projectId,requestId:_id,...payload}=request;
     const proposed={projectId,artifactId:f.artifact.id,expectedArtifactVersion:payload.expectedArtifactVersion,rationale:'Draft argument organization',
       basis:[],proposal:{kind:'argument_outline',payload}};
     const operation=chat.operation(proposed);
-    const result=api.runWithCapabilityOperationContext(operation,()=>f.repository.proposals.create({...proposed,requestId:operation.idempotencyKey}));
+    const result=operation.submit(()=>f.repository.proposals.create({...proposed,requestId:operation.idempotencyKey}));
     assert.equal(result.status,'pending');
     assert.equal(f.read().latest,null);
     const saved=f.save(request);

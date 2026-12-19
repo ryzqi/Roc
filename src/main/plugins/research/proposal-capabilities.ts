@@ -7,9 +7,11 @@ import { createCapabilityDescriptor as descriptor } from '../../kernel/capabilit
 import {RocDomainError} from '../../services/errors';
 import type {RocErrorCategory} from '../../../shared/types';
 import type {ResearchProposalService} from './proposal-service';
+import {requireResearchHuman} from '../../services/research-human-context';
 
 const capabilities = {
   create: {...descriptor('research.proposals.create', researchProposalCreateSchema, researchProposalInspectionSchema), effectReceipt: 'handler' as const},
+  submit: descriptor('research.proposals.submit', researchProposalCreateSchema, researchProposalInspectionSchema),
   get: descriptor('research.proposals.get', researchProposalGetSchema, researchProposalInspectionSchema),
   list: descriptor('research.proposals.list', researchProposalListSchema, researchProposalListResultSchema),
   reject: descriptor('research.proposals.reject', researchProposalRejectSchema, researchProposalInspectionSchema)
@@ -29,6 +31,10 @@ export function registerResearchProposalCapabilities(context: RocPluginContext, 
     });
   }
   register(capabilities.create, input => repository.create(input));
+  register(capabilities.submit, input => {
+    requireResearchHuman('research.proposals.submit', input.projectId);
+    return repository.create(input);
+  });
   register(capabilities.get, input => repository.get(input));
   register(capabilities.list, input => repository.list(input));
   register(capabilities.reject, input => repository.reject(input));
@@ -54,6 +60,6 @@ const errors: Record<string, {message: string; category: RocErrorCategory}> = {
   research_project_not_found: {message: '科研项目不存在。', category: 'not_found'},
   research_artifact_not_found: {message: '科研工件不存在。', category: 'not_found'},
   research_project_archived: {message: '归档项目的科研提案仅可阅读。', category: 'permission'},
-  research_human_required: {message: '拒绝科研提案需要当前窗口的人工操作。', category: 'permission'},
+  research_human_required: {message: '科研提案操作需要当前窗口的人工身份。', category: 'permission'},
   research_human_project_mismatch: {message: '人工操作身份不属于当前项目。', category: 'permission'}
 };

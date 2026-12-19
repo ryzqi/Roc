@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {withResearchWorker, researchWorkerLease} from './execution/worker-context';
 import { ZodError } from 'zod';
 
+import type {ResearchTask} from '../../../shared/schemas/research-tasks';
 import type { ResearchStageRun, ResearchStageRunIdRequest, ResearchStageRunRetryRequest, ResearchStageRunStartRequest, ResearchWorkflowTransitionRequest } from '../../../shared/types';
 import type { RocCapabilityRegistry } from '../../kernel/types';
 import type { ResearchRepository } from './repository';
@@ -13,6 +14,7 @@ import type { ResearchHumanGate } from './human-gate';
 import { assertResearchDispatchGrant, type ConsumedResearchDispatchGrant } from '../../services/deep-agent/execution-grant-broker';
 import { researchDispatchRequestHash } from '../../services/research-dispatch-context';
 import {ResearchTaskFactsService} from './task-facts';
+import {hasResearchHumanContext, requireResearchHuman} from '../../services/research-human-context';
 import type { ResearchTaskController } from './task-controller';
 
 type ActiveRole = { controller: AbortController; pending: Promise<void>; cleanup: Promise<void>; projectId: string; taskId: string };
@@ -53,9 +55,21 @@ export class ResearchStageRuntime {
     return this.linkAndSchedule(run, dispatch);
   }
 
+  startHuman(request: ResearchStageRunStartRequest): ResearchStageRun {
+    requireResearchHuman('research.workflow.startRun', request.projectId);
+    if (this.closed) throw new Error('research_scheduler_closed');
+    const run = this.repository.runs.begin(request);
+    return this.linkAndSchedule(run, null);
+  }
+
   retry(request: ResearchStageRunRetryRequest): ResearchStageRun {
     if (this.closed) throw new Error('research_scheduler_closed');
     if (this.executor === undefined) throw new Error('research_model_executor_unavailable');
+    const current = this.repository.runs.get(request.runId, request.projectId);
+    if (hasResearchHumanContext('research.workflow.retryRun', request.projectId)) {
+      const actor = requireResearchHuman('research.workflow.retryRun', request.projectId);
+      if (current.executionSnapshot?.origin.kind === 'human' && current.executionSnapshot.origin.actor.id !== actor.id) throw new Error('research_run_owner_mismatch');
+    }
     const execution = this.repository.tasks.requireExecution('stage', request.runId, request.projectId);
     const task = this.repository.tasks.get(execution.taskId, request.projectId);
     if (['paused', 'interrupted', 'failed'].includes(task.status)) {
@@ -73,6 +87,10 @@ export class ResearchStageRuntime {
 
   async cancel(request: ResearchStageRunIdRequest): Promise<ResearchStageRun> {
     const run = this.repository.runs.get(request.runId, request.projectId);
+    if (hasResearchHumanContext('research.workflow.cancelRun', request.projectId)) {
+      const actor = requireResearchHuman('research.workflow.cancelRun', request.projectId);
+      if (run.executionSnapshot?.origin.kind === 'human' && run.executionSnapshot.origin.actor.id !== actor.id) throw new Error('research_run_owner_mismatch');
+    }
     if (run.parentRunId !== null) throw new Error('research_run_cancel_parent_required');
     if (!['queued', 'running'].includes(run.status) && !this.active.has(run.id)) return run;
     if (run.taskId === null) return this.stop(request, 'cancelled', 'research_run_cancelled');
@@ -281,9 +299,10 @@ export class ResearchStageRuntime {
     if (previous.taskId !== null && (['queued', 'running'].includes(previous.status) || this.active.has(previous.id))) {
       const task = this.repository.tasks.get(previous.taskId, previous.projectId);
       if (task.status === 'active') {
-        this.repository.tasks.setStatus(task.id, task.projectId,
-          status === 'cancelled' ? 'cancelled' : reason === 'research_run_paused' ? 'paused' : 'interrupted',
-          reason, ['active']);
+        let taskStatus: ResearchTask['status'] = 'interrupted';
+        if (status === 'cancelled') taskStatus = 'cancelled';
+        else if (reason === 'research_run_paused') taskStatus = 'paused';
+        this.repository.tasks.setStatus(task.id, task.projectId, taskStatus, reason, ['active']);
       }
     }
     const run = this.repository.runs.terminate(request.runId, request.projectId, status, reason);
@@ -312,7 +331,7 @@ export class ResearchStageRuntime {
         if (this.active.size >= this.concurrency) break;
         if (this.repository.tasks.get(node.taskId, node.projectId).status !== 'active') continue;
         let run: ResearchStageRun;
-        let lease;
+        let lease: ReturnType<ResearchRepository['tasks']['graph']['claim']>;
         try {
           run = this.repository.runs.requireDispatchable(node.executionId, node.projectId);
           lease = this.repository.tasks.graph.claim({nodeId: node.id, projectId: node.projectId,
@@ -483,8 +502,9 @@ export class ResearchStageRuntime {
     const workflow = this.repository.getWorkflow(projectId);
     const current = workflow.stages.find(stage => stage.stage === workflow.currentStage);
     if (current === undefined) throw new Error('research_stage_not_found');
-    const status = workflow.projectStatus === 'completed' ? 'completed'
-      : current.status === 'waiting_approval' ? 'waiting_approval' : 'active';
+    let status: ResearchTask['status'] = 'active';
+    if (workflow.projectStatus === 'completed') status = 'completed';
+    else if (current.status === 'waiting_approval') status = 'waiting_approval';
     this.repository.tasks.setStatus(taskId, projectId, status,
       status === 'waiting_approval' ? 'research_task_waiting_approval' : null, ['active', 'waiting_approval']);
   }

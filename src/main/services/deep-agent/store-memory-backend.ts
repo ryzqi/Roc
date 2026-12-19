@@ -1,4 +1,6 @@
+import {createHash} from 'node:crypto';
 import { applyGrepMaxCount } from 'deepagents';
+import type {FileTextEdit, FileEditTransactionResult} from './atomic-filesystem-backend';
 import type { BaseStore } from '@langchain/langgraph';
 import type {
   EditResult,
@@ -123,13 +125,18 @@ export class RocStoreMemoryBackend {
   }
 
   async edit(filePath: string, oldString: string, newString: string, replaceAll?: boolean): Promise<EditResult> {
-    return withStoreMemoryMutation(this.store, () => this.editLocked(filePath, oldString, newString, replaceAll));
+    const result = await this.editTransaction(filePath, [{oldString, newString, replaceAll}]);
+    return result.error === undefined ? {path: filePath, occurrences: result.occurrences} : {error: result.error};
   }
 
-  private async editLocked(filePath: string, oldString: string, newString: string, replaceAll?: boolean): Promise<EditResult> {
+  async editTransaction(filePath: string, edits: readonly FileTextEdit[], expectedVersion?: string): Promise<FileEditTransactionResult> {
+    return withStoreMemoryMutation(this.store, () => this.editLocked(filePath, edits, expectedVersion));
+  }
+
+  private async editLocked(filePath: string, edits: readonly FileTextEdit[], expectedVersion?: string): Promise<FileEditTransactionResult> {
     if (!this.canWrite()) return { error: 'auto_memory_disabled' };
-    if (oldString.length === 0) {
-      return { error: emptyOldStringError };
+    if (edits.length === 0 || edits.some(edit => edit.oldString.length === 0)) {
+      return {error: emptyOldStringError, state: 'rejected', effectOutcome: 'not_applied'};
     }
     const keyValidation = this.validateKey(filePath);
     if (!keyValidation.ok) {
@@ -143,21 +150,32 @@ export class RocStoreMemoryBackend {
     if (typeof existing.data?.content !== 'string') {
       return { error: `Edit failed: no text content found in ${filePath}` };
     }
-    const replacement = replaceContent(existing.data.content, oldString, newString, replaceAll === true);
-    if (!replacement.ok) {
-      return { error: replacement.occurrences === 0
-        ? `Edit failed: oldString not found in ${filePath}`
-        : `Edit failed: oldString has multiple occurrences (${replacement.occurrences}) in ${filePath}. Use replace_all=True or provide more surrounding context.` };
+    const previousVersion = createHash('sha256').update(existing.data.content).digest('hex');
+    if (expectedVersion !== undefined && expectedVersion !== previousVersion) {
+      return {error: 'atomic_write_version_conflict', state: 'rejected', effectOutcome: 'not_applied'};
     }
-    const writeValidation = this.validateWrite(filePath, replacement.content);
+    let content = existing.data.content;
+    const changes: {index: number; occurrences: number}[] = [];
+    for (const [index, edit] of edits.entries()) {
+      const replacement = replaceContent(content, edit.oldString, edit.newString, edit.replaceAll === true);
+      if (!replacement.ok) {
+        return {state: 'rejected', effectOutcome: 'not_applied', error: replacement.occurrences === 0
+          ? `Edit failed: oldString not found in ${filePath} (edit ${index})`
+          : `Edit failed: oldString has multiple occurrences (${replacement.occurrences}) in ${filePath}. Use replace_all=True or provide more surrounding context. (edit ${index})`};
+      }
+      content = replacement.content;
+      changes.push({index, occurrences: replacement.occurrences});
+    }
+    const writeValidation = this.validateWrite(filePath, content);
     if (!writeValidation.ok) {
-      return { error: writeValidation.detail };
+      return {error: writeValidation.detail, state: 'rejected', effectOutcome: 'not_applied'};
     }
     // Persist exactly what was validated; delegate.edit would re-read and replace unvalidated text.
     // The shared store coordinator protects this snapshot from other main-process memory mutations.
     try {
-      const result = await this.delegate.write(filePath, replacement.content);
-      return result.error === undefined ? { ...result, occurrences: replacement.occurrences } : result;
+      const result = await this.delegate.write(filePath, content);
+      return result.error === undefined ? {...result, occurrences: changes.reduce((sum, edit) => sum + edit.occurrences, 0),
+        previousVersion, version: createHash('sha256').update(content).digest('hex'), changes} : result;
     } catch (error) {
       return { error: `Edit failed: ${error instanceof Error ? error.message : String(error)}` };
     }

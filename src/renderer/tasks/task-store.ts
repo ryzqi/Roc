@@ -1,7 +1,7 @@
 import type {
   ActiveTaskItem,
   BackgroundTask,
-  BackgroundTaskPreview,
+  HostBackgroundTaskPreview,
   BackgroundTaskPreviewRequest,
   ScheduledTaskRun,
   SchedulerStatus,
@@ -86,27 +86,20 @@ export function updateBackgroundTask(
   return client.api.tasks.updateBackgroundTask(input);
 }
 
-/** Same shape as create/update, used by the board's "立即运行" preview step if ever needed. */
+/** 宿主预览返回单次提交 ID；确认前不会创建任务。 */
 export function previewBackgroundTask(
   client: RocClient,
   input: BackgroundTaskPreviewRequest
-): Promise<IpcLikeResult<BackgroundTaskPreview>> {
-  return client.api.tasks.createBackgroundTaskPreview(input);
+): Promise<IpcLikeResult<HostBackgroundTaskPreview>> {
+  return client.api.tasks.previewCreation(input);
 }
 
-/**
- * Creates the task **after** a preview (P9/T9.4).
- *
- * The preview is not optional in spirit: it is what returns `riskLevel`,
- * `requiresConfirmation`, `scheduled`, `cronExpression` and `nextRunAt`, i.e. the facts the
- * user must confirm. The management drawer always previews first and passes the same request
- * to this call, so the created task is exactly the one that was previewed.
- */
+/** 只提交宿主预览 ID，不重新发送可替换的任务输入。 */
 export function createBackgroundTask(
   client: RocClient,
-  input: BackgroundTaskPreviewRequest
+  previewId: string
 ): Promise<IpcLikeResult<BackgroundTask>> {
-  return client.api.tasks.createBackgroundTask(input);
+  return client.api.tasks.commitCreation({previewId});
 }
 
 /** The real scheduling history for one task (`tasks.listScheduledRuns`, in the order returned). */

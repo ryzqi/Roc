@@ -8,14 +8,19 @@ import {testArtifacts} from './test-artifacts.mjs';
 import {runLiveToolEvaluation, verifyLiveToolOutcome, liveToolTasks} from '../lib/tool-exposure/live-runner.mjs';
 
 test('live runner exercises production read/write/atomic-edit loops and rejects changed artifacts', async () => {
-  const parent = testArtifacts('tool-live'), output = join(parent, 'run');
+  const output = process.env.ROC_TOOL_LIVE_ARTIFACTS
+    ? join(process.env.ROC_TOOL_LIVE_ARTIFACTS, 'production') : join(testArtifacts('tool-live'), 'run');
   const host = {identity: {providerId: 'fixture', model: 'fixture', contextWindowTokens: 65536, maxOutputTokens: 4096},
     async complete(body) {
-      const history = body.messages.filter(message => message.role === 'tool');
-      const atomic = body.tools.some(tool => tool.function.name === 'edit_file');
-      const writing = body.tools.some(tool => tool.function.name === 'write_file');
+      const allHistory = body.messages.filter(message => message.role === 'tool');
+      const history = allHistory.filter(message => message.name !== 'select_tools');
+      const prompt = body.messages.find(message => message.role === 'human' || message.role === 'user')?.content ?? '';
+      const atomic = JSON.stringify(prompt).includes('/workspace/config.txt');
+      const writing = JSON.stringify(prompt).includes('/workspace/measurement.txt');
       let call, content = '';
-      if (atomic) {
+      if ((atomic || writing) && !body.tools.some(tool => tool.function.name === (atomic ? 'edit_file' : 'write_file'))) {
+        call = ['select_tools', {group: 'authoring'}];
+      } else if (atomic) {
         if (history.length === 0 || history.length === 2) call = ['read_file', {file_path: '/workspace/config.txt'}];
         else if (history.length === 1) call = ['edit_file', {file_path: '/workspace/config.txt', edits: [
           {old_string: 'alpha=old', new_string: 'alpha=new'}, {old_string: 'beta=old', new_string: 'beta=new'}]}];
@@ -29,13 +34,13 @@ test('live runner exercises production read/write/atomic-edit loops and rejects 
       else content = '{"catalyst":"A","initialYield":21,"finalYield":34}';
       return {id: `fixture-${history.length}`, object: 'chat.completion', created: 0, model: body.model,
         choices: [{index: 0, finish_reason: call ? 'tool_calls' : 'stop', message: {role: 'assistant', content,
-          ...(call ? {tool_calls: [{id: `call-${history.length}`, type: 'function', function: {name: call[0], arguments: JSON.stringify(call[1])}}]} : {})}}],
+          ...(call ? {tool_calls: [{id: `call-${allHistory.length}`, type: 'function', function: {name: call[0], arguments: JSON.stringify(call[1])}}]} : {})}}],
         usage: {prompt_tokens: 100, completion_tokens: 20, total_tokens: 120}};
     }};
   const {report} = await runLiveToolEvaluation({output, modelHost: host, taskIds: ['local-read', 'local-write', 'local-atomic-edit']});
   assert.equal(report.evidenceClass, 'engineering-fixture');
   assert.ok(report.trials.every(trial => !trial.originVerified && trial.outcome.status === 'verified'));
-  assert.deepEqual(report.trials.map(trial => trial.requests), [2, 4, 4]);
+  assert.deepEqual(report.trials.map(trial => trial.requests), [2, 5, 5]);
   assert.equal(report.gate.releaseEligible, false);
   const artifact = JSON.parse(await readFile(join(output, 'worker.json'), 'utf8'));
   const task = liveToolTasks.find(task => task.id === 'local-atomic-edit');
@@ -49,13 +54,14 @@ test('live runner exercises production read/write/atomic-edit loops and rejects 
   assert.equal(rejected.checks.find(check => check.id === 'workspace-artifact-bytes').passed, false);
 });
 
-test('dynamic strategy executes discovery inside production graph and binds each menu to the usage ledger', async () => {
-  const parent = testArtifacts('tool-live-discovery'), output = join(parent, 'run');
+test('fixed group selection executes inside the production graph and binds each menu to the usage ledger', async () => {
+  const output = process.env.ROC_TOOL_LIVE_ARTIFACTS
+    ? join(process.env.ROC_TOOL_LIVE_ARTIFACTS, 'selection') : join(testArtifacts('tool-live-discovery'), 'run');
   const config = {providerId: 'fixture', model: 'fixture', contextWindowTokens: 65536, maxOutputTokens: 4096};
   const host = {identity: config, async complete(body) {
     const count = body.messages.filter(message => message.role === 'tool').length;
     const steps = [
-      ['tool_search', {query: 'edit_file', topK: 5}],
+      ['select_tools', {group: 'authoring'}],
       ['read_file', {file_path: '/workspace/settings.txt'}],
       ['edit_file', {file_path: '/workspace/settings.txt', edits: [
         {old_string: 'alpha=old', new_string: 'alpha=new'}, {old_string: 'beta=old', new_string: 'beta=new'}]}],
@@ -87,4 +93,29 @@ test('dynamic strategy executes discovery inside production graph and binds each
     requests: result.requests, toolSchemaHash: result.toolSchemaHash});
   assert.equal(rejected.status, 'invalid');
   assert.equal(rejected.checks.find(check => check.id === 'dynamic-tool-schemas-and-ledger').passed, false);
+});
+
+test('restricted fixed groups start with an executable read group instead of an empty selector round', async () => {
+  const output = join(testArtifacts('tool-live-initial-group'), 'run');
+  let requests = 0;
+  const host = {identity: {providerId: 'fixture', model: 'fixture', contextWindowTokens: 65536, maxOutputTokens: 4096},
+    async complete(body) {
+      requests++;
+      const names = body.tools.map(tool => tool.function.name);
+      assert.ok(names.includes('read_file'), 'known-file read must not require an empty conversation selection');
+      assert.ok(names.every(name => ['ls', 'read_file', 'select_tools'].includes(name)), 'initial group cannot expand authority');
+      const call = requests === 1;
+      return {id: `fixture-initial-${requests}`, object: 'chat.completion', created: 0, model: body.model,
+        choices: [{index: 0, finish_reason: call ? 'tool_calls' : 'stop', message: {role: 'assistant',
+          content: call ? '' : '{"catalyst":"A","initialYield":21,"finalYield":34}',
+          ...(call ? {tool_calls: [{id: 'read-first', type: 'function', function: {name: 'read_file',
+            arguments: JSON.stringify({file_path: '/workspace/abstract.md'})}}]} : {})}}],
+        usage: {prompt_tokens: 100, completion_tokens: 20, total_tokens: 120}};
+    }};
+  const {report} = await runLiveToolEvaluation({output, modelHost: host, taskIds: ['local-read'], strategyIds: ['D']});
+  assert.equal(requests, 2);
+  assert.equal(report.trials[0].outcome.status, 'verified');
+  assert.equal(report.trials[0].runtimeVerification.status, 'verified');
+  assert.equal(report.trials[0].originVerified, false);
+  assert.equal(report.gate.releaseEligible, false);
 });

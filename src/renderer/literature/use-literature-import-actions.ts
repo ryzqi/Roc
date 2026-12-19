@@ -23,7 +23,7 @@ export type LiteratureImportActions = {
     query: string,
     sources: LiteratureSearchSource[],
     limit: number,
-    filters?: Pick<LiteratureSearchInput, 'yearFrom' | 'yearTo'>,
+    filters?: Pick<LiteratureSearchInput, 'yearFrom' | 'yearTo' | 'dateFrom' | 'dateTo' | 'collections'>,
     options?: {paginated?: boolean; onProgress?: (progress: LiteratureSearchProgress) => void}
   ) => Promise<{ ok: true; result: LiteratureSearchResult } | { ok: false; message: string }>;
   readSearch: (searchId: string, offset: number, limit: number) => Promise<{ok: true; result: LiteratureSearchResult} | {ok: false; message: string}>;
@@ -45,7 +45,7 @@ export function useLiteratureImportActions({ store }: { store: LiteratureStore }
   const pickFile = useCallback(async (): Promise<string | null> => (await pickFiles())[0] ?? null, [pickFiles]);
 
   const searchLiterature = useCallback(
-    async (query: string, sources: LiteratureSearchSource[], limit: number, filters?: Pick<LiteratureSearchInput, 'yearFrom' | 'yearTo'>,
+    async (query: string, sources: LiteratureSearchSource[], limit: number, filters?: Pick<LiteratureSearchInput, 'yearFrom' | 'yearTo' | 'dateFrom' | 'dateTo' | 'collections'>,
       options?: {paginated?: boolean; onProgress?: (progress: LiteratureSearchProgress) => void}) => {
       const requestId = crypto.randomUUID();
       const unsubscribe = options?.onProgress === undefined ? undefined : client.api.research.onLiteratureSearchProgress(progress => {

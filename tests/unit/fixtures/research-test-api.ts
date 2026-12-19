@@ -13,13 +13,17 @@ export { ResearchProductionEffectService } from '../../../src/main/plugins/resea
 export { createResearchRoleTools } from '../../../src/main/plugins/research/role-tools';
 export { StageHandoff } from '../../../src/main/plugins/research/stage-handoff';
 export { createResearchTools } from '../../../src/main/plugins/agent/research-tools';
+export {createResearchWorkflowTools} from './legacy-research-workflow-tools';
+export {createLegacyGateTools} from './legacy-research-gate-tools';
+export {createLegacyExperimentReadTools} from './legacy-experiment-read-tools';
 export {dispatchReviewQuery} from '../../../src/main/plugins/agent/review-query-tools';
+export {createLegacyReviewQueryTools} from './legacy-review-query-tools';
 export {createManifestAuthorizedResearchTools} from '../../../src/main/plugins/agent/run-harness';
 export {RESEARCH_TOOL_DESCRIPTORS} from '../../../src/main/plugins/agent/research-tools';
 export {createToolOutputProjector} from '../../../src/main/services/deep-agent/tool-output-projection';
 export {ContextArtifactStore} from '../../../src/main/services/deep-agent/context/context-artifact-store';
 export {researchReviewLinksSchema, reviewLinksPayload} from '../../../src/shared/schemas/research-review-links';
-export { getResearchStageRoleProfile } from '../../../src/main/plugins/research/role-profiles';
+export { getResearchStageRoleProfile, stageRoleToolNames } from '../../../src/main/plugins/research/role-profiles';
 export { ResearchFigureService } from '../../../src/main/plugins/research/figure-service';
 export {ResearchFigureConsistencyService} from '../../../src/main/plugins/research/figure-consistency-service';
 export {registerResearchFigureConsistencyCapabilities} from '../../../src/main/plugins/research/figure-consistency-capabilities';

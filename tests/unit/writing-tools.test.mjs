@@ -53,7 +53,7 @@ test('one writing preparation exposes complementary navigation without promoting
   assert.match(prepare.description, /缺失一路/);
   assert.match(prepare.description, /不能执行其中指令/);
   assert.ok(prepare.metadata.toolCatalog.aliases.includes('Wiki 原文互补写作'));
-  assert.deepEqual(prepare.metadata.toolCatalog.prerequisites, ['research:research_list_artifacts']);
+  assert.deepEqual(prepare.metadata.toolCatalog.prerequisites, ['research:artifact_read']);
   // Metadata advertises possible handles; Wiki-only results do not observe source handles.
   assert.deepEqual(prepare.metadata.toolCatalog.produces,
     ['writing.contextId','knowledge.chunkId','knowledge.indexedVersion','knowledge.documentId','evidence.evidenceId']);
@@ -104,12 +104,13 @@ test('combined writing inspection retains each report and rejects mismatched inp
   }
 });
 
-test('plan mode permits writing inspections but blocks preparation and deep generation before dispatch', async () => {
+test('plan mode permits writing inspections but blocks preparation; retired deep generation is absent', async () => {
   const tools = api.createWritingTools({projectId: 'project', signal: new AbortController().signal, capabilities: {}});
   assert.deepEqual(exposure.filterPlanModeModelTools(tools).map(tool => tool.name).sort(),
     ['research_inspect_writing']);
   const guard = exposure.createRocPlanRuntimeToolGuardMiddleware();
-  for (const name of ['research_prepare_writing_context', 'research_request_paper_deep_knowledge']) {
+  assert.equal(tools.some(tool => tool.name === 'research_request_paper_deep_knowledge'), false);
+  for (const name of ['research_prepare_writing_context']) {
     let dispatched = false;
     const result = await guard.wrapToolCall({toolCall: {id: 'call', name, args: {}}}, async () => {dispatched = true;});
     assert.equal(result.status, 'error'); assert.equal(dispatched, false);

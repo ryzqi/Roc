@@ -30,17 +30,9 @@ export function selectToolCards(context: ToolSelectionContext): AgentCapabilityC
     cards.push(createExecuteCard());
     cards.push(createIsolatedReadCommandCard());
   }
-  if (context.mode !== 'plan' && context.trustedHostAvailable) {
-    cards.push(createTrustedHostCommandCard());
-  }
-
   cards.push(createWebSearchCard(), createWebReadCard());
 
   cards.push(createDeleteFileCard(context.deleteFileApprovalMode));
-
-  if (context.mode !== 'plan' && context.selfConfigAvailable) {
-    cards.push(createSelfConfigCard());
-  }
 
   for (const server of context.mcpServers) {
     if (server.enabled) {
@@ -93,25 +85,6 @@ function createIsolatedReadCommandCard(): AgentCapabilityCard {
   };
 }
 
-function createTrustedHostCommandCard(): AgentCapabilityCard {
-  return {
-    id: 'builtin:run_trusted_host_command',
-    name: ROC_COMMAND_TOOL_CONTRACTS.trusted_host.name,
-    capabilityType: 'terminal_tool',
-    description: ROC_COMMAND_TOOL_CONTRACTS.trusted_host.cardDescription,
-    requiredInput: 'zsh command',
-    scope: 'external',
-    dependencies: ['ExecutionGrantBroker', 'native confirmation dialog'],
-    sideEffects: ['host_code_execution', 'task_trace_audit'],
-    requiresApproval: true,
-    supportsLongTermGrant: false,
-    revokeGrantHint: '每次调用都需要新的明确确认。',
-    riskLevel: 'critical',
-    auditCategory: 'agent_execute',
-    untrustedContext: false
-  };
-}
-
 function createWebSearchCard(): AgentCapabilityCard {
   return {
     id: 'web:web_search',
@@ -150,30 +123,10 @@ function createWebReadCard(): AgentCapabilityCard {
   };
 }
 
-function createSelfConfigCard(): AgentCapabilityCard {
-  return {
-    id: 'builtin:roc_self_config',
-    name: 'roc_self_config',
-    capabilityType: 'terminal_tool',
-    description:
-      '只读检查 Roc 配置：返回路径、hooks schema/契约、当前快照与脱敏 settings；可校验配置或在确认后试跑现有 handler。不写配置。',
-    requiredInput: "action: describe | read | validate | dry_run（validate 需 config，dry_run 需 handlerId）",
-    scope: 'app',
-    dependencies: ['SelfConfigService', 'HookConfigService', 'HookCommandRunner'],
-    sideEffects: ['host_code_execution'],
-    requiresApproval: false,
-    supportsLongTermGrant: false,
-    revokeGrantHint: 'roc_self_config 由 Roc 内置服务提供，不创建长期授权；dry_run 每次都单独确认。',
-    riskLevel: 'high',
-    auditCategory: 'agent_self_config',
-    untrustedContext: false
-  };
-}
-
 function createDeleteFileCard(approvalMode: ApprovalMode): AgentCapabilityCard {
   return {
-    id: 'builtin:delete_file',
-    name: 'delete_file',
+    id: 'builtin:delete',
+    name: 'delete',
     capabilityType: 'terminal_tool',
     description: '删除当前工作区文件或空目录；删除前写入恢复点。',
     requiredInput: 'file_path: /workspace/...',
@@ -182,7 +135,7 @@ function createDeleteFileCard(approvalMode: ApprovalMode): AgentCapabilityCard {
     sideEffects: ['workspace_delete', 'recovery_point_write'],
     requiresApproval: approvalMode === 'default',
     supportsLongTermGrant: false,
-    revokeGrantHint: 'delete_file 由 Roc 内置文件服务提供，不创建长期授权。',
+    revokeGrantHint: 'delete 由 Roc 内置文件服务提供，不创建长期授权。',
     riskLevel: 'high',
     auditCategory: 'workspace_delete',
     untrustedContext: false

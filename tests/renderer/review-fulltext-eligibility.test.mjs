@@ -16,7 +16,7 @@ import {createReviewFullTextScreeningFixture} from '../unit/fixtures/research-re
 
 let api, directory, app, page, active, windowId;
 const fixtures = [], errors = [], calls = [];
-const artifacts = join(process.cwd(), '.artifacts/research-optimization/pr09-a7c3b-ui');
+const artifacts = process.env.ROC_REVIEW_HOST_ARTIFACTS ?? join(process.cwd(), '.artifacts/research-optimization/pr09-a7c3b-ui');
 const channels = {
   listReviewProtocols: 'roc:research:review-protocol-list', getReviewProtocol: 'roc:research:review-protocol-get',
   getReviewProtocolHistory: 'roc:research:review-protocol-history', listReviewSearches: 'roc:research:review-search-list',
@@ -35,6 +35,7 @@ const channels = {
   getDocument:'roc:research:document-get',getDocumentContent:'roc:research:document-content',
   saveReviewFullTextDecision:'roc:research:review-fulltext-decision-save',getReviewFullTextDecisionHistory:'roc:research:review-fulltext-decision-history',
   listReviewFullTextSuggestions:'roc:research:review-fulltext-suggestions',
+  submitReviewFullTextSuggestion:'roc:research:review-fulltext-submit-suggestion',
   getReviewFullTextArbitrationHistory:'roc:research:review-fulltext-arbitrations'
 };
 const tid = id => page.getByTestId(id);
@@ -88,7 +89,10 @@ before(async () => {
 });
 after(async () => {
   try {await app?.close();} finally {
-    for (const f of fixtures) {await f.libraryService?.shutdown();await f.cleanup();}
+    for (const [index, f] of fixtures.entries()) {
+      if (process.env.ROC_REVIEW_HOST_ARTIFACTS) writeFileSync(join(artifacts, `research-${index}.sqlite`), f.db.serialize());
+      await f.libraryService?.shutdown();await f.cleanup();
+    }
     api?.dispose(); if (directory) rmSync(directory, {recursive: true, force: true});
   }
   assert.deepEqual(errors, []);
@@ -144,6 +148,24 @@ async function fill(outcome=include) {
 }
 async function save() {await tid('artifact-review-full-save').click();await tid('artifact-review-full-current').waitFor();}
 const audit = label => auditReviewInspector(page, artifacts, label);
+
+test('host fulltext suggestion binds the current source and stays separate from the human decision', async () => {
+  const f = await scene({single: true}); await mount(f); await select(f);
+  await page.getByLabel('助手筛选草稿', {exact: true}).fill(JSON.stringify(uncertain));
+  await tid('review-suggestion-draft-submit').click(); await tid('artifact-review-full-suggestion').waitFor();
+  const submitted = calls.find(call => call.method === 'submitReviewFullTextSuggestion');
+  assert.ok(submitted); assert.equal(submitted.input.expectedPlanHash, f.plan.snapshotHash);
+  const suggestions = await f.fullScreening.listSuggestions({...f.get, hitId: submitted.input.hitId, phase: 'full_text', offset: 0, limit: 30});
+  assert.equal(suggestions.length, 1); assert.equal(suggestions[0].snapshot.origin.kind, 'host_draft');
+  assert.equal(suggestions[0].snapshot.origin.actor.id, `window:${windowId}`); assert.equal(suggestions[0].sourceCurrent, true);
+  const phase = await f.fullFreezing.getPhase({...f.get, phase: 'full_text'});
+  assert.equal(phase.items[0].decisions.length, 0);
+  await audit('host-full-suggestion-independent');
+  await tid('artifact-review-full-consider').click(); await fill(uncertain); await save();
+  const final = await f.fullFreezing.getPhase({...f.get, phase: 'full_text'});
+  assert.deepEqual(final.items[0].decisions[0].snapshot.request.consideredSuggestion,
+    {id: suggestions[0].snapshot.id, expectedHash: suggestions[0].snapshotHash});
+});
 
 
 

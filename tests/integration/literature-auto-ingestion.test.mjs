@@ -1,17 +1,22 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {access} from 'node:fs/promises';
+import {access, mkdir, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {prepareFulltextFixture, runFulltextAcceptance, discoverFulltextElectron, fulltextMarkers, fulltextToolNames} from '../../scripts/verify-agent-literature-fulltext.mjs';
 
 test('synthetic native fulltext acquisition uses actual download, parser, SQLite, indexes and Wiki workers', {timeout: 90_000}, async () => {
   const report = await runFulltextAcceptance({native: true});
+  if (process.env.ROC_UI_AUDIT_DIR) {
+    await mkdir(process.env.ROC_UI_AUDIT_DIR, {recursive: true});
+    await writeFile(join(process.env.ROC_UI_AUDIT_DIR, 'native-literature-result.json'), JSON.stringify(report, null, 2));
+  }
   assert.equal(report.transport, process.versions.electron ? 'electron-node' : 'node-direct');
   assert.equal(report.runtime.electron, process.versions.electron ?? null);
   assert.equal(report.checks.length, 7);
   assert.equal(report.automaticWiki, true);
   assert.equal(report.status, 'Verified passing');
-  for (const name of [fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.get, fulltextToolNames.progress]) assert(report.toolCalls.includes(name));
+  for (const name of [fulltextToolNames.plan, fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.status]) assert(report.toolCalls.includes(name));
 });
 
 test('missing embedding configuration blocks index and resumes without another download or parse', {timeout: 60_000}, async () => {
@@ -24,13 +29,13 @@ test('missing embedding configuration blocks index and resumes without another d
     const imported = await fixture.invoke(fulltextToolNames.add, {requestId: 'p5-missing-embedding',
       entries: [{kind: 'candidate', searchId: search.searchId, candidateId: candidate.candidateId}]});
     assert.equal(imported.statusScope, 'metadata_import');
-    await assert.rejects(fixture.invoke(fulltextToolNames.progress, {projectId: 'forged'}));
+    await assert.rejects(fixture.invoke(fulltextToolNames.status, {projectId: 'forged'}));
     const waitFor = async predicate => {
       const deadline = Date.now() + 25_000;
       let value;
       do {
-        const progress = await fixture.invoke(fulltextToolNames.progress, {operationId: imported.acquisitionBatchId});
-        value = {...await fixture.invoke('fixture.inspect'), jobs: progress.jobs};
+        const progress = await fixture.invoke(fulltextToolNames.status, {processing: {operationId: imported.acquisitionBatchId}});
+        value = {...await fixture.invoke('fixture.inspect'), jobs: progress.processing.jobs};
         if (predicate(value)) return value;
         await delay(40);
       } while (Date.now() < deadline);

@@ -68,6 +68,7 @@ export type MainKernelBootstrap = {
   readonly configService: ConfigService;
   readonly hookConfigService: HookConfigService;
   readonly hookTrustService: HookTrustService;
+  readonly selfConfigService: SelfConfigService;
   readonly logService: LogService;
   readonly secretService: SecretService;
   readonly searchPlatform: SearchPlatform;
@@ -190,6 +191,7 @@ export function createMainKernelBootstrap(options: MainKernelBootstrapOptions): 
     configService,
     hookConfigService,
     hookTrustService,
+    selfConfigService,
     logService,
     secretService,
     searchPlatform,

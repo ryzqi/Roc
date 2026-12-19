@@ -33,13 +33,15 @@ async function fixture(name, Backend = api.AtomicFilesystemBackend, toolName = '
   const manifest = {tools: [
     {modelVisibleName: 'read_file', canonicalIdentity: 'builtin:read_file', executionScopes: ['main'], idempotencyStrategy: 'none'},
     {modelVisibleName: 'edit_file', canonicalIdentity: 'builtin:edit_file', executionScopes: ['main'],
-      toolVersion: 'roc-file-edit-v2', idempotencyStrategy: 'tool_call', effectClass: 'workspace_mutation',
+      toolVersion: 'roc-file-edit-v3', idempotencyStrategy: 'tool_call', effectClass: 'workspace_mutation',
       reconcileStrategy: 'manual_confirmation'},
     {modelVisibleName: 'write_file', canonicalIdentity: 'builtin:write_file', executionScopes: ['main'],
       toolVersion: 'roc-runtime-tool-v1', idempotencyStrategy: 'tool_call', effectClass: 'workspace_mutation',
       reconcileStrategy: 'manual_confirmation'}
   ]};
-  const filesystem = api.createCapabilityFilesystemMiddleware(new CompositeBackend(backend, {'/workspace/': backend}),
+  const filesystem = api.createCapabilityFilesystemMiddleware(Object.assign(new CompositeBackend(backend, {'/workspace/': backend}), {
+    editTransaction: async (path, edits, version) => ({...await backend.editTransaction(path.slice('/workspace'.length), edits, version), path})
+  }),
     api.createRocFilesystemPermissions(), manifest, 'main');
   const runtime = filesystem.tools.find(tool => tool.name === toolName);
   assert.ok(runtime);
@@ -63,14 +65,14 @@ for (const [name, original, oldString, code] of [
   const f = await fixture(`edit-${name}`, api.AtomicFilesystemBackend, 'edit_file');
   try {
     await writeFile(join(f.root, 'source.txt'), original);
-    const rejected = await f.invoke({file_path: '/workspace/source.txt', old_string: oldString, new_string: 'changed'}, 'stale');
-    assert.equal(rejected.status, 'error');
-    assert.ok(rejected.content.includes(code));
+    const rejected = await f.invoke({file_path: '/workspace/source.txt', edits: [{old_string: oldString, new_string: 'changed'}]}, 'stale');
+    assert.notEqual(rejected.status, 'error');
+    assert.deepEqual(JSON.parse(rejected.content), {path: '/workspace/source.txt', state: 'rejected', effectOutcome: 'not_applied', error: `${code}:0`});
     assert.equal(await readFile(join(f.root, 'source.txt'), 'utf8'), original);
     assert.equal(f.publications(), 0);
     assert.deepEqual(f.db.prepare('SELECT status, receipt_sequence FROM agent_tool_effects').all(),
-      [{status: 'failed_final', receipt_sequence: 0}]);
-    const corrected = await f.invoke({file_path: '/workspace/source.txt', old_string: original, new_string: 'processed\n'}, 'corrected');
+      [{status: 'succeeded', receipt_sequence: 0}]);
+    const corrected = await f.invoke({file_path: '/workspace/source.txt', edits: [{old_string: original, new_string: 'processed\n'}]}, 'corrected');
     assert.notEqual(corrected.status, 'error');
     assert.equal(await readFile(join(f.root, 'source.txt'), 'utf8'), 'processed\n');
     assert.equal(f.publications(), 1);

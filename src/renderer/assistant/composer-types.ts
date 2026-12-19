@@ -112,7 +112,7 @@ export type AssistantComposerProps = {
    * typed, and a re-render with the same nonce must not. The hand-off only fills the input — it
    * never sends, because the user decides whether to ask.
    */
-  seed?: { text: string; nonce: number } | null;
+  seed?: { text: string; nonce: number; mode?: 'append' } | null;
   /**
    * Called once the seed has been written into the input.
    *

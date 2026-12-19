@@ -13,12 +13,15 @@ export function useWikiPageEditor({client, projectId, pageId, writable, onEditin
   onEditing: (value: boolean) => void; onChanged: () => void; onAskAssistant?: (prompt: string) => void;
 }) {
   const page = useAsyncResource(`wiki-page:${projectId}:${pageId}`, () => client.api.research.readWiki({projectId, pageId}), {label: '读取 Wiki 草稿'});
-  type EditorState = {edit: {section: WikiSection; page: WikiPage} | null; sectionOffset: number; historyOpen: boolean; historyPending: boolean};
-  const [{edit, sectionOffset, historyOpen, historyPending}, update] = useReducer(
+  type EditorState = {edit: {section: WikiSection; page: WikiPage} | null;
+    review: {page: WikiPage; sectionIds: string[]; updateSources: boolean} | null;
+    sectionOffset: number; historyOpen: boolean; historyPending: boolean};
+  const [{edit, review, sectionOffset, historyOpen, historyPending}, update] = useReducer(
     (state: EditorState, reduce: (state: EditorState) => Partial<EditorState>) => ({...state, ...reduce(state)}),
-    {edit: null, sectionOffset: 0, historyOpen: false, historyPending: false}
+    {edit: null, review: null, sectionOffset: 0, historyOpen: false, historyPending: false}
   );
   const setEdit = (edit: EditorState['edit']): void => update(() => ({edit}));
+  const setReview = (review: EditorState['review']): void => update(() => ({review}));
   const setSectionOffset = (change: (offset: number) => number): void =>
     update(state => ({sectionOffset: change(state.sectionOffset)}));
   const setHistoryOpen = (change: (open: boolean) => boolean): void =>
@@ -26,14 +29,12 @@ export function useWikiPageEditor({client, projectId, pageId, writable, onEditin
   const compiling = useRef(false), historyBusy = useRef(false), mounted = useRef(true);
   const compile = useAsyncAction((expectedRevision: number) => client.api.research.compileWiki({projectId, pageId, expectedRevision}), {label: '重新编译 Wiki'});
   const retryPaper = useAsyncAction(() => client.api.research.retryWikiPaper({projectId, pageId}), {label: '生成论文卡片'});
-  const synthesize = useAsyncAction((data: WikiPage, sectionId: string) => client.api.research.resynthesizeWiki({
-    projectId, pageId, expectedRevision: data.page.revision, expectedBasisDigest: data.basisDigest, sectionIds: [sectionId]
-  }), {label: '更新助手章节'});
   const prepareAssistant = useAsyncAction((request: WikiAssistantRequest) =>
     client.api.research.prepareWikiAssistant(request), {label: '核对助手操作上下文'});
   const editor = useLiteratureEditor({label: 'Wiki 修订操作', dirty: () => false,
     busy: () => compiling.current || historyBusy.current, discard: () => {}});
-  const pending = compile.pending || retryPaper.pending || synthesize.pending || prepareAssistant.pending || historyPending, locked = edit !== null || pending;
+  const pending = compile.pending || retryPaper.pending || prepareAssistant.pending || historyPending,
+    locked = edit !== null || review !== null || pending;
   useEffect(() => {mounted.current = true; return () => {mounted.current = false;};}, []);
   useEffect(() => {onEditing(locked); return () => onEditing(false);}, [locked, onEditing]);
   const onHistoryPending = useCallback((value: boolean): void => {
@@ -41,7 +42,7 @@ export function useWikiPageEditor({client, projectId, pageId, writable, onEditin
     onEditing(edit !== null || compiling.current || value); editor.notify();
   }, [edit, editor, onEditing]);
   const mutate = async (work: () => Promise<{ok: boolean}>): Promise<void> => {
-    if (!writable || edit !== null || editor.busy()) return;
+    if (!writable || edit !== null || review !== null || editor.busy()) return;
     compiling.current = true; onEditing(true); editor.notify();
     try {
       const result = await work();
@@ -53,7 +54,7 @@ export function useWikiPageEditor({client, projectId, pageId, writable, onEditin
     }
   };
   const handoff = async (request: WikiAssistantRequest): Promise<void> => {
-    if (!onAskAssistant || edit !== null || editor.busy() || page.status !== 'ready' ||
+    if (!onAskAssistant || edit !== null || review !== null || editor.busy() || page.status !== 'ready' ||
       (!writable && request.action !== 'read_evidence')) return;
     compiling.current = true; onEditing(true); editor.notify();
     try {
@@ -66,7 +67,7 @@ export function useWikiPageEditor({client, projectId, pageId, writable, onEditin
   };
   useVisiblePolling(page.reload, 3000, !locked);
   return {
-    page, edit, setEdit, sectionOffset, setSectionOffset, historyOpen, setHistoryOpen, compile,
-    retryPaper, synthesize, prepareAssistant, handoff, editor, pending, locked, onHistoryPending, mutate
+    page, edit, setEdit, review, setReview, sectionOffset, setSectionOffset, historyOpen, setHistoryOpen, compile,
+    retryPaper, prepareAssistant, handoff, editor, pending, locked, onHistoryPending, mutate
   };
 }

@@ -22,7 +22,7 @@ import { executeIpcRequest, readIpcRunCorrelation, type IpcMainHandler } from '.
 import { registerPluginCapabilityIpc } from './plugin-capability-adapter';
 import { registerSettingsIpc } from './settings-ipc';
 import { registerSearchIpc } from './search-ipc';
-import { registerShellConfirmIpc } from './shell-ipc';
+import { confirmShellRequestWithDialog, registerShellConfirmIpc } from './shell-ipc';
 import { registerWindowIpc } from './window-ipc';
 import { registerWorkspaceDialogIpc } from './workspace-ipc';
 
@@ -128,7 +128,8 @@ export function registerIpc(
     {
       hookConfigService: kernel.hookConfigService,
       hookTrustService: kernel.hookTrustService
-    }
+    },
+    {selfConfigService: kernel.selfConfigService, confirm: request => confirmShellRequestWithDialog(request, mainWindow, kernel.logService)}
   );
   registerWorkspaceDialogIpc(timedHandle, mainWindow, {
     selectWorkspace: (path) => kernel.invokeCapability('workspace.select', { path })

@@ -1,3 +1,5 @@
+import {resolve} from 'node:path';
+import {RocDomainError} from '../../services/errors';
 import { z } from 'zod';
 import { searchRequestSchema } from '../../../shared/search-request';
 import { searchResponseSchema } from '../../../shared/search-result';
@@ -9,7 +11,11 @@ import {
   rtkStatusSchema,
   shellConfirmationRequestSchema,
   shellConfirmationResultSchema,
-  shellExecutionResultSchema
+  shellExecutionResultSchema,
+  confirmedShellExecutionResultSchema,
+  confirmedShellExecutionRequestSchema,
+  confirmedShellCancellationRequestSchema,
+  confirmedShellCancellationResultSchema
 } from '../../../shared/schemas/ipc-workspace';
 import type {
   ShellConfirmationRequest,
@@ -76,7 +82,9 @@ const runtimeToolsCapabilityDescriptors = [
   descriptor('shell.approveTrustedHost', approveTrustedHostRequestSchema, approveTrustedHostResultSchema),
   descriptor('shell.executeAgent', executeAgentRequestSchema, shellExecutionResultSchema),
   descriptor('web.read', webReadExecutionRequestSchema, webReadResponseSchema),
-  descriptor('web.search', webSearchExecutionSchema, searchResponseSchema)
+  descriptor('web.search', webSearchExecutionSchema, searchResponseSchema),
+  descriptor('shell.executeConfirmed', confirmedShellExecutionRequestSchema, confirmedShellExecutionResultSchema),
+  descriptor('shell.cancelConfirmed', confirmedShellCancellationRequestSchema, confirmedShellCancellationResultSchema)
 ] as const satisfies readonly CapabilityDescriptor[];
 
 export const runtimeToolsManifest: RocPlugin['manifest'] = {
@@ -112,6 +120,7 @@ export type RuntimeToolsPluginOptions = {
 };
 
 export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions): RocPlugin {
+  const hostCommands = new Map<string, AbortController>();
   return {
     manifest: runtimeToolsManifest,
     initialize: async (context) => {
@@ -237,8 +246,35 @@ export function createRuntimeToolsPlugin(options: RuntimeToolsPluginOptions): Ro
         const {runId, projectId, signal, ...request} = input as z.infer<typeof webSearchExecutionSchema>;
         return options.searchPlatform.search(request, {runId, projectId, signal});
       });
+      context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[7], async (request) => {
+        const selectedCwd = request.cwd ?? options.workspaceService?.getCurrentWorkspace()?.path ?? options.workspacePath;
+        if (selectedCwd === undefined) throw new Error('workspace_not_selected');
+        const cwd = resolve(selectedCwd);
+        if (hostCommands.has(request.executionId)) throw new Error('host_command_already_running');
+        const controller = new AbortController();
+        hostCommands.set(request.executionId, controller);
+        try {
+          const approval = await confirmShell({
+            title: '运行宿主命令',
+            message: `工作目录：${cwd}\n命令：${request.command}\n将直接在本机运行，可能修改文件或访问网络。`,
+            confirmLabel: '运行命令', cancelLabel: '取消'
+          }, options.confirmShellRequest);
+          if (!approval.confirmed || controller.signal.aborted) return {confirmed: false, result: null};
+          return {confirmed: true, result: await shellService.executeAsync({command: request.command, cwd, source: 'terminal', signal: controller.signal})};
+        } catch (error) {
+          if (controller.signal.aborted) throw new RocDomainError({code: 'host_command_stop_requested',
+            message: '已请求停止命令；已有副作用不会回滚，请核对结果。不会自动重试。', category: 'degraded', retryable: false, cause: error});
+          throw error;
+        } finally {hostCommands.delete(request.executionId);}
+      });
+      context.capabilities.register(pluginId, runtimeToolsCapabilityDescriptors[8], async (request) => {
+        const controller = hostCommands.get(request.executionId);
+        if (controller === undefined) return {requested: false};
+        controller.abort(new Error('host_command_stop_requested'));
+        return {requested: true};
+      });
     },
-    shutdown: async () => {},
+    shutdown: async () => {for (const controller of hostCommands.values()) controller.abort(new Error('host_shutdown'));},
     healthCheck: async () => ({ status: 'healthy' })
   };
 }

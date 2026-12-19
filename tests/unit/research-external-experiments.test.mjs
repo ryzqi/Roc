@@ -7,7 +7,7 @@ import {createHash} from 'node:crypto';
 import {setTimeout as wait} from 'node:timers/promises';
 import Database from 'better-sqlite3';
 import {createResearchFixture,loadResearchTestApi,unknownExperiment} from './fixtures/research-test-kit.mjs';
-import {proposalChat} from './fixtures/research-proposal-origin.mjs';
+import {proposalHost} from './fixtures/research-proposal-origin.mjs';
 let api;
 before(async()=>{api=await loadResearchTestApi();});
 after(()=>api.dispose());
@@ -125,9 +125,10 @@ test('Agent prepares only an external contract proposal and durable imported sou
     const {projectId,requestId:_request,...payload}=f.request;
     const proposed={projectId,artifactId:f.artifact.id,expectedArtifactVersion:f.request.expectedArtifactVersion,rationale:'Proposed external assay',basis:[],
       proposal:{kind:'external_experiment',payload}};
-    const chat=proposalChat(api,f),operation=chat.operation(proposed),before=f.db.prepare('SELECT count(*) FROM research_external_experiments').pluck().get();
-    const result=api.runWithCapabilityOperationContext(operation,()=>f.repository.proposals.create({...proposed,requestId:operation.idempotencyKey}));
-    assert.equal(result.snapshot.origin.runId,chat.runId);
+    const chat=proposalHost(api,f),operation=chat.operation(proposed),before=f.db.prepare('SELECT count(*) FROM research_external_experiments').pluck().get();
+    const result=operation.submit(()=>f.repository.proposals.create({...proposed,requestId:operation.idempotencyKey}));
+    assert.equal(result.snapshot.origin.kind,'human');
+    assert.deepEqual(result.snapshot.origin.actor,chat.actor);
     assert.equal(f.db.prepare('SELECT count(*) FROM research_external_experiments').pluck().get(),before);
     const imported=await f.human('research.externalExperiments.importResult',async()=>f.repository.externalExperiments.importResult(await f.importRequest()));
     f.db.prepare('UPDATE research_external_experiment_files SET bytes=? WHERE result_id=?').run(Buffer.from('damaged durable data'),imported.snapshot.id);

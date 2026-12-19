@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {randomUUID} from 'node:crypto';
 import {build} from 'esbuild';
+import {frozenV1SourcePlugin} from '../../evaluation/lib/tool-exposure/frozen-v1-source.mjs';
 import Database from 'better-sqlite3';
 import {loadResearchPluginApi, createResearchPluginFixture} from '../fixtures/research-plugin-fixture.mjs';
 
@@ -23,7 +24,7 @@ before(async () => {
     export {createResearchPluginManifest} from './src/main/plugins/research/research-plugin-contract';
     export {pluginCapabilityMappings} from './src/shared/ipc-generated';
   `, resolveDir: process.cwd(), loader: 'ts'}, outfile: bundle, bundle: true, packages: 'external',
-    platform: 'node', format: 'esm', logLevel: 'silent', plugins: [{
+    platform: 'node', format: 'esm', logLevel: 'silent', plugins: [frozenV1SourcePlugin(), {
       name: 'fixture-native-dialog',
       setup(builder) {
         builder.onResolve({filter: /^electron$/}, () => ({path: 'electron', namespace: 'fixture-native-dialog'}));
@@ -75,11 +76,11 @@ function assertNoSecrets(value) {
   }
 }
 
-test('host-only capabilities are declared once with strict inputs and no renderer IPC mapping', () => {
+test('frozen V1 embedding capabilities have strict inputs and are absent from current production and renderer IPC', () => {
   const manifest = api.createResearchPluginManifest();
   for (const descriptor of Object.values(api.researchToolEmbeddingCapabilities)) {
-    assert.equal(manifest.capabilities.filter(value => value.name === descriptor.name).length, 1);
-    assert.equal(manifest.capabilities.find(value => value.name === descriptor.name), descriptor);
+    assert.equal(manifest.capabilities.filter(value => value.name === descriptor.name).length, 0);
+    assert.equal(manifest.capabilities.find(value => value.name === descriptor.name), undefined);
     assert.equal(api.pluginCapabilityMappings.some(value => value.capabilityName === descriptor.name), false);
     assert.equal(descriptor.inputSchema.safeParse(undefined).success, false);
   }
@@ -284,21 +285,20 @@ test('dense retrieval uses service-produced vectors and reports missing provider
   } finally {await f.close();}
 });
 
-test('production plugin registers both host handlers and honors shutdown of its real embedding service', async () => {
+test('production plugin never registers retired tool embedding handlers, even with configured scientific embeddings or after shutdown', async () => {
   const pluginApi = await loadResearchPluginApi();
   const f = await createResearchPluginFixture(pluginApi);
   try {
     await f.initialize();
-    assert.deepEqual(await f.registry.invoke(identityName, {}), {status: 'unavailable', reason: 'not_configured'});
+    await assert.rejects(f.registry.invoke(identityName, {}), /capability_not_found/u);
     f.repository.knowledge.saveEmbeddingConfig(configuration, 'private-secret-reference');
-    const identity = await f.registry.invoke(identityName, {});
-    assert.equal(identity.status, 'available'); assertNoSecrets(identity);
-    assert.deepEqual(await f.registry.invoke(embedName, {expectedVersion: identity.version, texts: ['text'], purpose: 'query'}),
-      {status: 'unavailable', reason: 'provider_error'}); // The isolated profile has no credential.
+    await assert.rejects(f.registry.invoke(identityName, {}), /capability_not_found/u);
+    const request = {expectedVersion: `roc-tool-discovery-embedding-v1:${'a'.repeat(64)}`, texts: ['text'], purpose: 'query'};
+    await assert.rejects(f.registry.invoke(embedName, request), /capability_not_found/u);
     assert.equal(f.requests.length, 0);
     await f.plugin.shutdown();
-    assert.deepEqual(await f.registry.invoke(embedName, {expectedVersion: identity.version, texts: ['text'], purpose: 'query'}),
-      {status: 'unavailable', reason: 'provider_error'});
+    await assert.rejects(f.registry.invoke(embedName, request), /capability_not_found/u);
+    assert.equal(f.requests.length, 0);
   } finally {await f.close(); await pluginApi.dispose();}
 });
 
@@ -331,7 +331,7 @@ test('last embedding subscriber aborts its request and a new caller can retry', 
   const f = fixture({embed: async ({signal}) => {
     if (++attempts !== 1) return [[1, 2, 3]];
     entered();
-    return await new Promise((resolve, reject) => signal.addEventListener('abort', () => {
+    return await new Promise((_resolve, reject) => signal.addEventListener('abort', () => {
       observedAbort(); reject(signal.reason);
     }, {once:true}));
   }});

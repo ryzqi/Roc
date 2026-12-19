@@ -33,9 +33,9 @@ test('actual start tool replays unchanged work but executes revised source and i
   try {
     const files = new api.ResearchWorkspaceFileService(f.db, f.repository, () => f.run.createdAt);
     const effects = new api.ResearchProductionEffectService(f.repository, files, {
-      async start(request) {
-        return f.repository.experiments.create(request, directory, directory, directory);
-      }
+      async inspect() {return {hash:'a'.repeat(64)};},
+      async start(request) {return f.repository.experiments.create(request,directory,directory,directory);},
+      async wait(projectId,id) {f.repository.experiments.finish(projectId,id,{status:'failed',files:[],exitCode:1,error:'identity_fixture_terminal'});}
     });
     const tools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
       repository: f.repository, capabilities: {}, effects, signal: new AbortController().signal});
@@ -44,7 +44,7 @@ test('actual start tool replays unchanged work but executes revised source and i
     const script = await save.invoke({path: 'fixture.mts', content: 'export async function run() { return 1; }', expectedHash: null});
     const data = await save.invoke({path: 'input.csv', content: 'value\n1\n', expectedHash: null});
     const request = {requestId: 'revision-one', label: 'Engineering fixture', engine: 'typescript',
-      runtime: {kind: 'bundled-node'}, sourceVersion: 1, sourcePath: 'fixture.mts', inputPaths: ['input.csv'],
+      sourceVersion: 1, sourcePath: 'fixture.mts', inputPaths: ['input.csv'],
       parameters: {}, timeoutMs: 1000, network: 'disabled'};
     const first = await start.invoke(request);
     assert.equal((await start.invoke({...request, requestId: 'same-bytes-new-attempt'})).experimentId, first.experimentId);
@@ -65,7 +65,9 @@ test('figure starts also distinguish changed spec bytes while unchanged retries 
   try {
     const files = new api.ResearchWorkspaceFileService(f.db, f.repository, () => f.run.createdAt);
     const effects = new api.ResearchProductionEffectService(f.repository, files, undefined, {
-      async start(request) { return f.repository.figureRuns.create(request, directory, directory, directory); }
+      async inspect() {return {hash:'a'.repeat(64)};},
+      async start(request) {return f.repository.figureRuns.create(request,directory,directory,directory);},
+      async wait(projectId,id) {f.repository.figureRuns.finish(projectId,id,{status:'failed',files:[],exitCode:1,error:'identity_fixture_terminal'});}
     });
     const tools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
       repository: f.repository, capabilities: {}, effects, signal: new AbortController().signal});
@@ -73,7 +75,7 @@ test('figure starts also distinguish changed spec bytes while unchanged retries 
     const start = tools.find(tool => tool.name === 'start_figure');
     const spec = await save.invoke({path: 'figure.vl.json', content: '{"mark":"point"}', expectedHash: null});
     const request = {requestId: 'figure-one', label: 'Engineering figure', engine: 'vega-lite', sourceVersion: 1,
-      sourcePath: 'figure.vl.json', inputPaths: [], timeoutMs: 1000,
+      sourcePath: 'figure.vl.json', inputPaths: [], timeoutMs: 1000, replacesFigureId:null,
       figure: {widthInches: 3, heightInches: 2, dpi: 72, seed: 42}};
     const first = await start.invoke(request);
     assert.equal((await start.invoke({...request, requestId: 'same-figure'})).runId, first.runId);
@@ -93,12 +95,14 @@ test('start input identity remains owner fenced and late cancellation cannot rep
   try {
     const files = new api.ResearchWorkspaceFileService(f.db, f.repository, () => f.run.createdAt);
     const effects = new api.ResearchProductionEffectService(f.repository, files, {
-      async start(request) { return f.repository.experiments.create(request, directory, directory, directory); }
+      async inspect() {return {hash:'a'.repeat(64)};},
+      async start(request) {return f.repository.experiments.create(request,directory,directory,directory);},
+      async wait(projectId,id) {f.repository.experiments.finish(projectId,id,{status:'failed',files:[],exitCode:1,error:'identity_fixture_terminal'});}
     });
     const tools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
       repository: f.repository, capabilities: {}, effects, signal: new AbortController().signal});
     await tools.find(tool => tool.name === 'save_workspace_file').invoke({path: 'fixture.mts', content: 'export function run() {}', expectedHash: null});
-    const request = {requestId: 'first', label: 'Fixture', engine: 'typescript', runtime: {kind: 'bundled-node'},
+    const request = {requestId: 'first', label: 'Fixture', engine: 'typescript',
       sourceVersion: 1, sourcePath: 'fixture.mts', inputPaths: [], parameters: {}, timeoutMs: 1000, network: 'disabled'};
     const start = tools.find(tool => tool.name === 'start_experiment');
     await start.invoke(request);

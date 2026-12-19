@@ -270,8 +270,8 @@ test('layout choices share one trigger and opening it does not open the assistan
   await expect(page.getByTestId('layout-preset-review')).toBeHidden();
   const trigger = page.getByRole('button', {name: '工作布局', exact: true});
   await expect(trigger).toHaveCount(1);
-  await trigger.focus();
-  await page.keyboard.press('Enter');
+  // 让原生 Enter 与目标元素的聚焦属于同一次操作，避免前一个面板的焦点交接抢走按键。
+  await trigger.press('Enter');
   await expect(page.getByTestId('layout-preset-research')).toBeVisible();
   await expect(page.getByTestId('titlebar-toggle-assistant')).toHaveAttribute('aria-pressed', 'false');
   await page.getByTestId('layout-preset-writing').click();

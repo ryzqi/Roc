@@ -113,7 +113,7 @@ const frame=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=
 const decisionNames=['approve','reject','edit'];
 function approvalFor(policies,task=false){
   const actionRequests=policies.map((policy,index)=>({name:task?'update_background_task':'generated_tool_'+index,args:{path:'/generated/'+policy.value},description:'Extra request metadata'}));
-  return {kind:'approval',interruptId:'generated-approval',actionRequests,reviewConfigs:policies.flatMap((policy,index)=>policy.missing?[]:
+  return {kind:'approval',toolProtocolVersion:2,operation:task?'background.task.update':'tool.review',interruptId:'generated-approval',actionRequests,reviewConfigs:policies.flatMap((policy,index)=>policy.missing?[]:
     [{actionName:actionRequests[index].name,allowedDecisions:decisionNames.filter((_,bit)=>Boolean(policy.mask&(1<<bit)))}])};
 }
 const policy=fc.record({mask:fc.integer({min:0,max:7}),missing:fc.boolean(),value:fc.integer()});
@@ -141,9 +141,9 @@ asyncProperty(['1d6865c'], 'approval choices require every action policy and pen
 asyncProperty(['1d6865c'], 'approval docks ignore implicit shortcut decisions and commit only the explicitly focused native button', [
   fc.constantFrom('generic','task','gate'),fc.array(fc.constantFrom('Escape','Meta+Enter','Control+Enter'),{minLength:1,maxLength:7}),fc.constantFrom('approve','reject')
 ],async(kind,keys,decision)=>{
-  const approval=kind==='gate'?{kind:'approval',interruptId:'gate',actionRequests:[{name:'research_approve_gate',args:{projectId:'generated',stage:'reading',artifactLinks:[
+  const approval=kind==='gate'?{kind:'approval',toolProtocolVersion:2,operation:'research.gate.review',interruptId:'gate',actionRequests:[{name:'research.gate.review',args:{projectId:'generated',stage:'reading',artifactLinks:[
     {projectId:'generated',artifactId:'notes',expectedVersion:'a'.repeat(64),title:'Reading notes',kind:'reading_notes'}],summary:'Generated review'}}],
-    reviewConfigs:[{actionName:'research_approve_gate',allowedDecisions:['approve','reject','revise']}]}:approvalFor([{mask:7,missing:false,value:0}],kind==='task');
+    reviewConfigs:[{actionName:'research.gate.review',allowedDecisions:['approve','reject','revise']}]}:approvalFor([{mask:7,missing:false,value:0}],kind==='task');
   await mount('dock',{approval});
   const dock=page.getByTestId('assistant-hitl-dock');
   for(const key of keys){await dock.focus();await page.keyboard.press(key);}

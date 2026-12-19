@@ -82,7 +82,7 @@ test('review tools expose only frozen material and deny cross-claim, cross-repor
     assert.ok(!tools.some(tool => ['read_review_report', 'capture_evidence', 'read_source_migrations', 'read_source_lineage', 'save_workspace_file'].includes(tool.name)));
     await assert.rejects(call('read_artifact', {artifactId: 'other-report', offset: 0, limit: 100}), /not_in_run_inputs/);
     await assert.rejects(call('inspect_evidence_source', {evidenceId: 'other-evidence', offset: 0, limit: 100}), /not_in_run_inputs/);
-    await assert.rejects(call('list_evidence_relations', {claimId: 'other-claim', offset: 0, limit: 10}), /not_in_run_inputs/);
+    await assert.rejects(call('inspect_evidence', {view:'relations',claimId: 'other-claim', offset: 0, limit: 10}), /not_in_run_inputs/);
     const result = await call('search_knowledge', {query: 'negative', limit: 10});
     assert.equal(result.scope, 'frozen_review_evidence'); assert.equal(result.hits[0].evidenceId, f.evidence.id);
     const inputs = context.inputs;
@@ -112,8 +112,8 @@ test('parent scientific review cannot widen frozen inputs through live writing c
     const originalPage = f.repository.evidence.listPage;
     try {
       f.repository.evidence.listPage = () => assert.fail('frozen review queried live evidence');
-      const result = await f.worker(f.parent.id,()=>tools.find(tool=>tool.name==='list_evidence').invoke({offset:0,limit:1}));
-      assert.equal(result.items[0].id,f.evidence.id);
+      const result = await f.worker(f.parent.id,()=>tools.find(tool=>tool.name==='inspect_evidence').invoke({view:'evidence',offset:0,limit:1}));
+      assert.equal(result.result.items[0].id,f.evidence.id);
     } finally {f.repository.evidence.listPage = originalPage;}
     assert.ok(!tools.some(tool=>tool.name==='prepare_writing_context'));
     assert.ok(!tools.some(tool=>['request_paper_deep_knowledge','read_paper_deep_knowledge'].includes(tool.name)));

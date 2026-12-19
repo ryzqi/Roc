@@ -24,15 +24,15 @@ test('knowledge tool keeps ranking in artifact and context locks project, versio
     assert.equal(view.ranking,undefined);
     assert.ok(search.artifact.candidates.length>0);
     assert.ok(JSON.stringify(view).length<JSON.stringify({...view,ranking:search.artifact}).length);
-    const hit=view.hits[0], contextTool=tools.find(tool=>tool.name==='research_read_knowledge_context');
-    const request={chunkId:hit.chunkId,expectedIndexedVersion:hit.indexedVersion,maxChars:200};
-    const result=await contextTool.invoke(request);
+    const hit=view.hits[0], contextTool=tools.find(tool=>tool.name==='read_evidence_context');
+    const request={view:'text',chunkId:hit.chunkId,expectedIndexedVersion:hit.indexedVersion,maxChars:200};
+    const {data:result}=await contextTool.invoke(request);
     assert.match(result.context.content,/needle/);
     assert.equal(result.neighbors.length,2);
     assert.ok([result.context,...result.neighbors].reduce((sum,item)=>sum+item.content.length,0)<=200);
     await assert.rejects(()=>contextTool.invoke({...request,projectId:'other'}));
     const other=f.repository.createProject({title:'Other',description:'',workspacePath:'/tmp/knowledge-other'});
-    assert.throws(()=>f.repository.knowledge.readContext({...request,projectId:other.id,neighbors:true}),/project_mismatch/);
+    assert.throws(()=>f.repository.knowledge.readContext({chunkId:request.chunkId,expectedIndexedVersion:request.expectedIndexedVersion,maxChars:request.maxChars,projectId:other.id,neighbors:true}),/project_mismatch/);
     f.repository.knowledge.upsertFromSource({...source,title:'Changed source'});
     await assert.rejects(()=>contextTool.invoke(request),/source_changed/);
   }finally{await f.repository.wiki.shutdown();f.close();}

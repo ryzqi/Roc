@@ -66,7 +66,10 @@ test('unknown agent DDL refuses migration before any backup or source modificati
 });
 
 test('UX-12 v26 inbox history survives verified upgrade without inventing claims or edit rights', async () => {
-  const schema = {version: 26, sql: schemas.agentSchema.sql.replace(/CREATE TABLE agent_run_input_\w+ \([^;]+;\n/g, '')};
+  const schema = {version: 26, sql: schemas.agentSchema.sql
+    .replace(/CREATE TABLE agent_run_input_\w+ \([^;]+;\n/g, '')
+    .replace(/CREATE TABLE agent_operation_grants \([^;]+;\n/, '')
+    .replace(/CREATE INDEX agent_operation_grants_run[^;]+;\n/, '')};
   const f = fixture(schema);
   try {
     assert.equal(helpers.checksumSchemaObjects('agent', 26, helpers.readSchemaObjects(f.db)), migration.agentLegacyChecksums[26]);

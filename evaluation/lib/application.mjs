@@ -131,7 +131,7 @@ export async function executeApplication({ artifact, input, directory, config, c
   const timer = config.taskTimeoutMs === undefined ? undefined
     : setTimeout(() => controller.abort(new Error('task_deadline')), config.taskTimeoutMs);
   let bytes = 0, requests = 0, result = null, truncated = false, isolationVerified = false, toolSchemaHash = null;
-  const dynamicMenus = artifact.toolExposureStrategy !== undefined, menuRounds = [], observedSchemas = new Map();
+  const menuRounds = [], observedSchemas = new Map();
   function retain(name, text) {
     bytes += Buffer.byteLength(text);
     if (bytes > 32 * 1024 * 1024) { truncated = true; controller.abort(new Error('evidence_limit')); return; }
@@ -155,7 +155,7 @@ export async function executeApplication({ artifact, input, directory, config, c
         || call.input_hash !== hash({ purpose: envelope.purpose, messages: envelope.messages })
         || envelope.callId !== call.call_id) fail('state', 'worker_model_purpose_binding_invalid');
       return { purpose: envelope.purpose, modelCallId: call.call_id,
-        ...(dynamicMenus ? {visibleTools: envelope.visibleTools} : {}) };
+        visibleTools: envelope.visibleTools };
     } catch (error) {
       if (error.failureClass) throw error;
       fail('state', 'worker_model_evidence_invalid');
@@ -257,17 +257,19 @@ export async function executeApplication({ artifact, input, directory, config, c
         const validSummaryTools = validTools && summaryPrompt && (tools.length === 1 && tools[0].function.name === 'roc_context_summary'
           || tools.length === 0 && message.body.response_format?.type === 'json_schema'
             && message.body.response_format.json_schema?.name === 'roc_context_summary');
-        const validMainTools = validTools && (dynamicMenus
-          ? new Set(tools.map(tool => tool.function.name)).size === tools.length && tools.every(tool => expected.includes(tool.function.name))
-          : hash(tools.map(t => t.function.name).sort()) === hash(expected));
-        if (!validMainTools && !validSummaryTools) fail('harness', summaryPrompt ? 'worker_summary_schema_invalid' : 'worker_tool_manifest_mismatch');
+        const validMainTools = validTools && new Set(tools.map(tool => tool.function.name)).size === tools.length
+          && tools.every(tool => expected.includes(tool.function.name));
+        if (!validMainTools && !validSummaryTools) {
+          writeJson(join(directory, 'worker-tool-menu-mismatch.json'), {expected, actual: tools.map(tool => tool.function?.name)});
+          fail('harness', summaryPrompt ? 'worker_summary_schema_invalid' : 'worker_tool_manifest_mismatch');
+        }
         const modelBinding = pendingModelCall();
         if (modelBinding.purpose === 'summary') {
           if (!validSummaryTools) fail('harness', 'worker_summary_schema_invalid');
         } else {
           if (!validMainTools) fail('harness', 'worker_tool_manifest_mismatch');
           const observed = hash(tools);
-          if (dynamicMenus) {
+          {
             if (!dynamicMenuMatchesLedger(tools, expected, modelBinding.visibleTools)) fail('harness', 'worker_dynamic_menu_ledger_mismatch');
             for (const tool of tools) {
               const name = tool.function.name, definitionHash = hash(tool);
@@ -277,10 +279,6 @@ export async function executeApplication({ artifact, input, directory, config, c
             menuRounds.push({requestIndex: message.index, schemaHash: observed, tools});
             toolSchemaHash = hash(menuRounds);
             writeJson(join(directory, `tool-schema-${message.index}.json`), menuRounds.at(-1));
-          } else if (toolSchemaHash !== null && toolSchemaHash !== observed) fail('harness', 'worker_tool_schema_changed');
-          else if (toolSchemaHash === null) {
-            toolSchemaHash = observed;
-            writeJson(join(directory, 'tool-schema.json'), { schemaVersion: 1, toolSchemaHash, tools });
           }
         }
         const requestId = `chat-${correlation.traceId ?? hash(directory).slice(0, 32)}-${requests}`;
@@ -343,7 +341,7 @@ export async function executeApplication({ artifact, input, directory, config, c
     if (signal.aborted) fail('operator', 'run_cancelled');
     if (taskSignal.aborted) fail(controller.signal.reason?.message === 'task_deadline' ? 'agent' : 'infrastructure', controller.signal.reason?.message ?? 'worker_aborted');
     if (code !== 0 || !result || !isolationVerified) fail('harness', 'application_worker_failed');
-    if (dynamicMenus) writeJson(join(directory, 'tool-schema.json'), {
+    writeJson(join(directory, 'tool-schema.json'), {
       schemaVersion: 2, strategy: artifact.toolExposureStrategy, toolSchemaHash, rounds: menuRounds
     });
     writeJson(join(directory, 'output.json'), result);

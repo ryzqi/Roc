@@ -82,7 +82,7 @@ test('role tools expose paginated fixed source and relation facts with bound pro
     const tools = createResearchTestRoleTools(api, {run: f.run, context: f.repository.runs.getContext(f.run.id),
       repository: f.repository, capabilities: {invoke: () => assert.fail('readonly role relation facts use the bound repository')}, signal: controller.signal});
     const inspect = tools.find(tool => tool.name === 'inspect_evidence_source');
-    const list = tools.find(tool => tool.name === 'list_evidence_relations');
+    const list = tools.find(tool => tool.name === 'inspect_evidence');
     assert.ok(inspect); assert.ok(list);
     assert.equal(tools.some(tool => /review.*relation|confirm.*relation/u.test(tool.name)), false);
     const before = f.db.prepare('SELECT total_changes()').pluck().get();
@@ -92,18 +92,18 @@ test('role tools expose paginated fixed source and relation facts with bound pro
     const rest = await inspect.invoke({evidenceId: f.evidence.id, offset: 30, limit: 8000});
     const source = JSON.parse(first.content + rest.content);
     assert.equal(source.evidence.excerpt, proposed.source.evidence.excerpt);
-    const records = await list.invoke({claimId: claim.id, offset: 0, limit: 20});
+    const {result: records} = await list.invoke({view: 'relations', claimId: claim.id, offset: 0, limit: 20});
     assert.equal(records.total, 1); assert.equal(records.items[0].status, 'proposed');
     assert.deepEqual(records.items[0].proposer, {kind: 'agent', id: f.run.id});
     assert.equal(records.items[0].reviewer, null);
-    assert.deepEqual((await list.invoke({claimId: null, offset: 1, limit: 20})).items, []);
+    assert.deepEqual((await list.invoke({view: 'relations', claimId: null, offset: 1, limit: 20})).result.items, []);
     await assert.rejects(inspect.invoke({evidenceId: f.evidence.id, offset: 0, limit: 30, projectId: 'forged'}));
     assert.equal(f.db.prepare('SELECT total_changes()').pluck().get(), before);
     f.repository.evidence.invalidateChunksOf('model-relation-source');
     const changed = await inspect.invoke({evidenceId: f.evidence.id, offset: 0, limit: 8000});
     assert.equal(changed.referenceStatus, 'superseded');
     assert.notEqual(changed.sourceDigest, proposed.sourceDigest);
-    assert.equal((await list.invoke({claimId: claim.id, offset: 0, limit: 20})).items[0].status, 'invalidated');
+    assert.equal((await list.invoke({view: 'relations', claimId: claim.id, offset: 0, limit: 20})).result.items[0].status, 'invalidated');
     f.repository.runs.terminate(f.run.id, f.project.id, 'cancelled', 'synthetic_cancelled');
     await assert.rejects(inspect.invoke({evidenceId: f.evidence.id, offset: 0, limit: 30}), /research_run_not_current/u);
   } finally {f.close();}

@@ -52,6 +52,12 @@ export class ResearchPythonEnvironmentService {
   prepareOwned(input: ResearchPythonEnvironmentPrepare, ownerRunId: string, signal: AbortSignal): Promise<ResearchPythonEnvironmentOperation> {
     return this.start(input, {kind: 'run', id: ownerRunId}, ownerRunId, signal);
   }
+  async waitOwned(projectId: string, operationId: string, ownerRunId: string): Promise<ResearchPythonEnvironmentOperation> {
+    const operation = this.repository.pythonEnvironments.operation(projectId, operationId);
+    if (operation.ownerRunId !== ownerRunId) throw new Error('research_python_operation_owner_mismatch');
+    await this.jobs.get(operationId)?.done;
+    return this.repository.pythonEnvironments.operation(projectId, operationId);
+  }
   status(input: {projectId: string}): ResearchPythonEnvironmentStatus { return this.repository.pythonEnvironments.status(input); }
   list(input: {projectId: string}): ResearchPythonEnvironmentReceipt[] { return this.repository.pythonEnvironments.list(input); }
 

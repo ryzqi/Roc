@@ -1,22 +1,17 @@
-import { z } from 'zod';
-import { isLangChainTool, tool } from '@langchain/core/tools';
-import { ToolMessage } from '@langchain/core/messages';
+import { isLangChainTool } from '@langchain/core/tools';
 import { StateBackend, createFilesystemMiddleware, type createMemoryMiddleware, type FilesystemPermission, type FsToolName } from 'deepagents';
-import { createMiddleware, todoListMiddleware } from 'langchain';
+import { createMiddleware } from 'langchain';
 import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1 } from '../../../shared/types';
 import type { RocCompositeBackend } from './backend';
 import {createFileEditTool} from './file-edit-tool';
 import { createMemoryContextAdapter, injectMemorySection, memorySection } from './memory-context';
 import { toWorkspaceRelativePath, createRocFilesystemPermissions, ROC_FILE_TOOL_PATH_FIELDS } from './filesystem-tool-contract';
 
-const FILESYSTEM_NAMES = Object.keys(ROC_FILE_TOOL_PATH_FIELDS)
-  .filter((name): name is Exclude<keyof typeof ROC_FILE_TOOL_PATH_FIELDS, 'delete_file'> => name !== 'delete_file');
+const FILESYSTEM_NAMES = Object.keys(ROC_FILE_TOOL_PATH_FIELDS) as Array<keyof typeof ROC_FILE_TOOL_PATH_FIELDS>;
 
-export function createCapabilityTodoMiddleware(allowedTools: ReadonlySet<string>) {
-  // A same-name disabled entry also replaces todo middleware added by model profiles.
-  return allowedTools.has('write_todos')
-    ? todoListMiddleware()
-    : createMiddleware({ name: 'todoListMiddleware' });
+export function createCapabilityTodoMiddleware() {
+  // 同名空中间件阻止模型 profile 补回 TODO；不改写历史 checkpoint 的 todos。
+  return createMiddleware({ name: 'todoListMiddleware' });
 }
 
 /** Only the delete callable is retained. StateBackend supplies no host FS access.
@@ -29,20 +24,14 @@ export function createWorkspaceDeleteTool(remove: (relativePath: string) => Prom
       return { path, metadata: { receipt: await remove(relative.relativePath) } };
     }
   });
-  const native = createFilesystemMiddleware({ backend, tools: ['read_file', 'delete'] })
-    .tools?.find(candidate => candidate.name === 'delete');
+  const native = createFilesystemMiddleware({backend, tools: ['read_file', 'delete'],
+    // 原生 delete 对所有 deny 规则取并集；通用的 /** 兜底会连合法工作区也拒绝。
+    // 其他路由和根路径仍由上面的受限 delete 后端拒绝。
+    permissions: [{operations: ['write'], paths: ['/memory/**', '/skills/**'], mode: 'deny'}],
+    customToolDescriptions: {delete: 'Delete a non-root /workspace/ file or empty directory. Roc saves a recovery point first. Links, nonempty directories, memory and skills cannot be deleted.'}
+  }).tools?.find(candidate => candidate.name === 'delete');
   if (!isLangChainTool(native)) throw new Error('framework_delete_missing');
-  return tool(async ({file_path}) => {
-    const result = await native.invoke({ file_path });
-    if (!ToolMessage.isInstance(result)) throw new Error('framework_delete_result_missing');
-    if (result.status === 'error') throw new Error(String(result.content));
-    if (!result.metadata?.receipt) throw new Error('framework_delete_receipt_missing');
-    return JSON.stringify(result.metadata.receipt, null, 2);
-  }, {
-    name: 'delete_file',
-    description: '删除 /workspace/... 下的文件或空目录；先写恢复点，仅在确需删除时使用。',
-    schema: z.object({file_path: z.string().trim().min(1)})
-  });
+  return native;
 }
 
 export function createCapabilityFilesystemMiddleware(
@@ -61,17 +50,8 @@ export function createCapabilityFilesystemMiddleware(
   // Deep Agents requires read_file in its filesystem tool set. The final
   // capability boundary still removes it from requests when it is unauthorized.
   if (!tools.includes('read_file')) tools.unshift('read_file');
-  const editEnabled = allowed.has('edit_file');
-  // Forward counts through native ToolMessage metadata, without parsing its display text.
-  const filesystem: RocCompositeBackend = editEnabled ? Object.create(backend) : backend;
-  if (editEnabled) {
-    filesystem.edit = async (...args) => {
-      const result = await backend.edit(...args);
-      return {...result, metadata: {...result.metadata, occurrences: result.occurrences}};
-    };
-  }
   const middleware = createFilesystemMiddleware({
-    backend: filesystem, permissions, tools,
+    backend, permissions, tools,
     // Roc owns context retention (ADR 0027). Framework eviction writes to routes
     // this backend rejects, replacing oversized tool evidence with a write error
     // before Roc can persist it. Keep the original messages for Roc compaction.
@@ -103,14 +83,16 @@ export function createCapabilityFilesystemMiddleware(
   // all tools named execute in that case, including the separate sandbox card.
   const wrap = middleware.wrapModelCall;
   const registered = [...middleware.tools ?? []].map(native => {
+    if (native.name === 'delete' && canWrite) {
+      const deletion = createFilesystemMiddleware({backend, tools: ['read_file', 'delete'],
+        permissions: [{operations: ['write'], paths: ['/memory/**', '/skills/**'], mode: 'deny'}],
+        customToolDescriptions: {delete: 'Delete a non-root /workspace/ file or empty directory. Roc saves a recovery point first. Links, nonempty directories, memory and skills cannot be deleted.'}
+      }).tools?.find(candidate => candidate.name === 'delete');
+      if (!isLangChainTool(deletion)) throw new Error('framework_delete_missing');
+      return deletion;
+    }
     if (native.name !== 'edit_file') return native;
-    if (!isLangChainTool(native)) throw new Error('framework_edit_missing');
-    return createFileEditTool(backend, {canWrite, replace: async args => {
-      const result = await native.invoke(args);
-      if (!ToolMessage.isInstance(result)) throw new Error('framework_edit_result_missing');
-      if (result.status === 'error') throw new Error(String(result.content));
-      return result.metadata?.occurrences;
-    }});
+    return createFileEditTool(backend, {canWrite});
   });
   if (wrap && scope === 'main' && allowed.has('execute') && canWrite && executeTool?.name === 'execute') {
     middleware.wrapModelCall = (request, handler) => wrap(request, forwarded => {

@@ -35,6 +35,12 @@ export class ResearchFigureService {
 
   recover(): void { this.repository.figureRuns.recover(); }
 
+  async wait(projectId: string, runId: string): Promise<ResearchFigureRun> {
+    this.repository.figureRuns.get(projectId, runId);
+    await this.executions.wait(runId);
+    return this.repository.figureRuns.get(projectId, runId);
+  }
+
   async inspect(projectId: string): Promise<ResearchFigureRendererEnvironment> {
     this.session.requireOpen();
     const project = this.repository.getProject(projectId);
@@ -266,12 +272,23 @@ export class ResearchFigureService {
       await writeFile(join(root, 'log/stderr.txt'), output.stderr, { flag: 'wx', mode: 0o400 });
       files.push(...await collectExperimentFiles(join(root, 'log'), 'log'));
       if (outputCreated) files.push(...await collectExperimentFiles(out, 'output'));
-      const status = signal.aborted ? this.session.isClosed ? 'interrupted' : 'cancelled' : failure === undefined ? 'completed' : 'failed';
-      const error = signal.aborted ? this.session.isClosed ? 'research_figure_interrupted' : 'research_figure_cancelled' : failure === undefined ? null : errorCode(failure);
+      let status: ResearchFigureRun['status'];
+      let error: string | null;
+      if (signal.aborted) {
+        status = this.session.isClosed ? 'interrupted' : 'cancelled';
+        error = this.session.isClosed ? 'research_figure_interrupted' : 'research_figure_cancelled';
+      } else if (failure === undefined) {
+        status = 'completed';
+        error = null;
+      } else {
+        status = 'failed';
+        error = errorCode(failure);
+      }
       this.repository.figureRuns.finish(initial.projectId, initial.id, { status, files, exitCode: started ? output.exitCode : null, error });
     } catch (error) {
+      const cancelledStatus = this.session.isClosed ? 'interrupted' : 'cancelled';
       this.repository.figureRuns.finish(initial.projectId, initial.id, {
-        status: signal.aborted ? this.session.isClosed ? 'interrupted' : 'cancelled' : 'failed',
+        status: signal.aborted ? cancelledStatus : 'failed',
         files, exitCode: started ? output.exitCode : null, error: errorCode(error)
       });
     } finally {

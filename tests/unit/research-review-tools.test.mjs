@@ -39,8 +39,7 @@ function connect(f, signal = new AbortController().signal) {
   });
   return {
     registry, tools, read: tools.find(value => value.name === 'research_review_read'),
-    title: tools.find(value => value.name === 'research_review_suggest_title'),
-    fulltext: tools.find(value => value.name === 'research_review_suggest_fulltext')
+    bridge: api.createPluginCapabilityAdapter({invokeCapability: (name, input) => registry.invoke(name, input)})
   };
 }
 
@@ -52,15 +51,13 @@ async function titleScene() {
   return f;
 }
 
-function operation(toolName, key = 'review-tool-exact-operation', attemptId = 'attempt-1', receipts = []) {
-  return api.createCapabilityOperationContext({
-    operationId: key, idempotencyKey: key, toolCallId: `call:${key}`, toolName,
-    canonicalToolIdentity: `builtin:${toolName}`, toolVersion: '1', attemptId, leaseGeneration: 1,
-    recordReceipt: value => receipts.push(value)
-  });
+async function submit(f, bridge, kind, input, requestId, windowId = 31) {
+  const fulltext = kind === 'fulltext';
+  const result = await bridge.invoke(fulltext ? 'research.submitReviewFullTextSuggestion' : 'research.submitReviewScreeningSuggestion',
+    [{...input, projectId: f.project.id, phase: fulltext ? 'full_text' : 'title_abstract', requestId}], windowId);
+  if (!result.ok) throw Object.assign(new Error(result.error.message), {code: result.error.code});
+  return result.data;
 }
-
-const run = (context, tool, input) => api.runWithCapabilityOperationContext(context, () => tool.invoke(input));
 const pageTarget = (f, kind, offset = 0, limit = 2) => ({kind, corpusId: f.corpus.snapshot.id, offset, limit});
 
 function reports(f) {
@@ -71,23 +68,17 @@ function reports(f) {
   return f;
 }
 
-test('review tools and frozen manifest share exact read, proposal and owned-query descriptors', async () => {
+test('review tools and frozen manifest expose only reads; host suggestions and query dispatch are retired', async () => {
   const f = await titleScene();
   try {
     const {tools} = connect(f);
     assert.deepEqual(tools.map(value => value.name).sort(), api.RESEARCH_TOOL_DESCRIPTORS.map(value => value.name).sort());
     const descriptors = api.RESEARCH_TOOL_DESCRIPTORS.filter(value => value.name.startsWith('research_review_'));
     assert.deepEqual(descriptors.map(value => [value.name, value.effectClass, value.executionScopes]), [
-      ['research_review_read', 'none', ['main', 'subagent']],
-      ['research_review_suggest_title', 'external_call', ['main']],
-      ['research_review_suggest_fulltext', 'external_call', ['main']],
-      ['research_review_execute_query', 'external_call', ['main']],
-      ['research_review_get_query', 'none', ['main']],
-      ['research_review_cancel_query', 'external_call', ['main']]
+      ['research_review_read', 'none', ['main', 'subagent']]
     ]);
     for (const name of ['research_review_suggest_title', 'research_review_suggest_fulltext']) {
-      const shape = tools.find(value => value.name === name).schema.shape;
-      for (const forbidden of ['projectId', 'requestId', 'actor', 'reviewerId', 'origin']) assert.equal(forbidden in shape, false);
+      assert.equal(tools.some(value => value.name === name), false);
     }
     assert.equal(tools.some(value => /research_review_(save|freeze|adjudicate|approve)/u.test(value.name)), false);
   } finally {await f.dispose();}
@@ -136,10 +127,10 @@ test('assistant reads real protocol/query/corpus/hit and pending screening pages
 test('strict tool inputs cannot select project/actor/request identities and foreign or missing receipts fail', async () => {
   const f = await titleScene();
   try {
-    const {read, title} = connect(f), other = f.repository.createProject({title: 'Foreign', description: 'Synthetic', workspacePath: '/tmp/review-tool-foreign'});
+    const {read} = connect(f), other = f.repository.createProject({title: 'Foreign', description: 'Synthetic', workspacePath: '/tmp/review-tool-foreign'});
     const before = f.changes();
     for (const extra of [{projectId: other.id}, {actor}, {requestId: 'chosen'}, {origin: 'chosen'}, {reviewerId: 'chosen'}]) {
-      await assert.rejects(title.invoke({...f.target, ...extra}));
+      await assert.rejects(read.invoke({...pageTarget(f, 'corpus'), ...extra}));
     }
     await assert.rejects(read.invoke({...pageTarget(f, 'corpus'), projectId: other.id}));
     await assert.rejects(read.invoke({...pageTarget(f, 'corpus'), limit: 31}));
@@ -151,21 +142,21 @@ test('strict tool inputs cannot select project/actor/request identities and fore
   } finally {await f.dispose();}
 });
 
-test('title proposal records trusted operation, replays exact retry and never creates a human decision', async () => {
+test('host title suggestion records actual human origin, replays exact retry and never creates a human decision', async () => {
   const f = await titleScene();
   try {
-    const {title, read} = connect(f), receipts = [], context = operation(title.name, 'title-proposal-key', 'attempt-1', receipts);
-    const first = await run(context, title, f.target);
+    const {bridge, read} = connect(f), key = 'title-proposal-key';
+    const first = await submit(f, bridge, 'title', f.target, key);
     assert.equal(first.snapshot.request.projectId, f.project.id);
-    assert.equal(first.snapshot.request.requestId, context.idempotencyKey);
-    assert.equal(first.snapshot.origin.toolCallId, context.toolCallId);
-    assert.equal(first.snapshot.origin.canonicalToolIdentity, context.canonicalToolIdentity);
-    assert.equal(first.snapshot.origin.capabilityName, 'research.reviewScreening.suggest');
-    assert.equal(receipts[0].idempotencyKey, context.idempotencyKey);
+    assert.equal(first.snapshot.request.requestId, key);
+    assert.equal(first.snapshot.origin.kind, 'host_draft');
+    assert.deepEqual(first.snapshot.origin.actor, {kind: 'user', id: 'window:31'});
+    assert.equal(first.snapshot.origin.capabilityName, 'research.reviewScreening.submitSuggestion');
+    assert.equal('toolCallId' in first.snapshot.origin, false);
     const before = f.changes();
-    assert.deepEqual(await run(operation(title.name, context.idempotencyKey, 'attempt-2'), title, f.target), first);
-    await assert.rejects(run(operation(title.name, context.idempotencyKey), title,
-      {...f.target, outcome: {decision: 'uncertain', reason: 'Another actual judgement'}}), error => error.code === 'research_review_request_conflict');
+    assert.deepEqual(await submit(f, bridge, 'title', f.target, key), first);
+    await assert.rejects(submit(f, bridge, 'title',
+      {...f.target, outcome: {decision: 'uncertain', reason: 'Another actual judgement'}}, key), error => error.code === 'research_review_request_conflict');
     assert.equal(f.changes(), before);
     const phase = await read.invoke(pageTarget(f, 'title_phase'));
     assert.equal(phase.counts.pending, 8); assert.equal(phase.counts.included, 0); assert.equal(phase.page.items[0].suggestionCount, 1);
@@ -174,16 +165,18 @@ test('title proposal records trusted operation, replays exact retry and never cr
   } finally {await f.dispose();}
 });
 
-test('proposal without matching harness context, stale plan or undeclared criterion is rejected before scientific write', async () => {
+test('host suggestion without human identity, stale plan or undeclared criterion is rejected before scientific write', async () => {
   const f = await titleScene();
   try {
-    const {title} = connect(f), before = f.changes();
-    await assert.rejects(title.invoke(f.target), /research_review_screening_tool_context_required/u);
-    await assert.rejects(run(operation('another_tool'), title, f.target), /research_review_screening_tool_context_required/u);
-    await assert.rejects(run(operation(title.name), title, {...f.target, expectedPlanHash: 'a'.repeat(64)}),
+    const {registry, bridge} = connect(f), before = f.changes();
+    const request = {...f.target, projectId: f.project.id, phase: 'title_abstract', requestId: 'no-human'};
+    await assert.rejects(registry.invoke('research.reviewScreening.submitSuggestion', request), error => error.code === 'research_human_required');
+    await assert.rejects(api.withResearchHumanContext({capability: 'research.reviewScreening.submitSuggestion', projectId: 'foreign', windowId: 31},
+      () => registry.invoke('research.reviewScreening.submitSuggestion', request)), error => error.code === 'research_human_project_mismatch');
+    await assert.rejects(submit(f, bridge, 'title', {...f.target, expectedPlanHash: 'a'.repeat(64)}, 'stale-plan'),
       error => error.code === 'research_review_screening_version_conflict');
-    await assert.rejects(run(operation(title.name), title,
-      {...f.target, outcome: {...include, inclusionCriterionIds: ['fabricated']}}),
+    await assert.rejects(submit(f, bridge, 'title',
+      {...f.target, outcome: {...include, inclusionCriterionIds: ['fabricated']}}, 'undeclared-criterion'),
     error => error.code === 'research_review_screening_criterion_not_declared');
     assert.equal(f.changes(), before);
   } finally {await f.dispose();}
@@ -192,7 +185,7 @@ test('proposal without matching harness context, stale plan or undeclared criter
 test('fulltext tool reads exact title authority and explicit source, records proposal and rejects actual original-byte drift', async () => {
   const f = await createReviewFullTextScreeningFixture(api);
   try {
-    const binding = await f.bind(), {read, title, fulltext} = connect(f);
+    const binding = await f.bind(), {read, bridge} = connect(f);
     const phase = await read.invoke(pageTarget(f, 'fulltext_phase'));
     assert.equal(phase.titleFreezeHash, f.title.freezeHash); assert.equal(phase.page.total, 7);
     assert.deepEqual(phase.page.items[0].binding, binding); assert.equal(phase.counts.included, 0);
@@ -200,19 +193,20 @@ test('fulltext tool reads exact title authority and explicit source, records pro
     assert.equal(frozenTitle.freezeHash, f.title.freezeHash);
     assert.deepEqual(frozenTitle.frozenAuthorityPage.items, f.title.freeze.authority.items.slice(2, 4));
     assert.deepEqual(await read.invoke({kind: 'fulltext_binding', corpusId: f.get.corpusId, bindingId: binding.snapshot.id}), binding);
-    const {projectId, phase: ignored, requestId, ...target} = f.target(0, 'discard-model-request');
-    const suggestion = await run(operation(fulltext.name, 'fulltext-key'), fulltext, {...target, outcome: include});
-    assert.equal(suggestion.snapshot.origin.capabilityName, 'research.reviewFullTextScreening.suggest');
+    const target = f.target(0, 'discard-model-request');
+    const suggestion = await submit(f, bridge, 'fulltext', {...target, outcome: include}, 'fulltext-key');
+    assert.equal(suggestion.snapshot.origin.kind, 'host_draft');
+    assert.equal(suggestion.snapshot.origin.capabilityName, 'research.reviewFullTextScreening.submitSuggestion');
     assert.equal(suggestion.snapshot.request.requestId, 'fulltext-key'); assert.equal(suggestion.sourceCurrent, true);
     assert.equal(f.fullFreezing.getPhase(f.fullPhase).counts.pending, 1);
     assert.deepEqual(await read.invoke({kind: 'fulltext_suggestions', corpusId: f.get.corpusId, hitId: target.hitId, offset: 0, limit: 2}), [suggestion]);
-    await assert.rejects(run(operation(title.name), title, {
+    await assert.rejects(submit(f, bridge, 'title', {
       corpusId: f.get.corpusId, hitId: target.hitId, expectedPlanHash: f.plan.snapshotHash, outcome: include
-    }), error => error.code === 'research_review_screening_already_frozen');
+    }, 'frozen-title'), error => error.code === 'research_review_screening_already_frozen');
     const {writeFile} = await import('node:fs/promises');
     await writeFile(f.sourcePath, 'changed actual original bytes');
     const before = f.changes();
-    await assert.rejects(run(operation(fulltext.name, 'drifted-source-key'), fulltext, {...target, outcome: include}),
+    await assert.rejects(submit(f, bridge, 'fulltext', {...target, outcome: include}, 'drifted-source-key'),
       error => ['research_document_source_changed', 'research_review_fulltext_source_changed'].includes(error.code));
     assert.equal(f.changes(), before); assert.equal(f.fullScreening.getPhase(f.fullPhase).counts.included, 0);
   } finally {await f.cleanup();}
@@ -247,7 +241,7 @@ test('report and evidence pages retain real conserved counts, null study/quality
 test('quality definitions, missing assessment and archived source status stay readable without reinterpretation or new suggestions', async () => {
   const f = reports(await createReviewQualityFixture(api));
   try {
-    const plan = await f.qualityPlans.create(f.qualityInput(), actor), {read, fulltext} = connect(f);
+    const plan = await f.qualityPlans.create(f.qualityInput(), actor), {read, bridge} = connect(f);
     assert.deepEqual(await read.invoke({kind: 'quality_plan', corpusId: f.get.corpusId, extractionId: f.extraction.snapshot.id}), plan);
     assert.equal(await read.invoke({kind: 'quality_assessment', corpusId: f.get.corpusId,
       extractionId: f.extraction.snapshot.id, qualityPlanId: plan.snapshot.id}), null);
@@ -259,8 +253,8 @@ test('quality definitions, missing assessment and archived source status stay re
     assert.equal(old.bodyHash, original.bodyHash); assert.deepEqual(old.counts, original.counts);
     assert.equal(old.sourcesCurrent, false); assert.equal(old.page.items[0].referenceStatus.extraction.referenceStatus, 'superseded');
     assert.deepEqual(old.page.items[0].extraction, original.page.items[0].extraction);
-    const {projectId, phase, requestId, ...target} = f.target(0, 'ignored-request', f.bound.get(0));
-    await assert.rejects(run(operation(fulltext.name), fulltext, {...target, outcome: include}),
+    const target = f.target(0, 'ignored-request', f.bound.get(0));
+    await assert.rejects(submit(f, bridge, 'fulltext', {...target, outcome: include}, 'archived-source'),
       error => error.code === 'research_project_archived');
     assert.equal(f.changes(), before);
   } finally {await f.cleanup();}
@@ -269,9 +263,9 @@ test('quality definitions, missing assessment and archived source status stay re
 test('aborted tools send no write and cancellation while reading does not acknowledge a late result', async () => {
   const f = await titleScene();
   try {
-    const controller = new AbortController(), {title, read} = connect(f, controller.signal), before = f.changes();
+    const controller = new AbortController(), {tools: currentTools, read} = connect(f, controller.signal), before = f.changes();
     controller.abort(new Error('explicit-cancel'));
-    await assert.rejects(run(operation(title.name), title, f.target), /explicit-cancel/u);
+    assert.equal(currentTools.some(value => value.name === 'research_review_suggest_title' || value.name === 'research_review_suggest_fulltext'), false);
     await assert.rejects(read.invoke({kind: 'protocol', versionId: f.protocol.version.id}), /explicit-cancel/u);
     assert.equal(f.changes(), before);
     const delayed = new AbortController();
@@ -287,22 +281,19 @@ test('aborted tools send no write and cancellation while reading does not acknow
   } finally {await f.dispose();}
 });
 
-test('cancellation after a real proposal commit preserves the receipt and exact operation retry returns it once', async () => {
+test('lost host suggestion reply after a real commit preserves the receipt and exact request retry returns it once', async () => {
   const f = await titleScene();
   try {
-    const {registry, title} = connect(f), controller = new AbortController(), key = 'lost-proposal-response';
-    const interrupted = api.createResearchTools({
-      projectId: f.project.id, signal: controller.signal, dispatchReviewQuery: async () => assert.fail('unexpected owned query dispatch'), dispatchStage: async () => assert.fail('no dispatch'),
-      capabilities: {invoke: async (name, request) => {
-        const result = await registry.invoke(name, request);
-        controller.abort(new Error('cancel-after-persist')); return result;
-      }}
-    }).find(value => value.name === title.name);
-    await assert.rejects(run(operation(title.name, key), interrupted, f.target), /cancel-after-persist/u);
+    const {registry, bridge} = connect(f), key = 'lost-proposal-response';
+    const interrupted = api.createPluginCapabilityAdapter({invokeCapability: async (name, request) => {
+      await registry.invoke(name, request);
+      throw new Error('cancel-after-persist');
+    }});
+    await assert.rejects(submit(f, interrupted, 'title', f.target, key), error => error.code === 'internal_error');
     const saved = f.decisions.listSuggestions({...f.phase, hitId: f.target.hitId, offset: 0, limit: 2});
     assert.equal(saved.length, 1); assert.equal(saved[0].snapshot.request.requestId, key);
     const before = f.changes();
-    assert.deepEqual(await run(operation(title.name, key, 'attempt-2'), title, f.target), saved[0]);
+    assert.deepEqual(await submit(f, bridge, 'title', f.target, key), saved[0]);
     assert.equal(f.changes(), before); assert.equal(f.decisions.getPhase(f.phase).counts.included, 0);
   } finally {await f.dispose();}
 });

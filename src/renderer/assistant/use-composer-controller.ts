@@ -80,9 +80,9 @@ export function useComposerController({
     };
   }, [scope]);
 
-  const updateText = useCallback((value: string): boolean => {
+  const updateText = useCallback((value: string, append = false): boolean => {
     try {
-      onDraftChange((current) => ({ ...current, text: value }));
+      onDraftChange((current) => ({ ...current, text: append ? [current.text, value].filter(Boolean).join('\n\n') : value }));
       setAttachmentError(null);
       return true;
     } catch (caught) {
@@ -91,21 +91,22 @@ export function useComposerController({
     }
   }, [onDraftChange]);
 
-  // A hand-off from another surface replaces the draft once per nonce.
+  // 快照追加保留原草稿；其他入口维持既有替换语义，每个 nonce 只应用一次。
   useEffect(() => {
     if (seed === null || seedNonceRef.current === seed.nonce) {
       return;
     }
-    if (!updateText(seed.text)) return;
+    if (!updateText(seed.text, seed.mode === 'append')) return;
     seedNonceRef.current = seed.nonce;
-    setCaret(seed.text.length);
+    const end = seed.mode === 'append' && text !== '' ? text.length + 2 + seed.text.length : seed.text.length;
+    setCaret(end);
     const element = textareaRef.current;
     if (element !== null) {
       element.focus();
-      element.setSelectionRange(seed.text.length, seed.text.length);
+      element.setSelectionRange(end, end);
     }
     onSeedConsumed?.();
-  }, [onSeedConsumed, seed, updateText]);
+  }, [onSeedConsumed, seed, text, updateText]);
 
   const onAttachmentsCommit = useCallback((): void => {
     const pending = attachmentFocusRef.current;

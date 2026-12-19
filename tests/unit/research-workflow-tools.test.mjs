@@ -4,6 +4,7 @@ import {mkdtempSync, rmSync, symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {build} from 'esbuild';
+import {frozenResearchToolsPlugin} from './fixtures/frozen-research-tools.mjs';
 
 let api, directory;
 before(async () => {
@@ -11,9 +12,9 @@ before(async () => {
   symlinkSync(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir');
   const outfile = join(directory, 'api.mjs');
   await build({stdin: {contents: `
-    export * from './src/main/plugins/agent/research-workflow-tools';
+    export * from './tests/unit/fixtures/legacy-research-workflow-tools';
     export { z } from 'zod';
-  `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent'});
+  `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent', plugins: [frozenResearchToolsPlugin()]});
   api = await import(outfile);
 });
 after(() => rmSync(directory, {recursive: true, force: true}));
@@ -100,7 +101,7 @@ test('ready workflow allows next stage, while archived project never suggests ex
   assert.equal(archived.nextActions.some(item => item.code === 'stage_ready'), false);
   const waiting = await connect(() => workflow('waiting_approval')).tool.invoke({kind: 'workflow'});
   assert.equal(waiting.nextActions[0].actor, 'human');
-  assert.match(waiting.nextActions[0].instruction, /research_read_artifact.*research_inspect_writing.*research_approve_gate/);
+  assert.match(waiting.nextActions[0].instruction, /artifact_read.*research_inspect_writing.*阶段控制面板/);
 });
 
 test('second revision uses the active cycle after the stage artifact list was cleared', async () => {

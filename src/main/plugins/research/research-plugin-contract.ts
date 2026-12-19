@@ -17,7 +17,7 @@ import {scientificKnowledgeReadRequestSchema, scientificKnowledgeReadSchema, sci
   scientificExtractionJobsRequestSchema, scientificExtractionJobRequestSchema,
   scientificExtractionJobSchema} from '../../../shared/schemas/research-scientific-extraction';
 import { knowledgeJobSchema, knowledgeJobsListSchema, knowledgeJobRetrySchema } from '../../../shared/schemas/research-knowledge-jobs';
-import { researchDiagramCapability } from './diagram-capabilities';
+import { researchDiagramCapability, researchDiagramHostCapability } from './diagram-capabilities';
 import { researchReadingCapabilities } from './reading-capabilities';
 import { taskFactCapabilities } from './task-fact-capabilities';
 import { researchStorageCapability } from './storage-usage';
@@ -85,7 +85,6 @@ import { researchRunCapabilities } from './run-capabilities';
 import { researchArtifactInspectorCapability, researchGateReviewCapability } from './artifact-inspector-capability';
 import type { RocPluginManifest } from '../../kernel/types';
 import { createCapabilityDescriptor as descriptor } from '../../kernel/capability-descriptor';
-import {researchToolEmbeddingCapabilities} from '../../services/deep-agent/tools/discovery/research-embedding';
 export const pluginId = '@roc/plugin-research';
 const emptyInputSchema = z.object({}).strict();
 
@@ -150,7 +149,6 @@ const researchCapabilityDescriptors = [
   ...literatureAcquisitionCapabilities,
   ...zoteroCapabilities,
   ...Object.values(knowledgeCapabilities),
-  ...Object.values(researchToolEmbeddingCapabilities),
   ...Object.values(provenanceCapabilities)
 ];
 
@@ -174,6 +172,6 @@ export function createResearchPluginManifest(): RocPluginManifest {
       required: true,
       order: 55,
       dependencies: ['@roc/plugin-agent', '@roc/plugin-workspace'],
-      capabilities: [researchDiagramCapability, referenceCheckCapability, ...researchReadingCapabilities, ...taskFactCapabilities, researchStorageCapability, researchArtifactInspectorCapability, researchGateReviewCapability, ...researchTaskCapabilities, ...researchCapabilityDescriptors, ...Object.values(lifecycleCapabilities), ...researchEvidenceCapabilities, ...researchWikiCapabilities, ...researchManuscriptCapabilities, ...researchIdeaCapabilities, ...researchIdeaPlanCapabilities, ...researchIdeaOutcomeCapabilities, ...researchRunCapabilities, ...researchProductionCapabilities, ...researchLibraryCapabilities, ...researchScholarlyCapabilities, ...researchResourceCapabilities, ...researchOpenReviewCapabilities, ...researchMonitorCapabilities, ...researchZenodoCapabilities, ...researchZenodoPublicationCapabilities, ...researchHuggingFaceCapabilities, ...researchHuggingFaceDownloadCapabilities, ...researchResourceAssociationCapabilities, ...researchDocumentCapabilities, researchWorkspacePdfTextCapability, ...researchDocumentImportBatchCapabilities, ...researchSystematicReviewCapabilities, ...researchReviewSearchCapabilities, ...researchOwnedReviewSearchCapabilities, ...researchReviewCorpusCapabilities, ...researchReviewDeduplicationCapabilities, ...researchReviewScreeningCapabilities, ...researchReviewFullTextCapabilities, ...researchReviewFullTextScreeningCapabilities, ...researchReviewExtractionCapabilities, ...researchReviewQualityCapabilities, ...researchReviewStudiesCapabilities, researchReviewReportCapability, ...researchIndexCapabilities, ...researchExperimentCapabilities, ...researchPythonEnvironmentCapabilities, ...researchNotebookCapabilities, ...researchExperimentResultCapabilities, ...researchFigureCapabilities, ...researchExportCapabilities, ...researchProductionInputCapabilities, ...researchProseCapabilities, researchCitationCoverageCapability, ...researchCitationReviewCapabilities, ...researchConsistencyCapabilities, ...researchFigureConsistencyCapabilities, ...researchResponseMatrixCapabilities, ...researchJournalComplianceCapabilities, ...researchVisualCapabilities, figureUnderstandingCapability]
+      capabilities: [researchDiagramCapability, researchDiagramHostCapability, referenceCheckCapability, ...researchReadingCapabilities, ...taskFactCapabilities, researchStorageCapability, researchArtifactInspectorCapability, researchGateReviewCapability, ...researchTaskCapabilities, ...researchCapabilityDescriptors, ...Object.values(lifecycleCapabilities), ...researchEvidenceCapabilities, ...researchWikiCapabilities, ...researchManuscriptCapabilities, ...researchIdeaCapabilities, ...researchIdeaPlanCapabilities, ...researchIdeaOutcomeCapabilities, ...researchRunCapabilities, ...researchProductionCapabilities, ...researchLibraryCapabilities, ...researchScholarlyCapabilities, ...researchResourceCapabilities, ...researchOpenReviewCapabilities, ...researchMonitorCapabilities, ...researchZenodoCapabilities, ...researchZenodoPublicationCapabilities, ...researchHuggingFaceCapabilities, ...researchHuggingFaceDownloadCapabilities, ...researchResourceAssociationCapabilities, ...researchDocumentCapabilities, researchWorkspacePdfTextCapability, ...researchDocumentImportBatchCapabilities, ...researchSystematicReviewCapabilities, ...researchReviewSearchCapabilities, ...researchOwnedReviewSearchCapabilities, ...researchReviewCorpusCapabilities, ...researchReviewDeduplicationCapabilities, ...researchReviewScreeningCapabilities, ...researchReviewFullTextCapabilities, ...researchReviewFullTextScreeningCapabilities, ...researchReviewExtractionCapabilities, ...researchReviewQualityCapabilities, ...researchReviewStudiesCapabilities, researchReviewReportCapability, ...researchIndexCapabilities, ...researchExperimentCapabilities, ...researchPythonEnvironmentCapabilities, ...researchNotebookCapabilities, ...researchExperimentResultCapabilities, ...researchFigureCapabilities, ...researchExportCapabilities, ...researchProductionInputCapabilities, ...researchProseCapabilities, researchCitationCoverageCapability, ...researchCitationReviewCapabilities, ...researchConsistencyCapabilities, ...researchFigureConsistencyCapabilities, ...researchResponseMatrixCapabilities, ...researchJournalComplianceCapabilities, ...researchVisualCapabilities, figureUnderstandingCapability]
     };
 }

@@ -6,7 +6,7 @@
   "description": "设计可复现实验并记录数据、参数、环境及结果来源。",
   "entry": {
     "path": "SKILL.md",
-    "hash": "0813f722fb8b15504ffa24c2ff6b318368bdd470496a2281e0ec4d89ba4d2738"
+    "hash": "f57a44f24c912b7616f6b03baf45be310e90c74ab6bb0b1f4d7b238438b9fb1f"
   },
   "references": [],
   "license": {
@@ -20,7 +20,7 @@
     "kind": "project",
     "origin": "Roc/resources/research-skills/experiment",
     "revision": "s05-1.2.0",
-    "hash": "0813f722fb8b15504ffa24c2ff6b318368bdd470496a2281e0ec4d89ba4d2738"
+    "hash": "f57a44f24c912b7616f6b03baf45be310e90c74ab6bb0b1f4d7b238438b9fb1f"
   },
   "inputs": {
     "schema": "researchStageRunStartRequest/v1",
@@ -36,9 +36,7 @@
     "research.evidence.list",
     "research.evidence.inspect",
     "research.artifacts.get",
-    "research.pythonEnvironments.status",
-    "research.pythonEnvironments.list",
-    "research.experiment.environment"
+    "research.experiment.startOwned"
   ],
   "forbiddenEffects": [
     "human_approval",
@@ -72,7 +70,7 @@
     },
     {
       "path": "shared/production-readiness.md",
-      "hash": "47cdd875e9796cc4312c8605f0a759a7f7912e8fcb07a92bb0bb5ceed3742089",
+      "hash": "31aa1bee075e095b239cdfcccc58961ca2c71e7f9f3f4cb799406e48b42b1db8",
       "license": {
         "id": "LicenseRef-Roc-Internal",
         "resource": {

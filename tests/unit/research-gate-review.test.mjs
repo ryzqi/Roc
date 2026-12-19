@@ -78,7 +78,7 @@ test('real nested gate can suspend before effects, resume with reviewed versions
       const descriptor={name,version:'1.0.0',inputSchema:z.unknown(),outputSchema:z.unknown()};
       registry.declare('research',descriptor);registry.register('research',descriptor,async input=>handler(input));
     }
-    const tools=api.createResearchTools({projectId:f.project.id,signal:new AbortController().signal,capabilities:registry,
+    const tools=api.createLegacyGateTools({projectId:f.project.id,signal:new AbortController().signal,capabilities:registry,
       dispatchStage:async()=>assert.fail('gate cannot run a model'),dispatchReviewQuery:async()=>assert.fail('unexpected search')});
     const gate=tools.find(tool=>tool.name==='research_approve_gate');
     const e=effectMiddleware(f);
@@ -149,7 +149,7 @@ test('semantic gate validation can reinterrupt before a receipt, then approve ex
         ...(name==='research.workflow.transition'?{effectReceipt:'handler'}:{})};
       registry.declare('research',descriptor);registry.register('research',descriptor,async input=>handler(input));
     }
-    const gate=api.createResearchTools({projectId:f.project.id,signal:new AbortController().signal,capabilities:registry,
+    const gate=api.createLegacyGateTools({projectId:f.project.id,signal:new AbortController().signal,capabilities:registry,
       dispatchStage:async()=>assert.fail('gate cannot run a model'),dispatchReviewQuery:async()=>assert.fail('unexpected search')})
       .find(tool=>tool.name==='research_approve_gate');
     const e=effectMiddleware(f);
@@ -332,7 +332,7 @@ test('real interrupt replay refuses stale versions and rereading cannot authoriz
         f.db.prepare("UPDATE research_stage_states SET status='waiting_approval',gate_required=1,artifact_ids_json=? WHERE project_id=? AND stage='review'")
           .run(JSON.stringify([f.artifactId]),f.project.id);
       }
-      const tools=api.createResearchTools({projectId:f.project.id,signal:new AbortController().signal,
+      const tools=api.createLegacyGateTools({projectId:f.project.id,signal:new AbortController().signal,
         dispatchReviewQuery: async () => assert.fail('unexpected owned query dispatch'), dispatchStage:async()=>assert.fail('gate cannot dispatch a model'),capabilities:{invoke:async(name,input)=>{
           if(name==='research.workflow.get') return f.repository.getWorkflow(f.project.id);
           if(name==='research.workflow.gateReview') return f.repository.readGateReviewContext(input);

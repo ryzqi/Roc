@@ -129,7 +129,8 @@ test('protocol normalization and approved input retain the prepared binding thro
     schema: z.object({trigger: z.object({text: z.string().transform(value => `${value}!`)})})});
   const f = fixture(runtime), prepared = api.createPreparedToolEffectMiddleware();
   const policy = {contracts: new Map([[runtime.name, {effectClass: 'workspace_mutation'}]]),
-    authorizedTools: new Set([runtime.name]), allowedTools: new Set([runtime.name]), scope: 'main'};
+    authorizedTools: new Set([runtime.name]), allowedTools: new Set([runtime.name]), scope: 'main',
+    isToolInCurrentGroup: () => true};
   const protocol = api.createToolProtocolMiddleware({policy, boundToolNames: [runtime.name]});
   const guard = api.createFinalToolGuardMiddleware(policy);
   const args = {trigger: JSON.stringify({text: 'approved'})};

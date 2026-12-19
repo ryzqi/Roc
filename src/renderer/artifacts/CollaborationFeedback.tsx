@@ -1,4 +1,5 @@
 import {DetailsMotion} from '../shared/DetailsMotion';
+import {ResearchSnapshotHandoff} from '../shared/ResearchSnapshotHandoff';
 import {useRef, useState} from 'react';
 import {researchFeedbackImportSchema, type ResearchFeedbackImport, type ResearchFeedbackInspection, type ResearchFeedbackMerge} from '../../shared/schemas/research-feedback';
 import {useAsyncAction, useAsyncResource} from '../app/use-async-resource';
@@ -46,6 +47,8 @@ export function CollaborationFeedback({client, snapshot, writable, onChanged}: C
     </fieldset>
     {current === null ? null : <>
       <p className="break-words text-ink-muted">{current.snapshot.source.path}，{current.snapshot.items.length.toLocaleString()} 条原始记录</p>
+      <ResearchSnapshotHandoff projectId={projectId} subject="协作意见" version={current.snapshot.source.sha256}
+        snapshot={current} disabled={pending || status.locked || !current.currentArtifact || !current.sourceCurrent}/>
       {!current.currentArtifact || !current.sourceCurrent ? <p role="alert" className="text-[var(--st-warn)]">
         {!current.currentArtifact ? '稿件内容已变化。' : ''}{!current.sourceCurrent ? '原文件已变化。' : ''}请重新导入后合并。
       </p> : null}

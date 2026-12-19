@@ -21,6 +21,7 @@ const capabilities = {
   save: descriptor('research.reviewScreening.save', researchReviewScreeningDecisionSaveSchema, researchReviewScreeningDecisionInspectionSchema),
   history: descriptor('research.reviewScreening.history', researchReviewScreeningDecisionHistorySchema, researchReviewScreeningDecisionInspectionSchema.array()),
   suggest: descriptor('research.reviewScreening.suggest', researchReviewScreeningSuggestionCreateSchema, researchReviewScreeningSuggestionInspectionSchema),
+  submitSuggestion: descriptor('research.reviewScreening.submitSuggestion', researchReviewScreeningSuggestionCreateSchema, researchReviewScreeningSuggestionInspectionSchema),
   suggestions: descriptor('research.reviewScreening.suggestions', researchReviewScreeningSuggestionListSchema, researchReviewScreeningSuggestionInspectionSchema.array()),
   phase: descriptor('research.reviewScreening.phase', researchReviewScreeningPhaseGetSchema, researchReviewScreeningFrozenPhaseSchema),
   adjudicate: descriptor('research.reviewScreening.adjudicate', researchReviewScreeningArbitrationSaveSchema, researchReviewScreeningArbitrationInspectionSchema),
@@ -41,6 +42,12 @@ export function registerResearchReviewScreeningCapabilities(context: RocPluginCo
   register(capabilities.save, request => decisions.save(request, requireResearchHuman('research.reviewScreening.save', request.projectId)));
   register(capabilities.history, request => decisions.history(request));
   register(capabilities.suggestions, request => decisions.listSuggestions(request));
+  register(capabilities.submitSuggestion, request => {
+    const actor = requireResearchHuman('research.reviewScreening.submitSuggestion', request.projectId);
+    return decisions.suggest(request, {kind: 'host_draft', actor,
+      operationId: `host-review:${actor.id}:${request.requestId}`, idempotencyKey: request.requestId,
+      capabilityName: 'research.reviewScreening.submitSuggestion', capabilityVersion: '1.0.0'});
+  });
   register(capabilities.phase, request => freezing.getPhase(request));
   register(capabilities.adjudicate, request => arbitration.save(request, requireResearchHuman('research.reviewScreening.adjudicate', request.projectId)));
   register(capabilities.arbitrations, request => arbitration.history(request));

@@ -242,7 +242,7 @@ test('workspace replacement during preparation rejects the old receipt and prese
   } finally {finish.resolve(); await f.dispose();}
 });
 
-test('Agent preparation tools are owner fenced and stage cleanup cancels only its own operation', async () => {
+test('host-owned preparation remains owner fenced and stage cleanup cancels only its own operation', async () => {
   const f = await fixture({prepare: async input => {
     input.signal.throwIfAborted();
     await new Promise(resolve => input.signal.addEventListener('abort', resolve, {once: true}));
@@ -257,18 +257,23 @@ test('Agent preparation tools are owner fenced and stage cleanup cancels only it
         assert.equal(name, 'research.pythonEnvironments.status'); return f.service.status(input);
       }}}).map(tool => [tool.name, tool]));
     const automatic = await f.service.prepareAutomatic(f.project.id);
-    await assert.rejects(tools.cancel_python_environment.invoke({operationId: automatic.id}), /owner_mismatch/u);
+    assert.equal(tools.prepare_python_environment, undefined);
+    assert.equal(tools.cancel_python_environment, undefined);
+    assert.equal(tools.get_python_environment_status, undefined);
+    await assert.rejects(f.withWorker(() => effects.cancelPythonEnvironment(f.run.id, f.project.id, automatic.id)), /owner_mismatch/u);
     await effects.cancelOwned(f.project.id, f.run.id);
     assert.equal(active.has(f.service.status({projectId: f.project.id}).operation.phase), true);
     await f.service.releaseProject(f.project.id);
-    const owned = await tools.prepare_python_environment.invoke({requestId: 'agent-prepare'});
+    const owned = await f.withWorker(() => effects.preparePythonEnvironment(f.run.id, f.project.id,
+      'host-owned-prepare', new AbortController().signal));
     assert.equal(owned.ownerRunId, f.run.id);
-    assert.equal((await tools.get_python_environment_status.invoke({})).operation.id, owned.id);
+    assert.equal(f.service.status({projectId: f.project.id}).operation.id, owned.id);
     f.repository.runs.terminate(f.run.id, f.project.id, 'cancelled', 'fixture-cancelled');
     await effects.cancelOwned(f.project.id, f.run.id);
     assert.equal((await f.settled()).operation.phase, 'cancelled');
-    await assert.rejects(tools.prepare_python_environment.invoke({requestId: 'late-prepare'}), /research_run_not_current/u);
-    await assert.rejects(tools.get_python_environment_status.invoke({}), /research_run_not_current/u);
+    await assert.rejects(f.withWorker(() => effects.preparePythonEnvironment(f.run.id, f.project.id,
+      'late-prepare', new AbortController().signal)), /research_run_not_current/u);
+    assert.equal(f.service.status({projectId: f.project.id}).operation.phase, 'cancelled');
     assert.equal(f.service.list({projectId: f.project.id}).length, 0);
   } finally {await f.dispose();}
 });
