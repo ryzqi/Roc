@@ -1630,71 +1630,46 @@
       },
       "inputSchema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "oneOf": [
-          {
-            "additionalProperties": false,
-            "properties": {
-              "limit": {
-                "description": "Maximum matches, 1–20; default 5.",
-                "exclusiveMinimum": 0,
-                "maximum": 20,
-                "type": "integer"
-              },
-              "query": {
-                "description": "Terms identifying an earlier conversation or durable fact.",
-                "minLength": 1,
-                "type": "string"
-              },
-              "scope": {
-                "description": "Default current with a workspace, otherwise all. all searches authorized visible history.",
-                "enum": [
-                  "current",
-                  "all"
-                ],
-                "type": "string"
-              },
-              "sinceDays": {
-                "exclusiveMinimum": 0,
-                "maximum": 9007199254740991,
-                "type": "integer"
-              },
-              "source": {
-                "const": "session",
-                "type": "string"
-              }
-            },
-            "required": [
-              "source",
-              "query"
-            ],
-            "type": "object"
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "Maximum matches, 1–20; default 5.",
+            "exclusiveMinimum": 0,
+            "maximum": 20,
+            "type": "integer"
           },
-          {
-            "additionalProperties": false,
-            "properties": {
-              "limit": {
-                "description": "Maximum matches, 1–20; default 5.",
-                "exclusiveMinimum": 0,
-                "maximum": 20,
-                "type": "integer"
-              },
-              "query": {
-                "description": "Terms identifying an earlier conversation or durable fact.",
-                "minLength": 1,
-                "type": "string"
-              },
-              "source": {
-                "const": "memory",
-                "type": "string"
-              }
-            },
-            "required": [
-              "source",
-              "query"
+          "query": {
+            "description": "Terms identifying an earlier conversation or durable fact.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "scope": {
+            "description": "Only session accepts scope. Default current with a workspace, otherwise all. all searches authorized visible history.",
+            "enum": [
+              "current",
+              "all"
             ],
-            "type": "object"
+            "type": "string"
+          },
+          "sinceDays": {
+            "description": "Only session accepts sinceDays.",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "session",
+              "memory"
+            ],
+            "type": "string"
           }
-        ]
+        },
+        "required": [
+          "source",
+          "query"
+        ],
+        "type": "object"
       },
       "modelVisible": false,
       "modelVisibleIn": [],
@@ -1729,7 +1704,7 @@
         "chat/shell-isolated"
       ],
       "registrationSource": "src/main/services/deep-agent/context/context-assembler.ts",
-      "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba",
+      "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586",
       "source": "builtin"
     },
     {
@@ -5591,7 +5566,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -6368,7 +6343,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -9968,7 +9943,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -13678,7 +13653,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -14364,7 +14339,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -15050,7 +15025,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -15757,7 +15732,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -19287,7 +19262,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -22997,7 +22972,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -23683,7 +23658,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -24355,7 +24330,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -24916,7 +24891,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -26543,7 +26518,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -28229,7 +28204,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -28790,7 +28765,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -29365,7 +29340,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -30057,7 +30032,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -30743,7 +30718,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -31441,7 +31416,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,
@@ -32178,7 +32153,7 @@
               "modelVisible": false,
               "name": "recall",
               "registered": true,
-              "schemaHash": "5f8716abfedcd13eab1e17056070c107f510af9ac437aa2590e675f10e7b8aba"
+              "schemaHash": "8408f9646c4dc579350f25af85bd3ba060e2b9c92fea42c049b0261e82160586"
             },
             {
               "authorized": true,

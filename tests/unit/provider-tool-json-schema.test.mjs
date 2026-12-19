@@ -13,6 +13,12 @@ const {LangChainModelFactory} = await importTypeScriptModule('src/main/services/
 const {createReviewTools} = await importTypeScriptModule('src/main/plugins/agent/review-tools.ts', {
   platform: 'node', external: ['langchain', 'zod'], tempDir: '.runtime/test-bundles'
 });
+const {createRecallTool} = await importTypeScriptModule('src/main/services/deep-agent/context/recall-tool.ts', {
+  platform: 'node', external: ['@langchain/*', 'zod'], tempDir: '.runtime/test-bundles'
+});
+const {createContextArtifactReadTool} = await importTypeScriptModule('src/main/services/deep-agent/context/context-artifact-tool.ts', {
+  platform: 'node', external: ['@langchain/*', 'zod'], tempDir: '.runtime/test-bundles'
+});
 const factory = new LangChainModelFactory({}, {getProviderSecret: async () => 'fixture-key'});
 const rootError = error => error.message === 'provider_tool_schema_root_unsupported';
 const shape = {type: 'object', properties: {score: {type: 'number', maximum: 1}},
@@ -179,6 +185,77 @@ for (const type of ['anthropic_compatible', 'openai_compatible']) {
         await assert.rejects(() => read.invoke(args), /Received tool input did not match expected schema/);
       }
       assert.equal(calls.length, 1);
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  });
+}
+
+for (const type of ['anthropic_compatible', 'openai_compatible']) {
+  test(`${type} streams with the actual recall group and preserves source validation`, async () => {
+    const anthropic = type === 'anthropic_compatible';
+    const requests = [];
+    const server = createServer(async (req, res) => {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const request = JSON.parse(body);
+      requests.push(request);
+      respond(res, request, anthropic);
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    try {
+      const config = {id: 'fixture', name: 'Fixture', type, enabled: true,
+        endpoint: `http://127.0.0.1:${server.address().port}/v1`, credentialRef: 'secret:fixture',
+        models: [{id: 'fixture-model', enabled: true, options: {}}]};
+      const {model} = await factory.createModelForProvider(config, 'fixture-model', {streaming: true});
+      const calls = [];
+      const recall = createRecallTool({workspacePath: null, applicability: 'fixture-applicability',
+        searchSessions: async input => {calls.push({source: 'session', input}); return {query: input.query, total: 0, items: []};},
+        searchMemory: async input => {calls.push({source: 'memory', input}); return {query: input.query, hits: []};}
+      });
+      const artifact = createContextArtifactReadTool({artifactStore: {}, threadId: 'fixture-thread', workspaceHash: null});
+      const tools = [recall, artifact];
+      let result = '';
+      for await (const chunk of await model.bindTools(tools).stream('Recall earlier context.', {signal: AbortSignal.timeout(5000)})) {
+        result += messageText(chunk.content);
+      }
+      assert.equal(result, 'done');
+      assert.equal(requests.length, 1);
+      assert.equal(requests[0].tools.length, tools.length);
+      const wireTool = requests[0].tools.find(tool => (anthropic ? tool.name : tool.function.name) === recall.name);
+      const schema = anthropic ? wireTool.input_schema : wireTool.function.parameters;
+      assert.equal(schema.type, 'object');
+      assert.deepEqual(schema.required, ['source', 'query']);
+      assert.equal(schema.additionalProperties, false);
+      assert.deepEqual(schema.properties.source.enum, ['session', 'memory']);
+      assert.equal(schema.properties.query.minLength, 1);
+      assert.equal(schema.properties.limit.maximum, 20);
+      assert.deepEqual(schema.properties.scope.enum, ['current', 'all']);
+      for (const key of ['oneOf', 'anyOf', 'allOf', 'not']) assert.equal(key in schema, false);
+      assert.deepEqual(JSON.parse(await recall.invoke({source: 'session', query: ' earlier task ', limit: 3, sinceDays: 7})),
+        {source: 'session', query: 'earlier task', total: 0, items: []});
+      assert.deepEqual(JSON.parse(await recall.invoke({source: 'memory', query: ' durable fact ', limit: 2})),
+        {source: 'memory', query: 'durable fact', hits: []});
+      assert.deepEqual(calls, [
+        {source: 'session', input: {query: 'earlier task', workspaceScope: 'all', workspaceHash: null, limit: 3, sinceDays: 7}},
+        {source: 'memory', input: {query: 'durable fact', applicability: 'fixture-applicability', limit: 2}}
+      ]);
+      for (const args of [
+        {source: 'memory', query: 'fact', scope: 'all'},
+        {source: 'memory', query: 'fact', sinceDays: 7},
+        {source: 'session', query: 'fact', applicability: 'untrusted'},
+        {source: 'other', query: 'fact'},
+        {source: 'session', query: '   '},
+        {source: 'memory', query: 'fact', limit: 0},
+        {source: 'session', query: 'fact', limit: 21},
+        {source: 'session', query: 'fact', sinceDays: 0}
+      ]) {
+        await assert.rejects(() => recall.invoke(args), /Received tool input did not match expected schema/);
+      }
+      await assert.rejects(() => recall.invoke({source: 'session', query: 'fact', scope: 'current'}),
+        /session_search_workspace_required/);
+      assert.equal(calls.length, 2);
     } finally {
       await new Promise(resolve => server.close(resolve));
     }

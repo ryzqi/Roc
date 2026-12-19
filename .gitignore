@@ -71,3 +71,4 @@ CLAUDE.md
 /evaluation/environments/
 /evaluation/local/
 /evaluation/corpora/scientific-rag/papers/*.pdf
+codegraph.json
