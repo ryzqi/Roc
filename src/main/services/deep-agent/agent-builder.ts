@@ -279,7 +279,8 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
     // tool-call repair and provider caching around the declared Roc policy.
     const childPolicy = {...policy, filesystemPermissions: permissions, boundToolNames: [...toolPolicy.allowedTools]};
     const guardrails = resolveMiddlewareStack(createMiddlewareStackContext(input, childPolicy, toolPolicy, subagentToolCandidates()));
-    const filesystem = createCapabilityFilesystemMiddleware(input.backend, permissions, policy.capabilityManifest, 'subagent', toolPolicy.allowedTools);
+    const filesystem = createCapabilityFilesystemMiddleware(input.backend, permissions, policy.capabilityManifest, 'subagent',
+      {mode: policy.mode, effectiveTools: toolPolicy.allowedTools});
     return {
       ...spec,
       mode: 'isolated' as const,

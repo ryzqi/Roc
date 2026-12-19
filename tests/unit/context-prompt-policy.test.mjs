@@ -128,7 +128,7 @@ test('tool declarations retain full descriptions without duplicating them in the
   assert.equal(harness.tools[0].description, descriptor.description);
   assert.equal(harness.systemPrompt.includes('unique-tool-contract'), false);
   assert.doesNotMatch(harness.systemPrompt, /research_project_status|Available Tools:/);
-  assert.match(harness.systemPrompt, /exposed tool schemas as the source of truth/);
+  assert.match(harness.systemPrompt, /Only call tools in the current schemas/);
 });
 
 test('research guidance references only available tools across partial capabilities and plan mode', () => {
@@ -306,4 +306,19 @@ test('real Roc worker receives the filtered policy and strict QASPER scoring kee
       assert.deepEqual(grade.metrics, { answerF1: 1, evidenceF1: 1, citationValidity: 1 });
     }
   }
+});
+
+test('tool guidance describes safe browse, activation and verification only where applicable', () => {
+  const input = {...base, tools: [], taskContract: undefined, allowedToolNames: ['read_file', 'select_tools']};
+  const message = new SystemMessage(serializePromptBlocks(buildPromptBlocks(input)));
+  const readFrame = refreshToolPrompt(message, ['read_file', 'select_tools'], ['authoring', 'evidence']);
+  assert.match(readFrame.content, /wait for the next model turn/u);
+  assert.match(readFrame.content, /Browsing keeps the current group/u);
+  assert.match(readFrame.content, /Selectable built-in groups: authoring, evidence/u);
+  assert.doesNotMatch(readFrame.content, /targeted edit/u);
+  const editFrame = refreshToolPrompt(readFrame, ['read_file', 'edit_file', 'select_tools'], ['authoring']);
+  assert.match(editFrame.content, /Verify the changed range with read_file/u);
+  assert.doesNotMatch(editFrame.content, /authoring, evidence/u);
+  const noSelector = refreshToolPrompt(editFrame, ['read_file']);
+  assert.doesNotMatch(noSelector.content, /select_tools|targeted edit|Selectable built-in groups/u);
 });

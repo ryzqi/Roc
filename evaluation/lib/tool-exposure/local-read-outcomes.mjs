@@ -39,7 +39,7 @@ export async function createLocalReadOutcomes({directory}) {
       const {backend} = runtime.api.createBackend({memoryApplicability: '',
         workspaceService: {getCurrentWorkspace: () => ({id: 'synthetic', path: workspace})},
         paths: {skillsDir: join(root, 'skills')}, store: {}, securityScan: {}, capacity: {}, selectedSkills: []});
-      const middleware = runtime.api.createCapabilityFilesystemMiddleware(backend, [], context.manifest, context.scope);
+      const middleware = runtime.api.createCapabilityFilesystemMiddleware(backend, [], context.manifest, context.scope, {mode: context.mode});
       const implementations = new Map(middleware.tools.filter(tool => ['read_file', 'ls'].includes(tool.name)).map(tool => [tool.name, tool]));
       const before = await snapshot(workspace), events = [], transport = [];
       let violations = 0;

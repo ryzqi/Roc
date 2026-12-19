@@ -6,6 +6,9 @@ export const ROC_FILE_TOOL_MISSING_PATH_ERROR = 'Roc 文件工具调用缺少 pa
 export const ROC_DELETE_FILE_WORKSPACE_ERROR = 'delete 只允许删除 /workspace/ 路径下的文件或空目录。';
 
 export const ROC_FILE_TOOL_ALLOWED_ROUTE_PREFIXES = ['/workspace', '/skills', '/memory'] as const;
+export const ROC_PLAN_DEFAULT_DIRECTORY_PATH = '/workspace/';
+export const ROC_READ_FILE_PATH_DESCRIPTION = 'Virtual file path under /workspace/, /memory/, or /skills/, not a host path.';
+export const ROC_WRITE_FILE_PATH_DESCRIPTION = 'Virtual file path under /workspace/ or /memory/, not a host path.';
 
 export const ROC_FILE_TOOL_PATH_FIELDS = {
   ls: 'path',

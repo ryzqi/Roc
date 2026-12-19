@@ -29,6 +29,8 @@ test('explicit direct mutations stay restricted with the correct tool name', () 
       assert.equal(result.verdict, 'deny', `${profile}: ${command}`);
       assert.equal(result.reason, 'shell_file_operation_forbidden');
       assert.ok(result.message.startsWith(toolName), `${profile}: ${result.message}`);
+      assert.match(result.message, /authoring.*write_file.*edit_file.*delete/u);
+      assert.doesNotMatch(result.message, /delete_file/u);
     }
   }
 });

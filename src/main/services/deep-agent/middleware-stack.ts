@@ -127,7 +127,8 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
   {
     name: 'FilesystemMiddleware', scopes: ['main'], modes: ALL_MODES,
     create: context => createCapabilityFilesystemMiddleware(context.backend, context.policy.filesystemPermissions,
-      context.policy.capabilityManifest, 'main', context.toolPolicy.allowedTools, context.executeTool)
+      context.policy.capabilityManifest, 'main', {mode: context.policy.mode,
+        effectiveTools: context.toolPolicy.allowedTools, executeTool: context.executeTool})
   },
   {name: 'subAgentMiddleware', scopes: ['main'], modes: ALL_MODES,
     create: context => context.toolPolicy.allowedTools.has('task') ? null : createMiddleware({name: 'subAgentMiddleware'})},

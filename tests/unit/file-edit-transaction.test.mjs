@@ -51,6 +51,22 @@ test('single replacements use the transaction callable and retain structured occ
   assert.equal(await f.read(), 'two two');
 });
 
+test('edit schema explains the ordered array, empty replacement and same-file receipt', async () => {
+  const f = await fixture('documented-replacement', 'first second');
+  const schema = z.toJSONSchema(f.tool.schema);
+  assert.match(schema.properties.edits.description, /preceding replacements/u);
+  assert.match(schema.properties.edits.items.properties.new_string.description, /empty string/u);
+  assert.match(schema.properties.expected_version.description, /receipt for this file/u);
+  const first = await f.tool.invoke({file_path:'/workspace/draft.md', edits:[
+    {old_string:'first',new_string:'temporary'}, {old_string:'temporary ',new_string:''}
+  ]});
+  assert.equal(await f.read(), 'second');
+  const later = await f.tool.invoke({file_path:'/workspace/draft.md', expected_version:first.version,
+    edits:[{old_string:'second',new_string:'verified'}]});
+  assert.equal(later.previousVersion, first.version);
+  assert.equal(await f.read(), 'verified');
+});
+
 function effectFixture(runtime) {
   const db = new Database(':memory:');
   api.applyAgentDatabaseSchema(db);

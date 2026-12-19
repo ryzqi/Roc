@@ -1,7 +1,7 @@
 import {tool} from '@langchain/core/tools';
 import {z} from 'zod';
 import type {RocCompositeBackend} from './backend';
-import {validateRocFileToolPath} from './filesystem-tool-contract';
+import {validateRocFileToolPath, ROC_WRITE_FILE_PATH_DESCRIPTION} from './filesystem-tool-contract';
 import {defineToolResult} from './tools/definitions/result-contract';
 
 export const FILE_EDIT_TOOL_VERSION = 'roc-file-edit-v3';
@@ -14,8 +14,8 @@ const editResult = defineToolResult(z.union([editResultSchema, editResultSchema.
 
 const replacement = z.object({
   old_string: z.string().min(1).describe('Exact current text; preserve whitespace and enough context for a unique match.'),
-  new_string: z.string(),
-  replace_all: z.boolean().optional().describe('Replace every occurrence only when each occurrence should change.')
+  new_string: z.string().describe('Replacement text. Use the empty string to remove the matched text.'),
+  replace_all: z.boolean().optional().describe('Default false: require one exact match. Set true only to update every match.')
 }).strict();
 
 /** 单一事务入口：先验证整批替换，再发布一次。 */
@@ -35,10 +35,11 @@ export function createFileEditTool(backend: RocCompositeBackend, authority: {can
       previousVersion: result.previousVersion, version: result.version, changes: result.changes});
   }, {
     name: 'edit_file',
-    description: 'Edit exact text through one atomic transaction. Always supply edits, including an array of length 1 for one replacement; top-level old_string/new_string are invalid. Read current text first. A missing or ambiguous match rejects the whole list. rejected/not_applied means no edit was published; correct the input before retrying. expected_version optionally requires the full 64-character SHA-256 from a previous transaction; omit it when unavailable. After success read back or run a focused check.',
+    description: 'Edit exact text in one file atomically. Read the current text first. Put every replacement in edits, even a single change. If one replacement is rejected, nothing was written; re-read and correct it. Verify after success.',
     schema: z.object({
-      file_path: z.string(), edits: z.array(replacement).min(1),
-      expected_version: z.string().regex(/^[a-f0-9]{64}$/u).optional().describe('Optional full 64-character lowercase SHA-256 from a prior edit transaction result. Omit when unavailable; do not use the short read_file version or invent a hash. Rejects a changed file.')
+      file_path: z.string().describe(ROC_WRITE_FILE_PATH_DESCRIPTION),
+      edits: z.array(replacement).min(1).describe('Ordered replacements; each sees the preceding replacements. The whole list succeeds or no change is written.'),
+      expected_version: z.string().regex(/^[a-f0-9]{64}$/u).optional().describe('Optional full 64-character lowercase version from the last successful edit_file receipt for this file. Omit without a matching receipt; a read_file result is not a version.')
     }).strict()
   }));
 }

@@ -1,11 +1,15 @@
-import { isLangChainTool } from '@langchain/core/tools';
+import { isLangChainTool, type ClientTool } from '@langchain/core/tools';
 import { StateBackend, createFilesystemMiddleware, type createMemoryMiddleware, type FilesystemPermission, type FsToolName } from 'deepagents';
 import { createMiddleware } from 'langchain';
-import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1 } from '../../../shared/types';
+import { z } from 'zod';
+import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode } from '../../../shared/types';
 import type { RocCompositeBackend } from './backend';
 import {createFileEditTool} from './file-edit-tool';
 import { createMemoryContextAdapter, injectMemorySection, memorySection } from './memory-context';
-import { toWorkspaceRelativePath, createRocFilesystemPermissions, ROC_FILE_TOOL_PATH_FIELDS } from './filesystem-tool-contract';
+import {
+  toWorkspaceRelativePath, createRocFilesystemPermissions, getRocFileToolPathField, ROC_FILE_TOOL_PATH_FIELDS,
+  ROC_FILE_TOOL_ALLOWED_ROUTE_PREFIXES, ROC_PLAN_DEFAULT_DIRECTORY_PATH, ROC_READ_FILE_PATH_DESCRIPTION, ROC_WRITE_FILE_PATH_DESCRIPTION
+} from './filesystem-tool-contract';
 
 const FILESYSTEM_NAMES = Object.keys(ROC_FILE_TOOL_PATH_FIELDS) as Array<keyof typeof ROC_FILE_TOOL_PATH_FIELDS>;
 
@@ -25,7 +29,7 @@ function createNativeDeleteTool(backend: NonNullable<Parameters<typeof createFil
     customToolDescriptions: {delete: DELETE_DESCRIPTION}
   }).tools?.find(candidate => candidate.name === 'delete');
   if (!isLangChainTool(native)) throw new Error('framework_delete_missing');
-  return native;
+  return withRocFileParameters(native, 'run');
 }
 
 /** Only the delete callable is retained. StateBackend supplies no host FS access.
@@ -45,9 +49,9 @@ export function createCapabilityFilesystemMiddleware(
   permissions: FilesystemPermission[],
   manifest: RunCapabilityManifestV1,
   scope: RunCapabilityExecutionScopeV1,
-  effectiveTools?: ReadonlySet<string>,
-  executeTool?: import('@langchain/core/tools').ClientTool
+  options: { mode?: RunExecutionMode; effectiveTools?: ReadonlySet<string>; executeTool?: ClientTool } = {}
 ) {
+  const {mode = 'run', effectiveTools, executeTool} = options;
   const allowed = allowedNames(manifest, scope);
   if (effectiveTools) {
     for (const name of allowed) if (!effectiveTools.has(name)) allowed.delete(name);
@@ -65,21 +69,11 @@ export function createCapabilityFilesystemMiddleware(
     toolTokenLimitBeforeEvict: null,
     humanMessageTokenLimitBeforeEvict: null,
     customToolDescriptions: {
-      ls: 'List a directory using an explicit path under /workspace/, /memory/, or /skills/. Use it to discover an unknown path. When the task supplies an exact file path, read that file directly; listing its parent directory first is unnecessary.',
-      read_file: [
-        'Read a file using file_path under /workspace/, /memory/, or /skills/.',
-        'Text pagination uses a zero-based line offset (default 0) and a line limit (default 1000). Read the relevant range; continue with the next offset in the returned @@ header when more evidence is needed.',
-        'Workspace PDFs return paginated text with page markers, using the current library parse when available. If text is unavailable, parse the document with OCR.',
-        'The @@ header is metadata, not file content; exclude it from edits. For supported images, audio, or video files, provide file_path only.'
-      ].join(' '),
-      glob: 'Find file paths by glob pattern, such as **/*.tex. Always set path to a directory under /workspace/, /memory/, or /skills/; the default root is not accessible. Narrow path or pattern if results are truncated.',
-      grep: [
-        'Search file contents for a literal substring, not a regular expression; foo|bar matches those exact characters.',
-        'Always set path under /workspace/, /memory/, or /skills/ and use glob to narrow files.',
-        'Choose output_mode: files_with_matches for paths, content for matching lines, or count for counts per file. Use max_count to bound matches.',
-        'Truncated matches or clipped lines are partial evidence. Narrow the query or read the relevant file range before claiming completeness.'
-      ].join(' '),
-      write_file: 'Create or replace the entire file at file_path under /workspace/ or /memory/. Before replacing an existing file, inspect its current contents and preserve unrelated work; use targeted edits for partial changes. Submit at most one mutation per file in each tool round; wait for its result before another mutation of that file. Read back or run a focused check after writing.',
+      ls: 'List a virtual directory to discover an unknown path. If you already know the exact file path, read that file directly.',
+      read_file: 'Read a known file by its virtual path. For text, read a focused line window and use the next offset from the @@ header to continue. The header is not file content. Workspace PDFs return available text with page markers; scanned pages may need OCR. For images, audio or video, supply only file_path.',
+      glob: 'Find file paths by glob pattern, such as **/*.tex. Narrow the pattern or directory if the results are truncated.',
+      grep: 'Search file contents for a literal substring, not a regular expression. For example, foo|bar matches those exact characters. Clipped or truncated matches are partial evidence; narrow the search or read the relevant lines.',
+      write_file: 'Create or replace an entire text file. Read before replacing a file and preserve unrelated work. Use edit_file for partial changes when available. Wait for the result before another mutation of the same file, then verify the write.',
     }
   });
   // Roc currently supplies its full route policy or a read-only policy. Only
@@ -91,7 +85,7 @@ export function createCapabilityFilesystemMiddleware(
   const wrap = middleware.wrapModelCall;
   const registered = [...middleware.tools ?? []].filter(native => allowed.has(native.name)).map(native => {
     if (native.name === 'delete' && canWrite) return createNativeDeleteTool(backend);
-    if (native.name !== 'edit_file') return native;
+    if (native.name !== 'edit_file') return withRocFileParameters(native, mode);
     return createFileEditTool(backend, {canWrite});
   });
   if (wrap && scope === 'main' && allowed.has('execute') && canWrite && executeTool?.name === 'execute') {
@@ -103,6 +97,53 @@ export function createCapabilityFilesystemMiddleware(
     return {...middleware, tools: [...registered, executeTool]};
   }
   return {...middleware, tools: registered};
+}
+
+const virtualDirectoryPrefix = new RegExp('^(?:' + ROC_FILE_TOOL_ALLOWED_ROUTE_PREFIXES.join('|') + ')(?:/|$)', 'u');
+
+/** Extend the pinned framework's own schemas; the tool objects, callable,
+ * permissions, preprocessing and backend remain native. */
+function withRocFileParameters<T extends ClientTool>(native: T, mode: RunExecutionMode): T {
+  if (!isLangChainTool(native)) throw new Error('framework_file_tool_unexpected:' + native.name);
+  const {name, schema} = native;
+  const incompatible = () => new Error('framework_file_schema_unexpected:' + name);
+  if (getRocFileToolPathField(name) === 'path') {
+    if (!(schema instanceof z.ZodObject) || schema.shape.path === undefined) throw incompatible();
+    const explicit = z.string().regex(virtualDirectoryPrefix);
+    const description = 'Virtual directory under /workspace/, /memory/, or /skills/.';
+    // LangChain serializes the Zod output schema. With the optional wrapper
+    // *outside* the default, the field stays optional on the wire and Zod 4
+    // still supplies the native default during parsing.
+    const path = mode === 'plan'
+      ? explicit.default(ROC_PLAN_DEFAULT_DIRECTORY_PATH).optional()
+        .describe(description + ' Omit to use /workspace/ for the selected workspace.')
+      : explicit.describe(description + ' Required; set it explicitly, e.g. /workspace/.');
+    const {glob, max_count, output_mode, ignore_case} = schema.shape;
+    if (name === 'grep' && (glob === undefined || max_count === undefined || output_mode === undefined)) throw incompatible();
+    return Object.assign(native, {schema: schema.extend({
+      path,
+      ...(name !== 'grep' ? {} : {
+        glob: glob!.optional().describe('Optional glob to limit which files are searched, e.g. **/*.tex.'),
+        max_count: max_count!.optional().describe('Limit total matches across all files (default 1000). A truncated result is incomplete.'),
+        output_mode: output_mode!.optional().describe('content: matching lines (default); files_with_matches: paths; count: matches per file.'),
+        ...(ignore_case === undefined ? {} : {ignore_case: ignore_case.optional().describe('Case-insensitive matching; default false.')})
+      })
+    })});
+  }
+  if (name !== 'read_file' && name !== 'write_file' && name !== 'delete') return native;
+  // Keep the framework's path preprocessing around the refined object schema.
+  if (!(schema instanceof z.ZodPipe) || !(schema.out instanceof z.ZodObject)) throw incompatible();
+  const {file_path, offset, limit} = schema.out.shape;
+  if (file_path === undefined || (name === 'read_file' && (offset === undefined || limit === undefined))) throw incompatible();
+  const fileDescription = name === 'read_file' ? ROC_READ_FILE_PATH_DESCRIPTION
+    : name === 'delete' ? 'Non-root virtual path under /workspace/ to a file or empty directory.' : ROC_WRITE_FILE_PATH_DESCRIPTION;
+  return Object.assign(native, {schema: z.pipe(schema.in, schema.out.extend({
+    file_path: file_path.describe(fileDescription),
+    ...(name !== 'read_file' ? {} : {
+      offset: offset!.optional().describe('Zero-based text line offset (default 0). Use the next offset from the returned @@ header for continuation.'),
+      limit: limit!.optional().describe('Maximum text lines this call should return (default 1000); use a focused range.')
+    })
+  }))});
 }
 
 /** Refresh at the start of each invocation; checkpoint resumes keep that run's snapshot. */

@@ -3,7 +3,6 @@ import { isRecord } from '../../../shared/records';
 import { createMiddleware } from 'langchain';
 
 import {
-  ROC_FILE_TOOL_MISSING_PATH_ERROR,
   getRocFileToolPathField,
   normalizeRocFileToolPath,
   validateRocFileToolPath
@@ -48,16 +47,14 @@ export function normalizeFilesystemToolCall<TRequest extends ToolCallRequest>(
   if (pathField === null) {
     return { ok: true, path: '', request };
   }
-  if (!isRecord(request.toolCall.args)) {
-    return { ok: false, error: ROC_FILE_TOOL_MISSING_PATH_ERROR };
-  }
-  const path = request.toolCall.args[pathField];
-  if (typeof path !== 'string') {
-    return { ok: false, error: ROC_FILE_TOOL_MISSING_PATH_ERROR };
+  const path = isRecord(request.toolCall.args) ? request.toolCall.args[pathField] : undefined;
+  const hint = pathField === 'path' ? '例如 path="/workspace/"。' : '例如 file_path="/workspace/notes.txt"。';
+  if (typeof path !== 'string' || path.length === 0) {
+    return { ok: false, error: '请填写 ' + pathField + '，使用 Roc 虚拟路径，' + hint };
   }
   const normalized = normalizeRocFileToolPath(path);
   if (!normalized.ok) {
-    return normalized;
+    return {ok: false, error: normalized.error + ' 请修正 ' + pathField + '，' + hint};
   }
   return { ok: true, path, request };
 }

@@ -124,7 +124,10 @@ export function createEffectiveToolPolicy(manifest: RunCapabilityManifestV1, sco
     }
     if (args.group === LIST_TOOL_GROUPS) {
       // Browsing is read-only: no Command, no sequence advance, no tool dispatch.
-      return message(JSON.stringify(browseToolGroups(surface.groups, contracts, args)), 'success');
+      return message(JSON.stringify({
+        currentGroup: readGroupState(runtime.state).group,
+        ...browseToolGroups(surface.groups, contracts, args)
+      }), 'success');
     }
     if (args.query !== undefined || args.offset !== undefined) {
       return message('query and offset are only for group="list". Select an exact group ID without them.', 'error');
@@ -137,7 +140,7 @@ export function createEffectiveToolPolicy(manifest: RunCapabilityManifestV1, sco
       messages: [message('已选择 ' + target.id + ' 扩展；下一次模型调用生效，核心只读工具保留。切换不增加权限或批准执行。' + references, 'success')]}});
   }, {
     name: 'select_tools',
-    description: 'Choose one authorized extension for the next model turn, or list currently available groups by name. Core reads stay available. Selection does not run tools or grant permission.',
+    description: 'Browse authorized extensions without switching, or select one exact group ID. Call once per model turn. The new extension replaces the old one on the next turn; send the selected tool call separately. Core tools remain and approvals still apply.',
     schema: selectToolGroupSchema
   }) : undefined;
 

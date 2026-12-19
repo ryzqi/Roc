@@ -4,6 +4,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
+import {convertToOpenAITool} from '@langchain/core/utils/function_calling';
 
 let directory, api;
 before(async () => {
@@ -160,4 +161,25 @@ test('main tool assembly and manifest keep status only; host processing controls
   }
   assert.equal(api.compileRunCapabilityManifest({...manifestInput, researchProjectId: null}).manifest.tools
     .some(tool => tool.modelVisibleName === 'research_literature_status'), false);
+});
+
+test('literature parameters advertise only real requirements, preserve defaults, and separate search from stored pages', async () => {
+  const result = {schemaVersion: 14, ranking: {method: 'rrf', version: 1, k: 60, sourceWeights: []},
+    executionId: 'fixture-execution', strategy: null, searchId: 'fixture-search',
+    createdAt: '2026-11-19T00:00:00.000Z', expiresAt: '2026-11-26T00:00:00.000Z',
+    status: 'complete', candidates: [], sources: [], truncated: false, warnings: [], total: 0, nextOffset: null};
+  const f = setup(result);
+  const parameters = name => convertToOpenAITool(f.get(name)).function.parameters;
+  assert.deepEqual(parameters(names.search).required, ['query']);
+  assert.equal(parameters(names.search).properties.limit.default, 10);
+  assert.equal(parameters(names.search).properties.maxPages.default, 1);
+  assert.deepEqual(parameters(names.read).required, ['searchId']);
+  assert.match(parameters(names.read).properties.offset.description, /nextOffset/u);
+  assert.deepEqual(parameters(names.add).required, ['entries', 'requestId']);
+  await assert.rejects(f.get(names.search).invoke({query: 'paper', yearFrom: 2025, yearTo: 2024}));
+  assert.equal(f.calls.length, 0);
+  assert.equal((await f.get(names.search).invoke({query: 'paper'})).searchId, result.searchId);
+  assert.deepEqual(f.calls[0].args, ['research.literature.search', {query: 'paper', limit: 10, maxPages: 1}]);
+  assert.equal((await f.get(names.read).invoke({searchId: result.searchId})).nextOffset, null);
+  assert.deepEqual(f.calls[1].args, ['research.literature.getSearch', {searchId: result.searchId, offset: 0, limit: 10}]);
 });

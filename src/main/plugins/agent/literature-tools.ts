@@ -17,6 +17,18 @@ const candidatePreviewSchema = literatureCandidateSchema.extend({
     values: z.array(literatureCandidateSchema.shape.conflicts.element.shape.values.element.extend({truncated: z.boolean()}))
   }))
 });
+// LangChain serializes the Zod output shape to the provider. Mark defaulted
+// fields optional there too, while retaining the pinned Zod runtime defaults.
+const searchParameters = z.object({
+  ...literatureSearchToolSchema.shape,
+  query: literatureSearchToolSchema.shape.query.describe('论文主题、题名或检索关键词；不要把对话要求放进查询。'),
+  limit: literatureSearchToolSchema.shape.limit.optional().describe('最多保留的去重候选数（1–30，默认 10），不是来源命中总数。'),
+  maxPages: literatureSearchToolSchema.shape.maxPages.optional().describe('每个来源最多抓取的页数（1–3，默认 1）。')
+}).strict().superRefine((input, ctx) => {
+  // Reuse the same range restrictions as the application's shared schema.
+  const parsed = literatureSearchToolSchema.safeParse(input);
+  if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue({code: 'custom', path: issue.path, message: issue.message});
+});
 const searchViewSchema = literatureSearchResultSchema.extend({candidates: z.array(candidatePreviewSchema)});
 const importReceiptSchema = literatureImportResultSchema.extend({statusScope: z.literal('metadata_import'),
   metadataImported: z.number().int().nonnegative(), reportingInstruction: z.string()});
@@ -49,34 +61,43 @@ export function createLiteratureTools(capabilities: RocCapabilityRegistry, conte
     assertLiteratureActive(context);
     return withLiteratureContext({...context, ...(queryId === undefined ? {} : {queryId})}, () => capabilities.invoke(capability, input));
   };
-  const search = async (input: z.infer<typeof literatureSearchToolSchema>, queryId?: string) => {
-      const limit = input.limit;
-      const result = literatureSearchResultSchema.parse(await invoke('research.literature.search', { ...input, limit }, queryId));
+  const search = async (input: z.input<typeof literatureSearchToolSchema>, queryId?: string) => {
+      const request = literatureSearchToolSchema.parse(input);
+      const result = literatureSearchResultSchema.parse(await invoke('research.literature.search', request, queryId));
       return searchResult.parse({ ...result, candidates: result.candidates.map(candidate => previewCandidate(candidate, 800)) });
   };
   const strategy = context.searchStrategy;
   const searchTool = strategy === undefined ? tool(input => search(input), {name: names.search,
-      description: '从外部学术来源发现论文，返回 searchId、候选 ID 和逐页回执。候选未入库，摘要只供导航；partial 表示部分来源或页面失败。',
-      schema: literatureSearchToolSchema }) : tool(({queryId}) => {
+      description: '从外部学术来源发现论文；检索已入库正文请用知识检索。返回 searchId、候选 ID 和来源覆盖信息，不入库。摘要仅供导航，partial 不代表完整检索。',
+      schema: searchParameters }) : tool(({queryId}) => {
         const query = strategy.plan.queries.find(entry => entry.id === queryId);
         if (query === undefined) throw new Error('research_search_query_id_invalid');
         const {id: _id, ...parameters} = query;
         return search(parameters, queryId);
-      }, {name: names.search, description: '执行本阶段已批准检索计划中的 queryId 对应的固定查询。先用 read_artifact 查看 search_strategy 的固定计划。不能修改查询、来源、年份、条数或页数；计划变更后旧运行拒绝执行。返回候选和实际逐页回执，未加入文献库。',
+      }, {name: names.search, description: '执行本阶段已批准检索计划中的 queryId 对应的固定查询。从已批准的 search_strategy 取得 queryId；如未取得且当前允许，使用 artifact_read 查看计划。不能修改查询、来源、年份、条数或页数；计划变更后旧运行拒绝执行。返回候选和实际逐页回执，未加入文献库。',
         // Role tools reuse this schema to reject unapproved IDs before reserving an external effect.
         schema: z.object({queryId: z.enum(strategy.plan.queries.map(query => query.id),
-          {error: 'research_search_query_id_invalid'})}).strict()});
+          {error: 'research_search_query_id_invalid'}).describe('当前已批准、固定且不可改写的查询 ID。')}).strict()});
   return [
     searchResult.bind(searchTool),
     readResult.bind(tool(async (input) => {
       const result = literatureSearchResultSchema.parse(await invoke('research.literature.getSearch', input));
       return readResult.parse({ ...result, candidates: result.candidates.map(candidate => previewCandidate(candidate, 1500)) });
-    }, { name: names.read, description: '按 searchId 分页读取本会话、本项目的候选。候选有效7天。', schema: literatureReadSearchSchema.omit({ projectId: true }) })),
+    }, { name: names.read, description: '读取本会话、本项目已保存的候选页，不重新联网搜索。候选有效 7 天；nextOffset 为 null 即无更多已保存候选。',
+      schema: literatureReadSearchSchema.omit({projectId: true}).extend({
+        searchId: literatureReadSearchSchema.shape.searchId.describe('原检索返回的 searchId，不是 executionId 或 candidateId。'),
+        offset: literatureReadSearchSchema.shape.offset.optional().describe('首屏省略；续读填上页的 nextOffset，不用来源页码。'),
+        limit: literatureReadSearchSchema.shape.limit.optional().describe('本页最多返回的已保存候选数（1–30，默认 10）。')
+      }) })),
     importResult.bind(tool(async (input) => importReceipt(await invoke('research.library.addLiterature', input)), {
       name: names.add,
       description: '在明确授权下导入 entries（1–30 项）：候选、DOI 或已获 Zotero 预览条目。默认关联项目，library_only 仅入全局库。返回元数据回执；fulltext_auto 默认排队全文处理，metadata_only 不排队。同一请求重试复用 requestId。',
-      schema: literatureAddSchema.omit({ projectId: true }).extend({ingestionPolicy: literatureAddSchema.shape.ingestionPolicy
-        .describe('默认 fulltext_auto；只有用户明确要求只导入元数据、不获取全文时才用 metadata_only。')})
+      schema: literatureAddSchema.omit({ projectId: true }).extend({
+        entries: literatureAddSchema.shape.entries.describe('kind=candidate 用同一候选的 searchId 与 candidateId；kind=doi 用真实 DOI；kind=zotero 用已授权预览的 previewId 与 itemKey。'),
+        requestId: literatureAddSchema.shape.requestId.describe('此次导入的操作标识；核对状态后重试同一请求时沿用，不为同一次导入另造 ID。'),
+        destination: literatureAddSchema.shape.destination.optional().describe('默认 current_project；library_only 不关联当前项目。'),
+        ingestionPolicy: literatureAddSchema.shape.ingestionPolicy.optional().describe('默认 fulltext_auto；只有用户明确只导入元数据时才用 metadata_only。')
+      })
     })),
     ...(names.importStatus ? [importResult.bind(tool(async input => importReceipt(await invoke('research.library.getImportOperation', input)), {
       name: names.importStatus, description: '按原 operationId 或 requestId 分页查本会话的元数据导入回执。completed 只指元数据，全文另查后台状态。',

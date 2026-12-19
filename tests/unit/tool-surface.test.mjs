@@ -194,6 +194,7 @@ test('real graph lists readable MCP identities without switching, then selects a
   const response = id => result.messages.find(m => ToolMessage.isInstance(m) && m.tool_call_id === id);
   const listed = JSON.parse(response('browse').content);
   assert.equal(listed.selectionChanged, false);
+  assert.equal(listed.currentGroup, 'web');
   assert.equal(listed.groups[0].group, 'mcp:fixture:page:3');
   assert.ok(listed.groups[0].tools.some(item => item.name === target.name && item.label === 'paper_lookup_019'));
   assert.equal(response('unknown-page').status, 'error');
@@ -266,4 +267,23 @@ test('binding still revalidates nested mutations on identical tool and metadata 
     assert.deepEqual(policy.bindRuntimeTools(tools), original);
     assert.equal(policy.isToolInCurrentGroup('read_file'), true);
   }
+});
+
+test('browse prioritizes exact identities, combines keywords on one tool, and keeps deterministic pages', () => {
+  const remote = [remoteTool('catalog', 'archive_status'), remoteTool('catalog', 'paper_lookup'),
+    remoteTool('notebooks', 'paper_lookup_extended'), remoteTool('library', 'lookup_paper')];
+  const contracts = [contract('select_tools'), ...remote.map(item => item.contract)];
+  const present = new Set(contracts.map(t => t.modelVisibleName));
+  const surface = api.buildToolSurface({contracts, present, plan: false});
+  const byName = new Map(contracts.map(t => [t.modelVisibleName, t]));
+  const list = (query, offset) => api.browseToolGroups(surface.groups, byName, {query, offset});
+
+  assert.equal(list('mcp notebooks').groups[0].group, 'mcp:notebooks', 'exact group outranks a partial alias');
+  assert.equal(list('paper lookup').groups[0].group, 'mcp:catalog', 'exact tool outranks containing or reversed words');
+  assert.deepEqual(list('catalog lookup paper').groups.map(group => group.group), ['mcp:catalog']);
+  assert.deepEqual(list('archive lookup').groups, [], 'one page cannot stitch together unrelated tools');
+  const all = list(undefined);
+  assert.equal(all.nextOffset, 3);
+  assert.deepEqual(list(undefined, all.nextOffset).groups.map(group => group.group), ['mcp:notebooks']);
+  assert.deepEqual(list(undefined, all.nextOffset), list(undefined, all.nextOffset));
 });

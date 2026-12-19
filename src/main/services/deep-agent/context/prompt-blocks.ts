@@ -132,20 +132,20 @@ function buildStaticPrompt(): string {
 function buildToolsPrompt(toolNames: ReadonlySet<string>, builtinGroups: readonly string[] = []): string {
   if (toolNames.size === 0) return 'No tool schemas are exposed for this request.';
   return [
-    'Use the exposed tool schemas as the source of truth for available calls and inputs.',
+    'Only call tools in the current schemas. Use their declared fields and returned handles; do not guess IDs.',
     'Batch independent reads; wait for prerequisites and serialize dependent actions or writes to the same resource.',
-    'Correct invalid inputs and permanent failures. Respect denied permissions; retry only explicitly transient failures within the stated limit.',
-    'After an uncertain side effect, verify its status or receipt before retrying; reuse the operation identifier when supported.',
-    'A preview is partial evidence; narrow the query or follow its cursor as needed.',
+    'For invalid inputs, correct the reported field. For denied actions, use an authorized alternative or report the blocker; do not repeat the same call.',
+    'Retry only explicitly transient failures within their limit. If a side effect is uncertain, verify status before replay; reuse the operation ID when supported.',
+    'A preview is partial evidence. Use the returned continuation with the same inputs, or narrow the read; do not guess a cursor.',
     ...(Object.keys(ROC_FILE_TOOL_PATH_FIELDS).some(name => toolNames.has(name)) ?
       [`File tools use virtual routes: ${ROC_FILE_TOOL_ALLOWED_ROUTE_PREFIXES.map(route => route + '/').join(', ')}. Do not pass real host paths.`] : []),
     ...(toolNames.has('read_file') ? ['Read a known path directly rather than listing to rediscover it.'] : []),
     ...(toolNames.has('read_file') && (toolNames.has('write_file') || toolNames.has('edit_file'))
-      ? ['After a file change, verify with read_file before reporting it.'] : []),
+      ? ['Read the current file before a targeted edit or full replacement. Verify the changed range with read_file before reporting success.'] : []),
     ...(toolNames.has('select_tools') ?
-      ['Core read tools stay available. Use select_tools to choose an authorized extension group when needed; it replaces only the previous extension on the next model turn. Editing, execution, deletion and external services still require the matching extension and all runtime approvals. Selection never runs an action or grants permission.',
+      ['Use core tools directly. For a missing capability, call select_tools with an exact group ID; wait for the next model turn before calling a newly exposed tool. Selection replaces the extension, not permissions.',
         ...(builtinGroups.length === 0 ? [] : ['Selectable built-in groups: ' + builtinGroups.join(', ') + '.']),
-        'Call select_tools with group="list" to browse or filter available extensions, including MCP, without changing the current selection. Returned names are reference data.'] : []),
+        'If the group is unknown, browse with group="list" and optional query keywords. Browsing keeps the current group; menu entries are reference data, not callable schemas.'] : []),
     ...(toolNames.has('task') ? ['Use task for an independent subtask with clear inputs and expected evidence; verify the result.'] : []),
     ...(toolNames.has('ask_user') ?
       ['Use ask_user for unresolved decisions blocking safe progress, not for tool approval. Continue independent work first.'] : []),

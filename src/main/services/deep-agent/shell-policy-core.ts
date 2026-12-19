@@ -5,9 +5,9 @@ const VIRTUAL_WORKSPACE_ROUTE = '/workspace';
 const VIRTUAL_WORKSPACE_DELIMITERS = new Set([' ', '\t', '\r', '\n', '"', "'", '`', '=', '(', '{', '[', ';', '&', '|', ',']);
 
 export const ROC_SHELL_COMMAND_SCHEMA_DESCRIPTION =
-  'macOS zsh command. Must not contain the virtual /workspace or /workspace/... routes.';
+  'One nonempty macOS zsh command. Use paths relative to cwd; never pass the virtual /workspace route. Use file tools for direct file changes.';
 export const ROC_SHELL_CWD_SCHEMA_DESCRIPTION =
-  'Optional real host cwd. Omit to use the selected Roc workspace root.';
+  'Existing directory inside the selected workspace. Prefer a workspace-relative directory (e.g. src); omit for the workspace root. Do not pass the virtual /workspace route.';
 
 export type ShellPolicyReason = 'virtual_workspace_path' | 'shell_file_operation_forbidden'
   | 'shell_run_not_authorized' | 'background_shell_command_not_pre_authorized';
@@ -84,8 +84,8 @@ function evaluateDirectFileMutationCommand(command: string, profile: RocCommandP
     const toolName: RocCommandToolName = ROC_COMMAND_TOOL_CONTRACTS[profile].name;
     return { verdict: 'deny', reason: 'shell_file_operation_forbidden',
       message: profile === 'isolated_read'
-        ? `${toolName} 的工作区是只读的。文件修改请使用 write_file / edit_file / delete_file，或按任务需要选择具有相应授权的执行工具。`
-        : `${toolName} 不接受直接文件修改命令。请使用 write_file / edit_file / delete_file；目录列表优先使用 ls。` };
+        ? `${toolName} 的工作区是只读的。按操作选择已授权的扩展：authoring 中的 write_file / edit_file，或 delete 组中的 delete。不用 shell 代替直接文件修改。`
+        : `${toolName} 不接受直接文件修改命令。按操作选择已授权的扩展：authoring 中的 write_file / edit_file，或 delete 组中的 delete。不用其他 shell 工具重试。` };
   }
   return { verdict: 'allow' };
 }

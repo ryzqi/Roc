@@ -6,7 +6,7 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 [核心工具与扩展](../src/main/services/deep-agent/tools/surface.ts)保留固定顺序的只读核心：`read_file`、`ls`、`glob`、`grep`、`ask_user`、`select_tools`。工具必须同时符合冻结 manifest、模式、角色和实际注册条件；核心并非额外授权。[扩展组](../src/main/services/deep-agent/tools/groups.ts)由 `select_tools({group})` 显式选择，下一模型轮只替换扩展部分，核心读取不消失。写入、执行、删除、外部服务仍需选择对应扩展并通过原有运行时审批。
 
-每组最多七个扩展工具，整体最多十三个。选择器的 schema 大小不随 MCP 工具数增长；可通过 `select_tools({group:"list", query:"paper lookup"})` 显式查看当下可用扩展，每次最多三组，根据 `nextOffset` 续读。查询只匹配当前已授权且实际注册的组、服务和工具标识，不切换扩展或连接外部服务。选择 MCP 组的回执把截断、清洗后的远端名称与模型实际能调用的名称对应起来；远端描述不进入菜单。MCP 页的边界由冻结权限决定，工具暂时缺席不会把其他工具移入已选页。未分类的已授权扩展仍可分页选择，不自动执行。
+每组最多七个扩展工具，整体最多十三个。选择器的 schema 大小不随 MCP 工具数增长；可通过 `select_tools({group:"list", query:"paper lookup"})` 显式查看当下可用扩展，每次最多三组，根据 `nextOffset` 续读。查询只在当前已授权、实际注册的扩展里匹配，精确组 ID 或工具名称优先。关键词可跨服务和同一个工具，但不会把一页里多个不相关工具拼成一条命中。浏览会报告当前组，不切换扩展，也不连接外部服务。选择 MCP 组的回执把截断、清洗后的远端名称与模型实际能调用的名称对应起来；远端描述不进入菜单。MCP 页的边界由冻结权限决定，工具暂时缺席不会把其他工具移入已选页。未分类的已授权扩展仍可分页选择，不自动执行。
 
 状态格式保持 3，当前工具表面与权限指纹为第 4 版，按运行、子任务、角色和权限边界隔离。同一对话开始新运行时，可采用新运行的宿主只读初始组，不复用上一次的写入/执行组。旧版本与其他 scope 的选择不会恢复权限；跨代码版本的原运行仍由 harness revision 校验拒绝恢复。不做动态文本意图路由、embedding 或任意工具批量派发。完整复用与迁移取舍见 [ADR 0032](adr/0032-framework-first-tool-surface.md)。
 
@@ -70,15 +70,17 @@ Deep Agents 的默认记忆提示在可编辑会话里曾要求立即通过文�
 | 测试、构建和需要在工作区写入的脚本 | `execute`，写入限于隔离范围，禁止网络 |
 | 隔离执行无法完成的本机操作 | Terminal 宿主命令入口，显示命令和工作目录，经原生一次性人工批准后执行；不向模型注册可信宿主命令 |
 
-现有 macOS 隔离实现使用 Seatbelt（`sandbox-exec`），不是虚拟机。需要 MacBook 虚拟机边界的任务必须另行准备并验证，不能回落为无隔离宿主执行或声称 Linux 检查等价。Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。
+现有 macOS 隔离实现使用 Seatbelt（`sandbox-exec`），不是虚拟机。需要 MacBook 虚拟机边界的任务必须另行准备并验证，不能回落为无隔离宿主执行或声称 Linux 检查等价。命令的 `cwd` 可以省略（工作区根目录），或传入工作区内实际存在的目录，优先用相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。
+
+Run/Task 的 `ls`、`glob`、`grep` 要显式填虚拟目录 `path`；Plan 省略时默认 `/workspace/`，并继续接受旧调用里的 `/`。模型收到的参数清单与实际默认值一致；`read_file` 只需 `file_path`，按需传 `offset` 和 `limit`。
 
 `read_file` 读取工作区 PDF 时，按工作区绑定的研究项目、文件 SHA-256 和大小查找已发布解析。命中时返回带原始页码的已解析正文，扫描件可直接读取入库时保存的 OCR 文本。可复用的正文投影按当前解析 ID 缓存，每次仍重新核对项目关联、原件哈希和当前解析。没有可用解析时读取 PDF 的文本层；同一工作区后端内，同一字节内容的并行读取和随后分页可复用有界文本缓存。缓存不保存原 PDF，也不缓存失败或 OCR 授权；较大文本仍按原路径读取。分页使用零起点行偏移，继续读取时使用结果给出的 `next offset`。PDF 或当前解析版本变化后从 `offset: 0` 重新读取。
 
-V2 模型命令 `execute` 与 `run_isolated_read_command` 等待真实执行终态，不再提供模型命令查询/取消工具。Terminal 宿主负责查询与停止原进程；Run 取消仍传递原信号。会话绑定 run、thread、执行路径、工作区及原权限，资源租约与运行收尾覆盖实际执行。重启遗留运行标记未知，禁止重放启动。旧历史保留原 schema 与回执，但旧协议执行、审批和调度不能恢复。
+V2 模型命令 `execute` 与 `run_isolated_read_command` 等待真实执行终态，不再提供模型命令查询/取消工具。`completed` 只表明进程退出，测试要看 `result.exitCode`；`truncated` 表示输出不全，`unknown` 必须先核对，不直接重跑。Terminal 宿主负责查询与停止原进程；Run 取消仍传递原信号。会话绑定 run、thread、执行路径、工作区及原权限，资源租约与运行收尾覆盖实际执行。重启遗留运行标记未知，禁止重放启动。旧历史保留原 schema 与回执，但旧协议执行、审批和调度不能恢复。
 
 派发前取消仅在原效果预留确认未开始时，以同一事务写入 `not_started` / `not_applied` 终态；无进程结果，原调用不会重放。已经派发或无法确认的命令继续保留未知效果，等待可信核验。
 
-`edit_file` 的 `roc-file-edit-v3` 只接受同一文件的 `edits` 列表与可选 `expected_version`；单次替换也须传长度为 1 的列表，不再接受顶层 `old_string/new_string`。所有替换依次校验后仅发布一次；任一替换校验失败不发布，版本冲突拒绝覆盖。事务回执包含前后 SHA-256 与每项替换次数；`expected_version` 接受先前事务的完整 64 位十六进制哈希，缺失时省略，不能使用 `read_file` 的短版本值。只读文件权限仍拒绝事务编辑。旧 manifest 及编辑回执只保留历史读取；多文件没有全局原子性承诺。
+`edit_file` 的 `roc-file-edit-v3` 只接受同一文件的 `edits` 列表与可选 `expected_version`；单次替换也须传长度为 1 的列表，不再接受顶层 `old_string/new_string`。每项在前一项替换后的暂存内容中匹配，`new_string: ""` 删除命中的原文。所有替换依次校验后仅发布一次；任一替换校验失败不发布，版本冲突拒绝覆盖。事务回执包含前后 SHA-256 与每项替换次数；`expected_version` 接受先前事务的完整 64 位十六进制哈希，没有已知的同文件完整事务哈希时省略；`read_file` 的行数和续读偏移不是版本。只读文件权限仍拒绝事务编辑。旧 manifest 及编辑回执只保留历史读取；多文件没有全局原子性承诺。
 
 事务在发布前明确发现版本冲突、无匹配或重复匹配时，返回 `state: rejected`、`effectOutcome: not_applied` 及具体错误，允许重读并修正后再次调用。该结果表示拒绝已完成，文件没有发布；通用异常、读取失败和开始发布后的错误仍按实际副作用处理，不能推断为未写入。
 

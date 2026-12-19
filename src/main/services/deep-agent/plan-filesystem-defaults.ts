@@ -1,7 +1,7 @@
 import { createMiddleware } from 'langchain';
 
-const PLAN_DEFAULT_FILESYSTEM_PATH = '/workspace/';
-const PLAN_DEFAULT_PATH_TOOL_NAMES = new Set(['ls', 'glob', 'grep']);
+import { isRecord } from '../../../shared/records';
+import { getRocFileToolPathField, ROC_PLAN_DEFAULT_DIRECTORY_PATH } from './filesystem-tool-contract';
 
 type ToolCallRequest = {
   toolCall: {
@@ -20,7 +20,7 @@ export function createRocPlanFilesystemDefaultPathMiddleware() {
 }
 
 function normalizePlanFilesystemDefaultPath<TRequest extends ToolCallRequest>(request: TRequest): TRequest {
-  if (!PLAN_DEFAULT_PATH_TOOL_NAMES.has(request.toolCall.name)) {
+  if (getRocFileToolPathField(request.toolCall.name) !== 'path') {
     return request;
   }
 
@@ -29,7 +29,7 @@ function normalizePlanFilesystemDefaultPath<TRequest extends ToolCallRequest>(re
     if (request.toolCall.name !== 'ls') {
       return request;
     }
-    return withToolCallArgs(request, { path: PLAN_DEFAULT_FILESYSTEM_PATH });
+    return withToolCallArgs(request, { path: ROC_PLAN_DEFAULT_DIRECTORY_PATH });
   }
 
   if (!isRecord(args)) {
@@ -43,7 +43,7 @@ function normalizePlanFilesystemDefaultPath<TRequest extends ToolCallRequest>(re
 
   return withToolCallArgs(request, {
     ...args,
-    path: PLAN_DEFAULT_FILESYSTEM_PATH
+    path: ROC_PLAN_DEFAULT_DIRECTORY_PATH
   });
 }
 
@@ -58,8 +58,4 @@ function withToolCallArgs<TRequest extends ToolCallRequest>(
       args
     }
   } as TRequest;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }

@@ -248,3 +248,24 @@ test('baseline is byte deterministic and standalone CLI verifies it from a diffe
   assert.throws(() => execFileSync(process.execPath, [join(repositoryRoot, 'scripts/generate-tool-inventory.mjs'), '--invalid'],
     { encoding: 'utf8', stdio: 'pipe' }), { status: 2 });
 });
+
+test('inventory reports both native directory schemas and one stable schema within each mode', () => {
+  for (const name of ['ls', 'glob', 'grep']) {
+    const entry = report.catalog.find(t => t.name === name);
+    assert.equal(entry.implementation.kind, 'framework-native');
+    assert.match(entry.implementation.schemaProjection, /Plan default/u);
+    assert.equal(entry.schemaVariants.length, 2);
+    const hashes = mode => new Set(report.scenarios.filter(s => mode(s.runtimeMode))
+      .flatMap(s => s.agents.flatMap(a => a.tools.filter(t => t.name === name && t.registered).map(t => t.schemaHash))));
+    const [plan] = hashes(mode => mode === 'plan');
+    const [run] = hashes(mode => mode !== 'plan');
+    assert.equal(hashes(mode => mode === 'plan').size, 1);
+    assert.equal(hashes(mode => mode !== 'plan').size, 1);
+    assert.notEqual(plan, run);
+    const planParams = entry.schemaVariants.find(v => v.schemaHash === plan).inputSchema;
+    const runParams = entry.schemaVariants.find(v => v.schemaHash === run).inputSchema;
+    assert.equal(planParams.properties.path.default, '/workspace/');
+    assert.ok(!(planParams.required ?? []).includes('path'));
+    assert.ok(runParams.required.includes('path'));
+  }
+});

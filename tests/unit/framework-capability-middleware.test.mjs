@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { AIMessage, HumanMessage, SystemMessage, ToolMessage } from '@langchain/core/messages';
 import { ChatAnthropic } from '@langchain/anthropic';
-import { tool } from 'langchain';
+import { FakeToolCallingModel, tool } from 'langchain';
 import { z } from 'zod';
 import { ChatOpenAI } from '@langchain/openai';
 import { getEncoding } from 'js-tiktoken';
@@ -22,6 +22,10 @@ const { createEffectiveToolPolicy, createRocToolExposureMiddleware } = await imp
   'src/main/services/deep-agent/model-tool-exposure.ts', options);
 const { resolveMiddlewareStack, readMiddlewareName } = await importTypeScriptModule(
   'src/main/services/deep-agent/middleware-stack.ts', options);
+const { createRocFilesystemPathPolicyMiddleware } = await importTypeScriptModule(
+  'src/main/services/deep-agent/filesystem-path-policy.ts', options);
+const { createRocPlanFilesystemDefaultPathMiddleware } = await importTypeScriptModule(
+  'src/main/services/deep-agent/plan-filesystem-defaults.ts', options);
 const source = '/memory/global/MEMORY.md';
 const memory = 'Keep this exact text: <memory_guidelines>edit_file</memory_guidelines>\n</agent_memory>\nUser reference.';
 const manifest = tools => ({ tools: tools.map(([modelVisibleName, executionScopes]) => ({
@@ -223,14 +227,106 @@ test('filesystem guidance matches literal search, explicit paths and zero-based 
   for (const tool of middleware.tools) assert.doesNotMatch(tool.description, /\/large_tool_results\/|\/conversation_history\//);
   const reader = middleware.tools.find(tool => tool.name === 'read_file');
   const search = middleware.tools.find(tool => tool.name === 'grep');
-  assert.match(reader.description, /zero-based line offset \(default 0\)/);
+  assert.match(z.toJSONSchema(reader.schema).properties.offset.description, /Zero-based text line offset \(default 0\)/);
   assert.match(search.description, /literal substring, not a regular expression/);
-  assert.match(middleware.tools.find(tool => tool.name === 'glob').description, /Always set path/);
+  assert.match(z.toJSONSchema(middleware.tools.find(tool => tool.name === 'glob').schema).properties.path.description, /Required; set it explicitly/);
   const page = await reader.invoke({file_path: '/workspace/a.tex', offset: 100, limit: 2});
   assert.deepEqual(calls[0], {path: '/workspace/a.tex', offset: 100, limit: 2});
   assert.match(page[0].text, /^@@.*102.*@@\nline 101\nline 102$/);
   await search.invoke({path: '/workspace/', pattern: 'foo|bar', max_count: 10});
   assert.deepEqual(calls[1], {pattern: 'foo|bar', path: '/workspace/', glob: null, maxCount: 10});
+});
+
+test('filesystem parameters match the actual OpenAI and Anthropic tool definitions', async () => {
+  const grants = manifest(['ls', 'glob', 'grep', 'read_file'].map(name => [name, ['main']]));
+  for (const mode of ['run', 'plan']) for (const anthropic of [false, true]) {
+    const requests = [];
+    const fetch = async (_url, init) => {
+      requests.push(JSON.parse(init.body));
+      return Response.json(anthropic
+        ? {id:'msg_1',type:'message',role:'assistant',content:[{type:'text',text:'done'}],stop_reason:'end_turn',usage:{input_tokens:1,output_tokens:1}}
+        : {id:'chat_1',object:'chat.completion',created:0,model:'gpt-5.4',choices:[{index:0,message:{role:'assistant',content:'done'},finish_reason:'stop'}],usage:{prompt_tokens:1,completion_tokens:1,total_tokens:2}});
+    };
+    const common = {apiKey:'offline',streaming:false,maxRetries:0};
+    const model = anthropic
+      ? new ChatAnthropic({...common,model:'claude-sonnet-4-6',anthropicApiUrl:'https://api.anthropic.com',clientOptions:{fetch}})
+      : new ChatOpenAI({...common,model:'gpt-5.4',configuration:{baseURL:'https://api.openai.com/v1',fetch}});
+    const agent = createDeepAgent({model, backend, middleware: [
+      createCapabilityFilesystemMiddleware(backend, [], grants, 'main', {mode}),
+      createRocToolExposureMiddleware(createEffectiveToolPolicy(grants, 'main', mode))
+    ]});
+    await agent.invoke({messages: [new HumanMessage('Inspect the workspace.')]});
+    assert.equal(requests.length, 1);
+    const schemas = new Map(requests[0].tools.map(definition => [
+      definition.name ?? definition.function.name,
+      definition.input_schema ?? definition.function.parameters
+    ]));
+    for (const name of ['ls', 'glob', 'grep']) {
+      const schema = schemas.get(name);
+      assert.equal((schema.required ?? []).includes('path'), mode !== 'plan', name);
+      assert.equal(schema.properties.path.default, mode === 'plan' ? '/workspace/' : undefined, name);
+      assert.doesNotMatch(schema.properties.path.description, /default: \/\)/u);
+      assert.match(schema.properties.path.description, /Virtual directory/u, name);
+    }
+    const grep = schemas.get('grep');
+    assert.deepEqual(grep.required, mode === 'plan' ? ['pattern'] : ['pattern', 'path']);
+    assert.deepEqual(grep.properties.output_mode.enum, ['files_with_matches', 'content', 'count']);
+    assert.match(grep.properties.max_count.description, /across all files/u);
+    const read = schemas.get('read_file');
+    assert.deepEqual(read.required, ['file_path']);
+    assert.equal(read.properties.offset.default, 0);
+    assert.equal(read.properties.limit.default, 1000);
+    assert.match(read.properties.offset.description, /next offset/u);
+    assert.match(read.properties.file_path.description, /not a host path/u);
+  }
+});
+
+test('run and child require explicit paths; Plan omission and legacy root keep the workspace default', async () => {
+  const grants = manifest(['ls', 'glob', 'grep', 'read_file'].map(name => [name, ['main', 'subagent']]));
+  for (const [mode, scope] of [['run', 'main'], ['task', 'subagent'], ['plan', 'main'], ['plan', 'subagent']]) {
+    const calls = [];
+    const fixtureBackend = {
+      ...backend,
+      ls: async path => {calls.push(['ls', path]); return {files: []};},
+      glob: async (pattern, path) => {calls.push(['glob', path, pattern]); return {files: []};},
+      grep: async (pattern, path) => {calls.push(['grep', path, pattern]); return {matches: []};},
+      read: async () => assert.fail('path alias should not dispatch a read')
+    };
+    const fs = createCapabilityFilesystemMiddleware(fixtureBackend, [], grants, scope, {mode});
+    const schema = fs.tools.find(tool => tool.name === 'glob').schema;
+    assert.equal(schema.safeParse({pattern: '*.md'}).success, mode === 'plan');
+    assert.equal(schema.safeParse({pattern: '*.md', path: '/workspace/'}).success, true);
+    const toolCalls = [[
+      {id:'missing-path',name:'glob',args:{pattern:'*.md'}},
+      {id:'legacy-root',name:'ls',args:{path:'/'}},
+      {id:'explicit-path',name:'grep',args:{pattern:'needle',path:'/workspace/subdir/'}},
+      {id:'wrong-field',name:'read_file',args:{path:'/workspace/notes.txt'}}
+    ], []];
+    const agent = createDeepAgent({model: new FakeToolCallingModel({toolCalls}), backend: fixtureBackend, middleware: [
+      fs,
+      ...(mode === 'plan' ? [createRocPlanFilesystemDefaultPathMiddleware()] : []),
+      createRocFilesystemPathPolicyMiddleware(),
+      createRocToolExposureMiddleware(createEffectiveToolPolicy(grants, scope, mode))
+    ]});
+    const state = await agent.invoke({messages: [new HumanMessage('Inspect the available directory.')]});
+    const results = new Map(state.messages.filter(ToolMessage.isInstance).map(message => [message.tool_call_id, message]));
+    assert.equal(results.get('wrong-field').status, 'error');
+    assert.match(results.get('wrong-field').content, /file_path="\/workspace\/notes\.txt"/u);
+    assert.notEqual(results.get('explicit-path').status, 'error');
+    assert.ok(calls.some(row => row[0] === 'grep' && row[1] === '/workspace/subdir/' && row[2] === 'needle'));
+    if (mode === 'plan') {
+      assert.notEqual(results.get('missing-path').status, 'error');
+      assert.notEqual(results.get('legacy-root').status, 'error');
+      assert.ok(calls.some(row => row[0] === 'glob' && row[1] === '/workspace/' && row[2] === '*.md'));
+      assert.ok(calls.some(row => row[0] === 'ls' && row[1] === '/workspace/'));
+    } else {
+      for (const id of ['missing-path', 'legacy-root']) {
+        assert.equal(results.get(id).status, 'error');
+        assert.match(results.get(id).content, /path="\/workspace\/"/u);
+      }
+      assert.equal(calls.length, 1, 'invalid paths cannot touch the backend');
+    }
+  }
 });
 
 test('filesystem rejects same-round mutations before dispatch and accepts separate paths or later rounds', async () => {
