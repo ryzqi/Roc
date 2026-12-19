@@ -14,24 +14,30 @@ export function createCapabilityTodoMiddleware() {
   return createMiddleware({ name: 'todoListMiddleware' });
 }
 
-/** Only the delete callable is retained. StateBackend supplies no host FS access.
- * The capability service enforces workspace scope, empty directories and recovery points. */
-export function createWorkspaceDeleteTool(remove: (relativePath: string) => Promise<unknown>) {
-  const backend = Object.assign(new StateBackend(), {
-    async delete(path: string) {
-      const relative = toWorkspaceRelativePath(path);
-      if (!relative.ok) throw new Error(relative.error);
-      return { path, metadata: { receipt: await remove(relative.relativePath) } };
-    }
-  });
+const DELETE_DESCRIPTION = 'Delete a non-root /workspace/ file or empty directory. Roc saves a recovery point first. Links, nonempty directories, memory and skills cannot be deleted.';
+
+/** Native schema/callable, one Roc adapter for route and recovery semantics. */
+function createNativeDeleteTool(backend: NonNullable<Parameters<typeof createFilesystemMiddleware>[0]>['backend']) {
   const native = createFilesystemMiddleware({backend, tools: ['read_file', 'delete'],
-    // 原生 delete 对所有 deny 规则取并集；通用的 /** 兜底会连合法工作区也拒绝。
-    // 其他路由和根路径仍由上面的受限 delete 后端拒绝。
+    // Native delete unions deny rules, so the general /** deny would reject valid
+    // workspace paths too. The backend validates the route before every deletion.
     permissions: [{operations: ['write'], paths: ['/memory/**', '/skills/**'], mode: 'deny'}],
-    customToolDescriptions: {delete: 'Delete a non-root /workspace/ file or empty directory. Roc saves a recovery point first. Links, nonempty directories, memory and skills cannot be deleted.'}
+    customToolDescriptions: {delete: DELETE_DESCRIPTION}
   }).tools?.find(candidate => candidate.name === 'delete');
   if (!isLangChainTool(native)) throw new Error('framework_delete_missing');
   return native;
+}
+
+/** Only the delete callable is retained. StateBackend supplies no host FS access.
+ * The capability service enforces workspace scope, empty directories and recovery points. */
+export function createWorkspaceDeleteTool(remove: (relativePath: string) => Promise<unknown>) {
+  return createNativeDeleteTool(Object.assign(new StateBackend(), {
+    async delete(path: string) {
+      const relative = toWorkspaceRelativePath(path);
+      if (!relative.ok) throw new Error(relative.error);
+      return {path, metadata: {receipt: await remove(relative.relativePath)}};
+    }
+  }));
 }
 
 export function createCapabilityFilesystemMiddleware(
@@ -47,8 +53,9 @@ export function createCapabilityFilesystemMiddleware(
     for (const name of allowed) if (!effectiveTools.has(name)) allowed.delete(name);
   }
   const tools: FsToolName[] = FILESYSTEM_NAMES.filter(name => allowed.has(name));
-  // Deep Agents requires read_file in its filesystem tool set. The final
-  // capability boundary still removes it from requests when it is unauthorized.
+  // Deep Agents requires read_file while constructing its filesystem tool set.
+  // Remove this bootstrap entry from registration if the frozen grant excludes it;
+  // model filtering is not a replacement for a least-authority ToolNode registry.
   if (!tools.includes('read_file')) tools.unshift('read_file');
   const middleware = createFilesystemMiddleware({
     backend, permissions, tools,
@@ -82,15 +89,8 @@ export function createCapabilityFilesystemMiddleware(
   // The workspace backend deliberately cannot run commands. Deep Agents filters
   // all tools named execute in that case, including the separate sandbox card.
   const wrap = middleware.wrapModelCall;
-  const registered = [...middleware.tools ?? []].map(native => {
-    if (native.name === 'delete' && canWrite) {
-      const deletion = createFilesystemMiddleware({backend, tools: ['read_file', 'delete'],
-        permissions: [{operations: ['write'], paths: ['/memory/**', '/skills/**'], mode: 'deny'}],
-        customToolDescriptions: {delete: 'Delete a non-root /workspace/ file or empty directory. Roc saves a recovery point first. Links, nonempty directories, memory and skills cannot be deleted.'}
-      }).tools?.find(candidate => candidate.name === 'delete');
-      if (!isLangChainTool(deletion)) throw new Error('framework_delete_missing');
-      return deletion;
-    }
+  const registered = [...middleware.tools ?? []].filter(native => allowed.has(native.name)).map(native => {
+    if (native.name === 'delete' && canWrite) return createNativeDeleteTool(backend);
     if (native.name !== 'edit_file') return native;
     return createFileEditTool(backend, {canWrite});
   });

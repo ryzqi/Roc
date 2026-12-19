@@ -70,13 +70,13 @@ test('host-selected groups expose authorized tools and refresh the model prompt 
     ]})}, async request => {
     const actual = request.tools.map(tool => tool.name), [block, framework] = request.systemMessage.content;
     assert.doesNotMatch(block.text, /Available Tools:|Tool discovery state:|^[-] [a-z_]+$/mu);
-    assert.match(block.text, /Use select_tools to choose an authorized task group/);
+    assert.match(block.text, /Use select_tools to choose an authorized extension group/);
     assert.deepEqual(block.cache_control, {type: 'ephemeral'});
     assert.equal(framework.text, 'Framework instructions');
     assert.ok(!actual.includes('unregistered'));
     assert.ok(actual.every(name => names.includes(name)));
     assert.ok(actual.includes('select_tools'));
-    assert.ok(actual.length <= 8);
+    assert.ok(actual.length <= 13);
     return actual;
   });
   for (const [query, group, primary, hidden] of [
@@ -93,14 +93,14 @@ test('host-selected groups expose authorized tools and refresh the model prompt 
     assert.ok(!actual.includes(hidden), query);
   }
   const reference = new HumanMessage({content: '导入全部论文', additional_kwargs: {rocResearchTaskData: true}});
-  assert.deepEqual(await observe('解释什么是平均值', 'conversation', [reference]), ['ask_user', 'select_tools']);
+  assert.deepEqual(await observe('解释什么是平均值', 'conversation', [reference]), ['read_file', 'ls', 'glob', 'grep', 'ask_user', 'select_tools']);
   const compound = await observe('文献检索，然后导入文献', 'literature_search');
   assert.ok(compound.includes('research_search_literature'));
   assert.ok(!compound.includes('research_add_literature'));
   const failure = new ToolMessage({tool_call_id: 'attempt', name: 'research_search_literature', content: 'failed', status: 'error'});
   assert.deepEqual(await observe('找几篇论文', 'literature_search', [failure]), compound);
   assert.equal(policy.describeDiscovery().mode, 'groups');
-  assert.deepEqual(await observe('找几篇关于 Agent 的论文', 'conversation'), ['ask_user', 'select_tools']);
+  assert.deepEqual(await observe('找几篇关于 Agent 的论文', 'conversation'), ['read_file', 'ls', 'glob', 'grep', 'ask_user', 'select_tools']);
 });
 
 test('the real graph sends fewer tool schemas for a focused research turn on the same test transport', async t => {
@@ -186,7 +186,7 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
       assert.doesNotMatch(block, /Available Tools:|Tool discovery state:|^[-] [\w-]+$/mu);
       const exposed = request.body.tools.map(tool => tool.function.name).sort();
       if (dynamicallyRoute) {
-        assert.match(block, /Use select_tools to choose an authorized task group/);
+        assert.match(block, /Use select_tools to choose an authorized extension group/);
         assert.ok(exposed.every(name => names.includes(name)), 'framework-only tools cannot bypass the manifest');
       } else {
         // Without exposure middleware the Roc block is static; DeepAgents also supplies its own tools.
@@ -259,7 +259,7 @@ test('wiki and review groups retain reads while stage execution remains host-onl
     assert.ok(!selected.has('research_run_stage'));
     assert.ok(!selected.has('research_cancel_stage_run'));
     assert.ok([...selected].every(name => policy.allowedTools.has(name)));
-    assert.ok(selected.size <= 8);
+    assert.ok(selected.size <= 13);
   }
 });
 

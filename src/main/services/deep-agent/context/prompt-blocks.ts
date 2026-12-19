@@ -143,7 +143,7 @@ function buildToolsPrompt(toolNames: ReadonlySet<string>): string {
     ...(toolNames.has('read_file') && (toolNames.has('write_file') || toolNames.has('edit_file'))
       ? ['After a file change, verify with read_file before reporting it.'] : []),
     ...(toolNames.has('select_tools') ?
-      ['Use select_tools to choose an authorized task group. The switch replaces the current group on the next model turn; it never runs an action or grants permission.'] : []),
+      ['Core read tools stay available. Use select_tools to choose an authorized extension group when needed; it replaces only the previous extension on the next model turn. Editing, execution, deletion and external services still require the matching extension and all runtime approvals. Selection never runs an action or grants permission.'] : []),
     ...(toolNames.has('task') ? ['Use task for an independent subtask with clear inputs and expected evidence; verify the result.'] : []),
     ...(toolNames.has('ask_user') ?
       ['Use ask_user for unresolved decisions blocking safe progress, not for tool approval. Continue independent work first.'] : []),

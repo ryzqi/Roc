@@ -119,7 +119,7 @@ test('fixed authorized menus reach both official SDK payloads without native dis
     await agent.invoke({messages:[new HumanMessage('Read the public source.')]});
     assert.equal(requests.length,1);
     const names = requests[0].tools.map(item => item.name ?? item.function?.name);
-    assert.deepEqual(names.sort(),['select_tools','web_read']);
+    assert.deepEqual(names.sort(),['read_file','select_tools','web_read']);
     assert.ok(requests[0].tools.every(item => item.type !== 'tool_search' && item.defer_loading === undefined));
     assert.ok(!names.includes('delete_file') && !names.includes('tool_search'));
   }
@@ -353,4 +353,12 @@ test('disabled todo overrides model-profile additions in the real graph with a f
     assert.equal(system.includes('## `write_todos`'), !override);
     if (override) assert.deepEqual(requests[0].tools.map(tool => tool.function.name).sort(), ['ls', 'read_file']);
   }
+});
+
+
+test('framework read_file bootstrap never leaks into an unauthorized ToolNode registry', () => {
+  const grants = manifest([['ls', ['main']]]);
+  const middleware = createCapabilityFilesystemMiddleware(backend, [], grants, 'main');
+  assert.deepEqual(middleware.tools.map(t => t.name), ['ls']);
+  assert.deepEqual(createCapabilityFilesystemMiddleware(backend, [], grants, 'subagent').tools, []);
 });

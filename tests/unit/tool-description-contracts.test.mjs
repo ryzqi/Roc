@@ -49,7 +49,7 @@ async function setup(respond = name => assert.fail(`unexpected capability: ${nam
       messages: [new HumanMessage(names.join('；'))], systemMessage: new SystemMessage('Offline fixture.'),
       runtime: {}, state: {}}, request => model.bindTools(request.tools).invoke(request.messages));
     assert.ok(Array.isArray(definitions), 'the OpenAI transport received real exposed definitions');
-    assert.ok(definitions.length <= 8, 'each actual provider call stays within its selected group');
+    assert.ok(definitions.length <= 13, 'each actual provider call stays within its core plus selected extension budget');
     for (const name of names) assert.equal(definitions.find(d => d.function.name === name)?.function.description,
       findTool(name).description, name);
     return new Map(definitions.map(item => [item.function.name, item.function]));

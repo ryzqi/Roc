@@ -209,7 +209,7 @@ function assertReadLedger(f, names, role) {
       assert.equal(row.state, 'settled');
       assert.equal(row.envelope.canonicalToolId, `${name === "select_tools" ? "builtin" : "research"}:${name}`);
       assert.match(row.envelope.schemaHash, /^[a-f0-9]{64}$/);
-      assert.equal(row.envelope.exposureReason, 'fixed_group');
+      assert.equal(row.envelope.exposureReason, name === 'select_tools' ? 'core' : 'fixed_group');
       assert.equal(row.envelope.parentTool, undefined, 'each read is an ordinary tool call, not a hidden batch child');
       assert.match(row.input_hash, /^[a-f0-9]{64}$/);
       if (role) {

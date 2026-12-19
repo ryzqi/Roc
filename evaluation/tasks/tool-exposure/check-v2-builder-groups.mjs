@@ -8,7 +8,8 @@ import {ChatOpenAI} from '@langchain/openai';
 import {HumanMessage, ToolMessage} from '@langchain/core/messages';
 import {MemorySaver, InMemoryStore} from '@langchain/langgraph';
 
-const outputDir = resolve(process.argv[2] ?? '.planning/2026-12-17-roc-tools-v2/artifacts/builder-groups1');
+// Existing verification entry point, now exercising the V3 surface through the production builder.
+const outputDir = resolve(process.argv[2] ?? '.runtime/tool-surface-v3/builder-run1');
 await mkdir(outputDir, {recursive: true});
 await symlink(resolve('node_modules'), join(outputDir, 'node_modules'), 'dir').catch(error => {if (error.code !== 'EEXIST') throw error;});
 const outfile = join(outputDir, 'builder-api.mjs');
@@ -43,14 +44,16 @@ const model = new ChatOpenAI({model: 'groups-fixture', apiKey: 'fixture-only', s
     const child = text.startsWith('child:');
     const count = body.messages.filter(message => message.role === 'tool').length;
     let message;
-    if (count === 0) message = {tool_calls: [call('select_tools', {group: child ? 'known_file' : 'delegate'}, child ? 'child-select' : 'parent-select')]};
-    else if (count === 1) message = {tool_calls: [child
-      ? call('read_file', {file_path: '/workspace/source.txt'}, 'source-read')
-      : call('task', {subagent_type: 'general-purpose', description: 'child:read /workspace/source.txt and return the source.'}, 'delegate-read')]};
-    else message = {content: child ? 'Source verified.' : 'Complete.'};
+    if (child) message = count === 0
+      ? {tool_calls: [call('read_file', {file_path: '/workspace/source.txt'}, 'source-read')]}
+      : {content: 'Source verified.'};
+    else if (count === 0) message = {tool_calls: [call('select_tools', {group: 'delegate'}, 'parent-select')]};
+    else if (count === 1) message = {tool_calls: [call('task', {subagent_type: 'general-purpose',
+      description: 'child:read /workspace/source.txt and return the source.'}, 'delegate-read')]};
+    else message = {content: 'Complete.'};
     const visible = body.tools.map(item => item.function.name);
     for (const item of message.tool_calls ?? []) assert.ok(visible.includes(item.function.name), `${item.function.name}: ${visible}`);
-    assert.ok(visible.length <= 8);
+    assert.ok(visible.length <= 13);
     requests.push({child, count, visible, body});
     return Response.json({id: `fixture-${requests.length}`, object: 'chat.completion', created: 0, model: body.model,
       choices: [{index: 0, finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message: {role: 'assistant', content: null, ...message}}],
@@ -89,20 +92,20 @@ try {
   assert.equal(typeof task.artifact.checkpoint_ns, 'string');
   assert.equal(reads, 1);
   assert.deepEqual(requests.filter(request => !request.child).map(request => request.visible), [
-    ['select_tools'], ['select_tools', 'task'], ['select_tools', 'task']]);
+    ['read_file', 'ls', 'glob', 'grep', 'select_tools'], ['read_file', 'ls', 'glob', 'grep', 'select_tools', 'task'], ['read_file', 'ls', 'glob', 'grep', 'select_tools', 'task']]);
   assert.deepEqual(requests.filter(request => request.child).map(request => request.visible), [
-    ['select_tools'], ['read_file', 'select_tools'], ['read_file', 'select_tools']]);
+    ['read_file', 'ls', 'glob', 'grep', 'select_tools'], ['read_file', 'ls', 'glob', 'grep', 'select_tools']]);
   const rows = db.prepare('SELECT kind,envelope_json FROM agent_calls ORDER BY created_at,call_id').all()
     .map(row => ({...row, envelope: JSON.parse(row.envelope_json)}));
   const modelRows = rows.filter(row => row.kind === 'model');
-  assert.equal(modelRows.length, 6);
+  assert.equal(modelRows.length, 5);
   assert.ok(modelRows.every(row => row.envelope.toolDiscovery.mode === 'groups'));
   assert.ok(modelRows.every(row => row.envelope.toolDiscovery.visibleCount === row.envelope.visibleTools.length));
   const children = modelRows.filter(row => row.envelope.toolDiscovery.roleReceipt);
-  assert.equal(children.length, 3);
+  assert.equal(children.length, 2);
   assert.ok(children.every(row => row.envelope.toolDiscovery.roleReceipt.role === 'general-purpose'));
   await writeFile(join(outputDir, 'result.json'), `${JSON.stringify({status: 'passed', reads, networkRequests: 0,
-    rootState: result.rocToolGroup, requests, rows, checks: ['production-builder', 'native-task-child', 'actual-provider-declarations',
+    rootState: result.rocToolGroup, requests, rows, checks: ['production-builder', 'native-task-child', 'first-turn-child-read', 'actual-provider-declarations',
       'readonly-backend-source', 'parent-child-group-isolation', 'persisted-usage-and-role-receipts']}, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify({status: 'passed', outputDir, reads, modelCalls: modelRows.length})}\n`);
 } finally {

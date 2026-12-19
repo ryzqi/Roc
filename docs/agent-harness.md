@@ -4,7 +4,9 @@ Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行�
 
 ## 模型可见工具
 
-[固定工具组](../src/main/services/deep-agent/tools/groups.ts)定义工作菜单。[曝光中间件](../src/main/services/deep-agent/model-tool-exposure.ts)提供 `select_tools({group})`，按冻结 manifest、执行模式、角色及当前注册集合筛选。组说明区分只读工作区与文件编辑；选择工作组不会新增权限。选择状态随 checkpoint 保存，并按运行、子任务、角色与权限版本隔离；Plan 只允许只读组，MCP 只显示已授权服务。生产运行不再使用动态工具检索、embedding 或依赖展开。
+[核心工具与扩展](../src/main/services/deep-agent/tools/surface.ts)保留固定顺序的只读核心：`read_file`、`ls`、`glob`、`grep`、`ask_user`、`select_tools`。工具必须同时符合冻结 manifest、模式、角色和实际注册条件；核心并非额外授权。[扩展组](../src/main/services/deep-agent/tools/groups.ts)由 `select_tools({group})` 显式选择，下一模型轮只替换扩展部分，核心读取不消失。写入、执行、删除、外部服务仍需选择对应扩展并通过原有运行时审批。
+
+每组最多七个扩展工具，整体最多十三个；大型 MCP 服务确定性分页，选择器给出页内已授权工具名提示。未列入固定领域组但实际注册且已授权的扩展也以分页呈现，不自动执行。状态版本为 3，按运行、子任务、角色和权限指纹隔离。旧版本和其他 scope 的选择不会恢复写入/执行权限；跨代码版本的原运行仍由 harness revision 校验拒绝恢复。没有动态文本意图路由、embedding 或任意工具批量派发。完整复用与迁移取舍见 [ADR 0032](adr/0032-framework-first-tool-surface.md)。
 
 ### 角色与历史入口
 
@@ -29,7 +31,7 @@ Deep Agents 的默认记忆提示在可编辑会话里曾要求立即通过文�
 
 ### 提示缓存、成本与速度
 
-核心 schema 按固定顺序发送，附加工具排在核心之后；不为缓存扩大授权或保留无关工具。每次模型调用重新核对科研证据账本；其临时投影放在当轮真实用户消息之后、后续工具调用组之前，不写回历史，也不拆分调用与结果。引用只序列化一次，按 `entryId` 对照。授权、工具集、模型或来源变化时，正确性优先于缓存复用。
+只读核心 schema 按固定顺序发送，所选扩展排在核心之后；不为缓存扩大授权或保留无关工具。每次模型调用重新核对科研证据账本；其临时投影放在当轮真实用户消息之后、后续工具调用组之前，不写回历史，也不拆分调用与结果。引用只序列化一次，按 `entryId` 对照。授权、工具集、模型或来源变化时，正确性优先于缓存复用。
 
 [用量统计](../src/main/services/deep-agent/prompt-cache-usage.ts)区分缓存读取、创建、未缓存与未报告。SDK 提供的输入总数已包含缓存部分，不再相加；只用报告读取量的调用计算命中率，未报告不按零处理。流式用量快照替换已知字段，不累加旧快照。运行限额仍按完整 token 执行。
 
@@ -66,7 +68,7 @@ Deep Agents 的默认记忆提示在可编辑会话里曾要求立即通过文�
 | 测试、构建和需要在工作区写入的脚本 | `execute`，写入限于隔离范围，禁止网络 |
 | 隔离执行无法完成的本机操作 | Terminal 宿主命令入口，显示命令和工作目录，经原生一次性人工批准后执行；不向模型注册可信宿主命令 |
 
-Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。
+现有 macOS 隔离实现使用 Seatbelt（`sandbox-exec`），不是虚拟机。需要 MacBook 虚拟机边界的任务必须另行准备并验证，不能回落为无隔离宿主执行或声称 Linux 检查等价。Shell 使用实际工作目录和相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。
 
 `read_file` 读取工作区 PDF 时，按工作区绑定的研究项目、文件 SHA-256 和大小查找已发布解析。命中时返回带原始页码的已解析正文，扫描件可直接读取入库时保存的 OCR 文本。可复用的正文投影按当前解析 ID 缓存，每次仍重新核对项目关联、原件哈希和当前解析。没有可用解析时读取 PDF 的文本层；同一工作区后端内，同一字节内容的并行读取和随后分页可复用有界文本缓存。缓存不保存原 PDF，也不缓存失败或 OCR 授权；较大文本仍按原路径读取。分页使用零起点行偏移，继续读取时使用结果给出的 `next offset`。PDF 或当前解析版本变化后从 `offset: 0` 重新读取。
 
@@ -147,7 +149,7 @@ HTTP 408/425/429/5xx、网络或流式连接故障可触发有界重试。当前
 从仓库根目录选择相关检查：
 
 ```sh
-node --test tests/unit/context-prompt-policy.test.mjs tests/unit/context-summary.test.mjs tests/unit/run-capability-manifest.test.mjs tests/unit/run-usage-observer.test.mjs tests/unit/context-compaction-pipeline.test.mjs
+node --test tests/unit/tool-surface.test.mjs tests/unit/context-prompt-policy.test.mjs tests/unit/context-summary.test.mjs tests/unit/run-capability-manifest.test.mjs tests/unit/run-usage-observer.test.mjs tests/unit/context-compaction-pipeline.test.mjs
 node --test tests/unit/agent-cold-resume.test.mjs tests/unit/framework-capability-middleware.test.mjs tests/unit/knowledge-context-tools.test.mjs tests/unit/literature-import.test.mjs
 node evaluation/tasks/tool-exposure/check-v2-tool-groups.mjs <全新输出目录>
 node evaluation/tasks/tool-exposure/check-v2-builder-groups.mjs <另一个全新输出目录>

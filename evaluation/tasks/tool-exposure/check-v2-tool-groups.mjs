@@ -8,7 +8,8 @@ import {HumanMessage, ToolMessage} from '@langchain/core/messages';
 import {MemorySaver} from '@langchain/langgraph';
 import {z} from 'zod';
 
-const outputDir = resolve(process.argv[2] ?? '.planning/2026-12-17-roc-tools-v2/artifacts/groups-run1');
+// Kept at the existing verification entry point; assertions cover the V3 core + extensions surface.
+const outputDir = resolve(process.argv[2] ?? '.runtime/tool-surface-v3/groups-run1');
 await mkdir(outputDir, {recursive: true});
 await symlink(resolve('node_modules'), join(outputDir, 'node_modules'), 'dir').catch(error => {if (error.code !== 'EEXIST') throw error;});
 const outfile = join(outputDir, 'groups-api.mjs');
@@ -34,7 +35,7 @@ const read = tool(async ({path}) => {
   reads++;
   return readFile(join(outputDir, 'fixture.txt'), 'utf8');
 }, {name: 'read_file', description: 'Read the fixture file.', schema: z.object({path: z.string()}).strict()});
-const write = tool(async () => {writes++; return 'unexpected write';},
+const write = tool(async () => {writes++; return 'authorized fixture write';},
   {name: 'write_file', description: 'Write a fixture.', schema: z.object({}).strict()});
 const ask = tool(async () => '需要用户选择对象', {name: 'ask_user', description: 'Ask a question.', schema: z.object({}).strict()});
 const call = (name, args = {}, id = name) => ({name, args, id, type: 'tool_call'});
@@ -61,31 +62,31 @@ function harness({scope = 'main', mode = 'run', identity = 'parent', role, calls
 }
 const invoke = (current, thread, state = {}) => current.agent.invoke({messages: [new HumanMessage('处理已给定资料')], ...state},
   {configurable: {thread_id: thread}, recursionLimit: 12});
-const first = harness({calls: [[call('select_tools', {group: 'known_file'}, 'switch'),
-  call('read_file', {path: '/workspace/fixture.txt'}, 'premature')], [call('read_file', {path: '/workspace/fixture.txt'}, 'after-switch')]]});
+const first = harness({calls: [[call('select_tools', {group: 'authoring'}, 'switch'),
+  call('write_file', {}, 'premature')], [call('write_file', {}, 'authorized-write'), call('read_file', {path: '/workspace/fixture.txt'}, 'after-switch')]]});
 const result = await invoke(first, 'parent');
 await writeFile(join(outputDir, 'first-run.json'), JSON.stringify({trace: first.trace, state: result.rocToolGroup,
   messages: result.messages.map(message => ({type: message.getType(), content: message.content, id: message.tool_call_id, status: message.status}))}, null, 2));
-assert.deepEqual(first.trace[0], ['ask_user', 'select_tools']);
-assert.deepEqual(first.trace[1], ['ask_user', 'read_file', 'select_tools']);
+assert.deepEqual(first.trace[0], ['read_file', 'ask_user', 'select_tools']);
+assert.deepEqual(first.trace[1], ['read_file', 'ask_user', 'select_tools', 'write_file']);
 assert.equal(reads, 1);
-assert.equal(writes, 0);
+assert.equal(writes, 1);
 assert.match(result.messages.find(message => message instanceof ToolMessage && message.tool_call_id === 'premature').content, /select_tools/u);
 assert.match(result.messages.find(message => message instanceof ToolMessage && message.tool_call_id === 'after-switch').content, /真实文件读取/u);
-assert.equal(result.rocToolGroup.group, 'known_file');
+assert.equal(result.rocToolGroup.group, 'authoring');
 assert.equal(result.rocToolGroup.callSequence, 1);
 records.push({case: 'next-turn-only-parallel-denial', trace: first.trace, state: result.rocToolGroup, reads, writes});
 
 const recovered = harness({saver: first.saver});
 await invoke(recovered, 'parent');
-assert.deepEqual(recovered.trace[0], ['ask_user', 'read_file', 'select_tools']);
+assert.deepEqual(recovered.trace[0], ['read_file', 'ask_user', 'select_tools', 'write_file']);
 const stale = harness({saver: first.saver, identity: 'different-run'});
 const reset = await invoke(stale, 'parent');
-assert.deepEqual(stale.trace[0], ['ask_user', 'select_tools']);
+assert.deepEqual(stale.trace[0], ['read_file', 'ask_user', 'select_tools']);
 assert.equal(reset.rocToolGroup.callSequence, 0);
 const invalid = harness();
 await invoke(invalid, 'invalid', {rocToolGroup: {...result.rocToolGroup, version: 'invalid'}});
-assert.deepEqual(invalid.trace[0], ['ask_user', 'select_tools']);
+assert.deepEqual(invalid.trace[0], ['read_file', 'ask_user', 'select_tools']);
 records.push({case: 'checkpoint-recovery-and-stale-reset', recovered: recovered.trace, stale: stale.trace, invalid: invalid.trace});
 const interrupted = harness({calls: [[call('select_tools', {group: 'known_file'}, 'pending-switch')]]});
 const pending = await interrupted.agent.invoke({messages: [new HumanMessage('暂停后继续读文件')]},
@@ -117,7 +118,7 @@ records.push({case: 'replacement-idempotent-selection-and-duplicate-turn', repea
 
 const plan = harness({mode: 'plan', initialGroup: 'workspace', calls: [[call('select_tools', {group: 'authoring'}, 'denied-write')]]});
 const planned = await invoke(plan, 'plan');
-assert.equal(writes, 0);
+assert.equal(writes, 1);
 assert.ok(plan.trace.every(names => !names.some(name => ['write_file', 'edit_file', 'execute', 'run_isolated_read_command'].includes(name))));
 assert.equal(planned.rocToolGroup.group, 'workspace');
 assert.equal(planned.messages.find(message => message instanceof ToolMessage && message.tool_call_id === 'denied-write').status, 'error');
@@ -125,9 +126,9 @@ const child = harness({scope: 'subagent', role: 'general-purpose', calls: [[call
 await api.withToolRoleExecution({runId: 'parent', subagentId: 'child-a', role: 'general-purpose'}, () => invoke(child, 'child-a'));
 const sibling = harness({scope: 'subagent', role: 'general-purpose'});
 await api.withToolRoleExecution({runId: 'parent', subagentId: 'child-b', role: 'general-purpose'}, () => invoke(sibling, 'child-b'));
-assert.deepEqual(sibling.trace[0], ['select_tools']);
+assert.deepEqual(sibling.trace[0], ['read_file', 'select_tools']);
 assert.ok(child.trace.every(names => !names.includes('write_file') && !names.includes('ask_user')));
-assert.equal(result.rocToolGroup.group, 'known_file');
+assert.equal(result.rocToolGroup.group, 'authoring');
 records.push({case: 'plan-role-parent-sibling-isolation', plan: plan.trace, child: child.trace, sibling: sibling.trace});
 const left = harness({reusePolicy: child.policy, calls: [[call('select_tools', {group: 'known_file'})]]});
 const right = harness({reusePolicy: child.policy, calls: [[call('select_tools', {group: 'workspace'})]]});
@@ -138,14 +139,14 @@ const [leftResult, rightResult] = await Promise.all([
 assert.equal(leftResult.rocToolGroup.group, 'known_file');
 assert.equal(rightResult.rocToolGroup.group, 'workspace');
 assert.notEqual(leftResult.rocToolGroup.scopeId, rightResult.rocToolGroup.scopeId);
-assert.deepEqual(left.trace[0], ['select_tools']);
-assert.deepEqual(right.trace[0], ['select_tools']);
-assert.equal(result.rocToolGroup.group, 'known_file');
+assert.deepEqual(left.trace[0], ['read_file', 'select_tools']);
+assert.deepEqual(right.trace[0], ['read_file', 'select_tools']);
+assert.equal(result.rocToolGroup.group, 'authoring');
 records.push({case: 'parallel-children-shared-policy-private-graph-state', left: left.trace, right: right.trace});
 
 const unbound = harness({initialGroup: 'web'});
 await invoke(unbound, 'unbound');
-assert.deepEqual(unbound.trace[0], ['ask_user', 'select_tools']);
+assert.deepEqual(unbound.trace[0], ['read_file', 'ask_user', 'select_tools']);
 const server = {id: 'explicit', name: '独立 MCP', enabled: true, riskLevel: 'medium', transport: 'http', status: 'ready',
   tools: 1, url: 'https://example.test/mcp', allowedTools: ['lookup']};
 const contract = api.createMcpToolContract({serverId: 'explicit', remoteToolName: 'lookup', runtimeToolName: 'explicit_lookup',
@@ -161,7 +162,7 @@ assert.ok(remote.trace.every(names => !names.includes('tool_search') && !names.i
 records.push({case: 'actual-binding-and-explicit-mcp', unbound: unbound.trace, remote: remote.trace});
 
 for (const trace of records.flatMap(record => Object.values(record).filter(value => Array.isArray(value) && value.every(Array.isArray)))) {
-  for (const names of trace) assert.ok(names.length <= 8, names.join(','));
+  for (const names of trace) assert.ok(names.length <= 13, names.join(','));
 }
 const noDiscoveryFiles = [
   'src/main/services/deep-agent/model-tool-exposure.ts', 'src/main/services/deep-agent/agent-builder.ts',

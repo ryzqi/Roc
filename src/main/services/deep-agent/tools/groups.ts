@@ -4,7 +4,8 @@ import {StateSchema} from '@langchain/langgraph';
 // LangChain 对每个 hook 仅投影其声明的状态；所有读取组的中间件必须共享此字段。
 export const toolGroupMiddlewareStateSchema = new StateSchema({rocToolGroup: z.unknown().optional()});
 
-/** 组只引用现有模型入口；工具合同、schema 和执行授权仍由原声明提供。 */
+/** Optional extensions to the stable core in surface.ts. Group IDs remain compatible;
+ * tool contracts, schemas and execution authorization still come from the frozen manifest. */
 export const TOOL_GROUPS = [
   {id: 'conversation', purpose: 'Clarify the user request', names: ['ask_user']},
   {id: 'known_file', purpose: 'Read a known file', names: ['read_file', 'ask_user']},
@@ -32,8 +33,8 @@ export const PLAN_TOOL_GROUPS: ReadonlySet<string> = new Set([
 ]);
 
 export const toolGroupStateSchema = z.object({
-  version: z.literal(2), authorityVersion: z.string(), scopeId: z.string(), group: z.string(),
+  version: z.literal(3), authorityVersion: z.string(), scopeId: z.string(), group: z.string(),
   callSequence: z.number().int().nonnegative()
 }).strict();
 export type ToolGroupState = z.infer<typeof toolGroupStateSchema>;
-export type ToolGroup = Readonly<{id: string; names: readonly string[]; mcp: boolean}>;
+export type ToolGroup = Readonly<{id: string; names: readonly string[]; mcp: boolean; purpose?: string}>;

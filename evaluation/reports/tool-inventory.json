@@ -3872,7 +3872,7 @@
         "additionalProperties": false,
         "properties": {
           "group": {
-            "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; recall: Read session context and memory; memory_write: Save applicable memory; delete: Delete an authorized workspace target; delegate: Delegate to authorized subagents",
+            "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; tool names: [\"edit_file\",\"write_file\"]; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; tool names: [\"web_read\",\"web_search\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\",\"recall\"]; memory_write: Save applicable memory; tool names: [\"remember\"]; delete: Delete an authorized workspace target; tool names: [\"delete\"]; delegate: Delegate to authorized subagents; tool names: [\"task\"]",
             "enum": [
               "conversation",
               "known_file",
@@ -3947,7 +3947,7 @@
         "chat/shell-isolated"
       ],
       "registrationSource": "src/main/services/deep-agent/agent-builder.ts",
-      "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7",
+      "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7",
       "schemaVariants": [
         {
           "inputSchema": {
@@ -3955,43 +3955,14 @@
             "additionalProperties": false,
             "properties": {
               "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; project: Read project status and artifacts; literature_search: Find literature and read search results",
-                "enum": [
-                  "known_file",
-                  "workspace",
-                  "diagnosis",
-                  "recall",
-                  "project",
-                  "literature_search"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; recall: Read session context and memory; memory_write: Save applicable memory; delete: Delete an authorized workspace target; delegate: Delegate to authorized subagents",
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; tool names: [\"run_isolated_read_command\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\"]; project: Read project status and artifacts; tool names: [\"artifact_read\",\"research_project_status\"]",
                 "enum": [
                   "conversation",
                   "known_file",
                   "workspace",
-                  "authoring",
                   "diagnosis",
-                  "web",
                   "recall",
-                  "memory_write",
-                  "delete",
-                  "delegate"
+                  "project"
                 ],
                 "type": "string"
               }
@@ -4001,7 +3972,7 @@
             ],
             "type": "object"
           },
-          "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+          "schemaHash": "0fd2f3af8d3a497bc79466831f3989fdb6e6c1b4da893dce73e6b60b8f29484e"
         },
         {
           "inputSchema": {
@@ -4009,15 +3980,15 @@
             "additionalProperties": false,
             "properties": {
               "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; project: Read project status and artifacts; evidence: Search and validate scientific evidence; writing: Prepare and inspect manuscript context; wiki_read: Read wiki pages and scientific objects",
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; tool names: [\"read_context_artifact\"]; project: Read project status and artifacts; tool names: [\"artifact_read\",\"research_project_status\"]; evidence: Search and validate scientific evidence; tool names: [\"inspect_evidence\",\"read_evidence_context\",\"research_search_knowledge\",\"research_search_scientific_knowledge\",\"research_validate_scientific_evidence\"]; wiki_read: Read wiki pages and scientific objects; tool names: [\"inspect_evidence\",\"wiki_read\",\"wiki_search\"]",
                 "enum": [
+                  "conversation",
                   "known_file",
                   "workspace",
                   "diagnosis",
                   "recall",
                   "project",
                   "evidence",
-                  "writing",
                   "wiki_read"
                 ],
                 "type": "string"
@@ -4028,7 +3999,7 @@
             ],
             "type": "object"
           },
-          "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+          "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
         },
         {
           "inputSchema": {
@@ -4036,7 +4007,178 @@
             "additionalProperties": false,
             "properties": {
               "group": {
-                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; recall: Read session context and memory; project: Read project status and artifacts; literature_search: Find literature and read search results; literature_import: Import selected literature and read progress; evidence: Search and validate scientific evidence; evidence_capture: Capture evidence for this project; writing: Prepare and inspect manuscript context; wiki_read: Read wiki pages and scientific objects; deep_read: Read published deep-reading results; review_read: Read existing review progress and snapshots; memory_write: Save applicable memory; delete: Delete an authorized workspace target; delegate: Delegate to authorized subagents",
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; recall: Read session context and memory; tool names: [\"read_context_artifact\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "recall"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; tool names: [\"read_context_artifact\"]; project: Read project status and artifacts; tool names: [\"artifact_read\",\"research_project_status\"]; review_read: Read existing review progress and snapshots; tool names: [\"research_review_read\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "diagnosis",
+                  "recall",
+                  "project",
+                  "review_read"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; web: Search and read public web sources; tool names: [\"web_read\",\"web_search\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\",\"recall\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "web",
+                  "recall"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; web: Search and read public web sources; tool names: [\"web_read\",\"web_search\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "web",
+                  "recall"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; tool names: [\"read_context_artifact\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "diagnosis",
+                  "recall"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; tool names: [\"web_read\",\"web_search\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "diagnosis",
+                  "web",
+                  "recall"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; tool names: [\"read_context_artifact\"]; project: Read project status and artifacts; tool names: [\"artifact_read\",\"research_project_status\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "diagnosis",
+                  "recall",
+                  "project"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "7974c1a2ac307b953a69c061386a16426f4cbdaae7c43b66148a53847ee0cbac"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; tool names: [\"edit_file\",\"write_file\"]; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; tool names: [\"web_read\",\"web_search\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\",\"recall\"]; project: Read project status and artifacts; tool names: [\"artifact_read\",\"research_project_status\"]; literature_search: Find literature and read search results; tool names: [\"research_read_literature_search\",\"research_search_literature\"]; literature_import: Import selected literature and read progress; tool names: [\"research_add_literature\",\"research_literature_status\"]; evidence: Search and validate scientific evidence; tool names: [\"inspect_evidence\",\"read_evidence_context\",\"research_search_knowledge\",\"research_search_scientific_knowledge\",\"research_validate_scientific_evidence\"]; evidence_capture: Capture evidence for this project; tool names: [\"research_capture_evidence\"]; writing: Prepare and inspect manuscript context; tool names: [\"edit_file\",\"research_inspect_writing\",\"research_prepare_writing_context\"]; wiki_read: Read wiki pages and scientific objects; tool names: [\"inspect_evidence\",\"wiki_read\",\"wiki_search\"]; deep_read: Read published deep-reading results; tool names: [\"research_read_paper_deep_knowledge\"]; review_read: Read existing review progress and snapshots; tool names: [\"research_review_read\"]; memory_write: Save applicable memory; tool names: [\"remember\"]; delete: Delete an authorized workspace target; tool names: [\"delete\"]; delegate: Delegate to authorized subagents; tool names: [\"task\"]",
                 "enum": [
                   "conversation",
                   "known_file",
@@ -4066,7 +4208,7 @@
             ],
             "type": "object"
           },
-          "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+          "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
         },
         {
           "inputSchema": {
@@ -4074,198 +4216,7 @@
             "additionalProperties": false,
             "properties": {
               "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; recall: Read session context and memory",
-                "enum": [
-                  "known_file",
-                  "workspace",
-                  "recall"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; web: Search and read public web sources; recall: Read session context and memory",
-                "enum": [
-                  "conversation",
-                  "known_file",
-                  "workspace",
-                  "web",
-                  "recall"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; project: Read project status and artifacts; review_read: Read existing review progress and snapshots",
-                "enum": [
-                  "known_file",
-                  "workspace",
-                  "diagnosis",
-                  "recall",
-                  "project",
-                  "review_read"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; project: Read project status and artifacts",
-                "enum": [
-                  "known_file",
-                  "workspace",
-                  "diagnosis",
-                  "recall",
-                  "project"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; recall: Read session context and memory",
-                "enum": [
-                  "known_file",
-                  "workspace",
-                  "diagnosis",
-                  "web",
-                  "recall"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; web: Search and read public web sources; recall: Read session context and memory",
-                "enum": [
-                  "known_file",
-                  "workspace",
-                  "web",
-                  "recall"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; project: Read project status and artifacts; evidence: Search and validate scientific evidence; wiki_read: Read wiki pages and scientific objects",
-                "enum": [
-                  "known_file",
-                  "workspace",
-                  "diagnosis",
-                  "recall",
-                  "project",
-                  "evidence",
-                  "wiki_read"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory",
-                "enum": [
-                  "known_file",
-                  "workspace",
-                  "diagnosis",
-                  "recall"
-                ],
-                "type": "string"
-              }
-            },
-            "required": [
-              "group"
-            ],
-            "type": "object"
-          },
-          "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
-        },
-        {
-          "inputSchema": {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
-            "additionalProperties": false,
-            "properties": {
-              "group": {
-                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; recall: Read session context and memory; project: Read project status and artifacts; literature_search: Find literature and read search results; literature_import: Import selected literature and read progress; evidence: Search and validate scientific evidence; evidence_capture: Capture evidence for this project; writing: Prepare and inspect manuscript context; wiki_read: Read wiki pages and scientific objects; deep_read: Read published deep-reading results; review_read: Read existing review progress and snapshots; memory_write: Save applicable memory; delete: Delete an authorized workspace target; delegate: Delegate to authorized subagents; mcp:inventory-fixture: Use this authorized MCP service",
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; tool names: [\"edit_file\",\"execute\",\"write_file\"]; diagnosis: Inspect files and run isolated read-only commands; tool names: [\"run_isolated_read_command\"]; web: Search and read public web sources; tool names: [\"web_read\",\"web_search\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\",\"recall\"]; project: Read project status and artifacts; tool names: [\"artifact_read\",\"research_project_status\"]; literature_search: Find literature and read search results; tool names: [\"research_read_literature_search\",\"research_search_literature\"]; literature_import: Import selected literature and read progress; tool names: [\"research_add_literature\",\"research_literature_status\"]; evidence: Search and validate scientific evidence; tool names: [\"inspect_evidence\",\"read_evidence_context\",\"research_search_knowledge\",\"research_search_scientific_knowledge\",\"research_validate_scientific_evidence\"]; evidence_capture: Capture evidence for this project; tool names: [\"research_capture_evidence\"]; writing: Prepare and inspect manuscript context; tool names: [\"edit_file\",\"research_inspect_writing\",\"research_prepare_writing_context\"]; wiki_read: Read wiki pages and scientific objects; tool names: [\"inspect_evidence\",\"wiki_read\",\"wiki_search\"]; deep_read: Read published deep-reading results; tool names: [\"research_read_paper_deep_knowledge\"]; review_read: Read existing review progress and snapshots; tool names: [\"research_review_read\"]; memory_write: Save applicable memory; tool names: [\"remember\"]; delete: Delete an authorized workspace target; tool names: [\"delete\"]; delegate: Delegate to authorized subagents; tool names: [\"task\"]; mcp:inventory-fixture: Use this authorized MCP service; tool names: [\"mcp_7b8d141a3898df23532a0c49\"]",
                 "enum": [
                   "conversation",
                   "known_file",
@@ -4296,7 +4247,119 @@
             ],
             "type": "object"
           },
-          "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+          "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; tool names: [\"edit_file\",\"execute\",\"write_file\"]; diagnosis: Inspect files and run isolated read-only commands; tool names: [\"run_isolated_read_command\"]; web: Search and read public web sources; tool names: [\"web_read\",\"web_search\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\",\"recall\"]; memory_write: Save applicable memory; tool names: [\"remember\"]; delete: Delete an authorized workspace target; tool names: [\"delete\"]; delegate: Delegate to authorized subagents; tool names: [\"task\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "authoring",
+                  "diagnosis",
+                  "web",
+                  "recall",
+                  "memory_write",
+                  "delete",
+                  "delegate"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "a70dfab5d727ac5a3e33ef91194b17228949b417ebec313ea39bf6cbb16f6541"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; tool names: [\"read_context_artifact\"]; project: Read project status and artifacts; tool names: [\"artifact_read\",\"research_project_status\"]; evidence: Search and validate scientific evidence; tool names: [\"inspect_evidence\",\"read_evidence_context\",\"research_search_knowledge\",\"research_search_scientific_knowledge\",\"research_validate_scientific_evidence\"]; writing: Prepare and inspect manuscript context; tool names: [\"research_inspect_writing\"]; wiki_read: Read wiki pages and scientific objects; tool names: [\"inspect_evidence\",\"wiki_read\",\"wiki_search\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "diagnosis",
+                  "recall",
+                  "project",
+                  "evidence",
+                  "writing",
+                  "wiki_read"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; diagnosis: Inspect files and run isolated read-only commands; recall: Read session context and memory; tool names: [\"read_context_artifact\"]; project: Read project status and artifacts; tool names: [\"artifact_read\",\"research_project_status\"]; literature_search: Find literature and read search results; tool names: [\"research_search_literature\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "diagnosis",
+                  "recall",
+                  "project",
+                  "literature_search"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
+        },
+        {
+          "inputSchema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "additionalProperties": false,
+            "properties": {
+              "group": {
+                "description": "conversation: Clarify the user request; known_file: Read a known file; workspace: Find and inspect files; read only; authoring: Write or edit files and run authorized tests; tool names: [\"edit_file\",\"write_file\"]; diagnosis: Inspect files and run isolated read-only commands; web: Search and read public web sources; tool names: [\"web_read\",\"web_search\"]; recall: Read session context and memory; tool names: [\"read_context_artifact\",\"recall\"]; memory_write: Save applicable memory; tool names: [\"remember\"]; delete: Delete an authorized workspace target; tool names: [\"delete\"]; delegate: Delegate to authorized subagents; tool names: [\"task\"]",
+                "enum": [
+                  "conversation",
+                  "known_file",
+                  "workspace",
+                  "authoring",
+                  "diagnosis",
+                  "web",
+                  "recall",
+                  "memory_write",
+                  "delete",
+                  "delegate"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "group"
+            ],
+            "type": "object"
+          },
+          "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
         }
       ],
       "source": "builtin"
@@ -5482,14 +5545,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -5497,8 +5560,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -5528,21 +5607,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -5556,7 +5635,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -5580,7 +5659,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -5818,7 +5897,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -5865,7 +5944,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -6079,7 +6158,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -6126,7 +6205,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -6168,14 +6247,14 @@
         {
           "counts": {
             "authorized": 33,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 33
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -6183,13 +6262,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+                  "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "wiki",
               "visibleTools": [
                 {
@@ -6197,13 +6292,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+                  "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "literature",
               "visibleTools": [
                 {
@@ -6211,13 +6322,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+                  "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "writing",
               "visibleTools": [
                 {
@@ -6225,13 +6352,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+                  "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "workflow",
               "visibleTools": [
                 {
@@ -6239,13 +6382,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+                  "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "review",
               "visibleTools": [
                 {
@@ -6253,8 +6412,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+                  "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
                 }
               ]
             }
@@ -6291,14 +6466,14 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
@@ -6312,7 +6487,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -6333,7 +6508,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -6448,7 +6623,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+              "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
             },
             {
               "authorized": true,
@@ -6862,7 +7037,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -6909,7 +7084,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -7285,7 +7460,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -7332,7 +7507,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -7730,7 +7905,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
+                  "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
                 }
               ]
             }
@@ -7798,7 +7973,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
+              "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
             }
           ]
         },
@@ -8190,7 +8365,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
+                  "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
                 }
               ]
             }
@@ -8286,7 +8461,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
+              "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
             },
             {
               "authorized": true,
@@ -8698,7 +8873,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+                  "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
                 }
               ]
             }
@@ -8807,7 +8982,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+              "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
             },
             {
               "authorized": true,
@@ -9205,7 +9380,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
+                  "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
                 }
               ]
             }
@@ -9273,7 +9448,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
+              "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
             }
           ]
         },
@@ -9653,7 +9828,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
+                  "schemaHash": "7974c1a2ac307b953a69c061386a16426f4cbdaae7c43b66148a53847ee0cbac"
                 }
               ]
             }
@@ -9720,7 +9895,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
+              "schemaHash": "7974c1a2ac307b953a69c061386a16426f4cbdaae7c43b66148a53847ee0cbac"
             },
             {
               "authorized": true,
@@ -9754,14 +9929,14 @@
         {
           "counts": {
             "authorized": 36,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 36
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -9769,13 +9944,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+                  "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "wiki",
               "visibleTools": [
                 {
@@ -9783,13 +9974,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+                  "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "literature",
               "visibleTools": [
                 {
@@ -9797,13 +10004,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+                  "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "writing",
               "visibleTools": [
                 {
@@ -9811,13 +10034,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+                  "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "workflow",
               "visibleTools": [
                 {
@@ -9825,13 +10064,29 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+                  "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
                 }
               ]
             },
             {
-              "count": 2,
+              "count": 6,
               "queryId": "review",
               "visibleTools": [
                 {
@@ -9839,8 +10094,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+                  "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
                 }
               ]
             }
@@ -9884,14 +10155,14 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
@@ -9905,7 +10176,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -9933,7 +10204,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -10055,7 +10326,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+              "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
             },
             {
               "authorized": true,
@@ -10496,7 +10767,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -10543,7 +10814,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -10946,7 +11217,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -10993,7 +11264,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -11418,7 +11689,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
+                  "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
                 }
               ]
             }
@@ -11486,7 +11757,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
+              "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
             }
           ]
         },
@@ -11905,7 +12176,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
+                  "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
                 }
               ]
             }
@@ -12001,7 +12272,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
+              "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
             },
             {
               "authorized": true,
@@ -12440,7 +12711,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+                  "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
                 }
               ]
             }
@@ -12549,7 +12820,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+              "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
             },
             {
               "authorized": true,
@@ -12974,7 +13245,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
+                  "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
                 }
               ]
             }
@@ -13042,7 +13313,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
+              "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
             }
           ]
         },
@@ -13453,7 +13724,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
+                  "schemaHash": "0fd2f3af8d3a497bc79466831f3989fdb6e6c1b4da893dce73e6b60b8f29484e"
                 }
               ]
             }
@@ -13533,7 +13804,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
+              "schemaHash": "0fd2f3af8d3a497bc79466831f3989fdb6e6c1b4da893dce73e6b60b8f29484e"
             },
             {
               "authorized": true,
@@ -13569,14 +13840,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -13584,8 +13855,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -13615,21 +13902,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -13643,7 +13930,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -13667,7 +13954,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -13905,7 +14192,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -13952,7 +14239,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -14166,7 +14453,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -14213,7 +14500,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -14255,14 +14542,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -14270,8 +14557,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -14301,21 +14604,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -14329,7 +14632,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -14353,7 +14656,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -14591,7 +14894,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -14638,7 +14941,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -14852,7 +15155,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -14899,7 +15202,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -14941,14 +15244,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -14956,8 +15259,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -14987,21 +15306,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -15015,7 +15334,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -15039,7 +15358,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -15277,7 +15596,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -15324,7 +15643,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -15538,7 +15857,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -15585,7 +15904,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -15627,14 +15946,14 @@
         {
           "counts": {
             "authorized": 33,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 33
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -15642,8 +15961,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+                  "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
                 }
               ]
             }
@@ -15680,14 +16015,14 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
@@ -15701,7 +16036,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -15722,7 +16057,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -15837,7 +16172,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "3169d6531c3fb3e0451a7d16fb4c783781c93829ea64ad688363a679857c595f"
+              "schemaHash": "9dbe13ea1fa99ae5a0cde36f5da6dd47dee8b5bb31e10e6bc7da75e187cd9d47"
             },
             {
               "authorized": true,
@@ -16251,7 +16586,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -16298,7 +16633,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -16674,7 +17009,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -16721,7 +17056,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -17119,7 +17454,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
+                  "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
                 }
               ]
             }
@@ -17187,7 +17522,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
+              "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
             }
           ]
         },
@@ -17579,7 +17914,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
+                  "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
                 }
               ]
             }
@@ -17675,7 +18010,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
+              "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
             },
             {
               "authorized": true,
@@ -18087,7 +18422,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+                  "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
                 }
               ]
             }
@@ -18196,7 +18531,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+              "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
             },
             {
               "authorized": true,
@@ -18594,7 +18929,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
+                  "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
                 }
               ]
             }
@@ -18662,7 +18997,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
+              "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
             }
           ]
         },
@@ -19042,7 +19377,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
+                  "schemaHash": "7974c1a2ac307b953a69c061386a16426f4cbdaae7c43b66148a53847ee0cbac"
                 }
               ]
             }
@@ -19109,7 +19444,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
+              "schemaHash": "7974c1a2ac307b953a69c061386a16426f4cbdaae7c43b66148a53847ee0cbac"
             },
             {
               "authorized": true,
@@ -19143,14 +19478,14 @@
         {
           "counts": {
             "authorized": 36,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 36
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -19158,8 +19493,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+                  "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
                 }
               ]
             }
@@ -19203,14 +19554,14 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
@@ -19224,7 +19575,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -19252,7 +19603,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -19374,7 +19725,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "fea421efcf5f48c8357a20f7f87dcef0574d46b500216362f9c6b98c1be32ff0"
+              "schemaHash": "a48c209da60a552c07786f0519775474f072a7c81b83b5ab835b4862ca4b1d33"
             },
             {
               "authorized": true,
@@ -19815,7 +20166,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -19862,7 +20213,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -20265,7 +20616,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -20312,7 +20663,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -20737,7 +21088,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
+                  "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
                 }
               ]
             }
@@ -20805,7 +21156,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "11051bfe45dd41de0c5823e4f59664a47e86b324a7880c07301341d27a14dc95"
+              "schemaHash": "e4ca9c8490a361076e4487d614126236bc6f71e5989035ec0fff87b24fc03de6"
             }
           ]
         },
@@ -21224,7 +21575,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
+                  "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
                 }
               ]
             }
@@ -21320,7 +21671,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c4dece97a256741c2cb3fa0c6adf9d9724a07ddcde672f65c57acab4a10a87a7"
+              "schemaHash": "2b0a986e30f77a974c4477f94013b3a74e9d4460ce3af82b7c214ee83a61c22a"
             },
             {
               "authorized": true,
@@ -21759,7 +22110,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+                  "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
                 }
               ]
             }
@@ -21868,7 +22219,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "2c1561d53a6c264a901fca635589812f7c5f432953235ed69d24acea94199371"
+              "schemaHash": "c2756a5e5328e5bd7af8afc67f1d7181955fb8cd19bdc1b87a168c4e492fd968"
             },
             {
               "authorized": true,
@@ -22293,7 +22644,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
+                  "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
                 }
               ]
             }
@@ -22361,7 +22712,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "96adb4ef604a1a3bf88e3dbdcb164c3d4b68df0761c79a402725ddcea8e31a1d"
+              "schemaHash": "3caa754507dd18fcf00b43f54a1e792e06a75096090afb45c8de8df2808770b9"
             }
           ]
         },
@@ -22772,7 +23123,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
+                  "schemaHash": "0fd2f3af8d3a497bc79466831f3989fdb6e6c1b4da893dce73e6b60b8f29484e"
                 }
               ]
             }
@@ -22852,7 +23203,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "aa4c0de22d85d53532ad44370b2d2d81ff5919d47d3f6748ad777d973310c88a"
+              "schemaHash": "0fd2f3af8d3a497bc79466831f3989fdb6e6c1b4da893dce73e6b60b8f29484e"
             },
             {
               "authorized": true,
@@ -22888,14 +23239,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -22903,8 +23254,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -22934,21 +23301,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -22962,7 +23329,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -22986,7 +23353,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -23224,7 +23591,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -23271,7 +23638,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -23485,7 +23852,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -23532,7 +23899,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -23574,14 +23941,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -23589,8 +23956,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -23620,21 +24003,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -23648,7 +24031,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -23672,7 +24055,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -23910,7 +24293,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -23957,7 +24340,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -24171,7 +24554,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -24218,7 +24601,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -24260,14 +24643,14 @@
         {
           "counts": {
             "authorized": 10,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 10
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -24275,8 +24658,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+                  "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
                 }
               ]
             }
@@ -24292,21 +24691,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -24320,7 +24719,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -24337,7 +24736,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+              "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
             },
             {
               "authorized": true,
@@ -24516,7 +24915,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -24563,7 +24962,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -24732,7 +25131,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+                  "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
                 }
               ]
             }
@@ -24779,7 +25178,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+              "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
             },
             {
               "authorized": true,
@@ -24821,14 +25220,14 @@
         {
           "counts": {
             "authorized": 10,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 10
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -24836,8 +25235,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+                  "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
                 }
               ]
             }
@@ -24853,21 +25268,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -24881,7 +25296,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -24898,7 +25313,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+              "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
             },
             {
               "authorized": true,
@@ -25077,7 +25492,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -25124,7 +25539,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -25293,7 +25708,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+                  "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
                 }
               ]
             }
@@ -25340,7 +25755,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+              "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
             },
             {
               "authorized": true,
@@ -25519,7 +25934,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -25566,7 +25981,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -25731,7 +26146,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -25778,7 +26193,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -25943,7 +26358,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -25990,7 +26405,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -26155,7 +26570,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -26202,7 +26617,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -26367,7 +26782,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -26414,7 +26829,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         }
@@ -26442,14 +26857,14 @@
         {
           "counts": {
             "authorized": 11,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 10
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -26457,8 +26872,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+                  "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
                 }
               ]
             }
@@ -26474,21 +26905,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -26508,7 +26939,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -26525,7 +26956,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+              "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
             },
             {
               "authorized": true,
@@ -26713,7 +27144,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -26760,7 +27191,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -26938,7 +27369,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+                  "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
                 }
               ]
             }
@@ -26985,7 +27416,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+              "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
             },
             {
               "authorized": true,
@@ -27173,7 +27604,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -27220,7 +27651,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -27394,7 +27825,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -27441,7 +27872,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -27615,7 +28046,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -27662,7 +28093,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -27836,7 +28267,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -27883,7 +28314,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -28057,7 +28488,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -28104,7 +28535,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         }
@@ -28134,14 +28565,14 @@
         {
           "counts": {
             "authorized": 10,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 10
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -28149,8 +28580,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+                  "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
                 }
               ]
             }
@@ -28166,21 +28613,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -28194,7 +28641,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -28211,7 +28658,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+              "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
             },
             {
               "authorized": true,
@@ -28390,7 +28837,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -28437,7 +28884,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -28606,7 +29053,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+                  "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
                 }
               ]
             }
@@ -28653,7 +29100,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+              "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
             },
             {
               "authorized": true,
@@ -28695,14 +29142,14 @@
         {
           "counts": {
             "authorized": 10,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 10
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -28710,8 +29157,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+                  "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
                 }
               ]
             }
@@ -28727,21 +29190,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -28755,7 +29218,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -28772,7 +29235,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "7d574fe1f2164df7f8fe73a6221b185d76b8c059f34e04595a076947a4e129cc"
+              "schemaHash": "3fd331268ed1d7a44aa55b337c2f4b83a0fe02d65aab3a8622355eec1d373e4b"
             },
             {
               "authorized": true,
@@ -28951,7 +29414,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+                  "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
                 }
               ]
             }
@@ -28998,7 +29461,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "448e56dd8d111aaf8e6f349916f37b8d60078345e9af297f72aae050b543bbe6"
+              "schemaHash": "2ec515678d0a7fb9010347510703975425a67ddf27b40334fdf6ae15940a99a9"
             }
           ]
         },
@@ -29167,7 +29630,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+                  "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
                 }
               ]
             }
@@ -29214,7 +29677,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c35f6226ff967504a56163c68abf6298d0082ece2e6b2763ee6737fb263c19d2"
+              "schemaHash": "6a94d9d1d76e5c160a1c686e636983568cb98dcf3445cbc846dfb1c1f9cc13f9"
             },
             {
               "authorized": true,
@@ -29256,14 +29719,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -29271,8 +29734,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -29302,21 +29781,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -29330,7 +29809,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -29354,7 +29833,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -29592,7 +30071,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -29639,7 +30118,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -29853,7 +30332,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -29900,7 +30379,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -29948,14 +30427,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -29963,8 +30442,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -29994,21 +30489,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -30022,7 +30517,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -30046,7 +30541,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -30284,7 +30779,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -30331,7 +30826,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -30545,7 +31040,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -30592,7 +31087,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -30634,14 +31129,14 @@
         {
           "counts": {
             "authorized": 15,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -30649,8 +31144,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
                 }
               ]
             }
@@ -30680,21 +31191,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -30708,7 +31219,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -30732,7 +31243,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "f360a5e8f9f00e553bf5c1c85347312b0774b5e7875530fa8e04a508a5cab1b7"
             },
             {
               "authorized": true,
@@ -30970,7 +31481,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -31017,7 +31528,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -31231,7 +31742,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -31278,7 +31789,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -31326,14 +31837,14 @@
         {
           "counts": {
             "authorized": 17,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 15
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -31341,8 +31852,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "a70dfab5d727ac5a3e33ef91194b17228949b417ebec313ea39bf6cbb16f6541"
                 }
               ]
             }
@@ -31378,21 +31905,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -31406,7 +31933,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -31436,7 +31963,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "a70dfab5d727ac5a3e33ef91194b17228949b417ebec313ea39bf6cbb16f6541"
             },
             {
               "authorized": true,
@@ -31692,7 +32219,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -31739,7 +32266,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -31971,7 +32498,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -32018,7 +32545,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
@@ -32062,14 +32589,14 @@
         {
           "counts": {
             "authorized": 17,
-            "modelVisible": 2,
+            "modelVisible": 6,
             "registered": 17
           },
           "name": "main",
           "registrationMethod": "buildDeepAgent.ToolNode",
           "rounds": [
             {
-              "count": 2,
+              "count": 6,
               "queryId": "greeting",
               "visibleTools": [
                 {
@@ -32077,8 +32604,24 @@
                   "schemaHash": "70d146f5cec3e01035ac2ab3c166a5c582a53cf63c27a4dfab54d14aea3e6cfe"
                 },
                 {
+                  "name": "glob",
+                  "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
+                },
+                {
+                  "name": "grep",
+                  "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
+                },
+                {
+                  "name": "ls",
+                  "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
+                },
+                {
+                  "name": "read_file",
+                  "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
+                },
+                {
                   "name": "select_tools",
-                  "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+                  "schemaHash": "a70dfab5d727ac5a3e33ef91194b17228949b417ebec313ea39bf6cbb16f6541"
                 }
               ]
             }
@@ -32115,21 +32658,21 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "glob",
               "registered": true,
               "schemaHash": "d73e68d6e3d31d1ec4eec1e296561b9e4a5e21afa2fe3eea24dfa9716b29d4a9"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "grep",
               "registered": true,
               "schemaHash": "32d21f3114184fabe28477d8ec91c2a1f18f0d529af792288fbd62e5c7aed880"
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "ls",
               "registered": true,
               "schemaHash": "f3ff5abd2c8edf9b60f8ff23bd8f06e89570ebf03c1320f164e2cae1cf803aec"
@@ -32143,7 +32686,7 @@
             },
             {
               "authorized": true,
-              "modelVisible": false,
+              "modelVisible": true,
               "name": "read_file",
               "registered": true,
               "schemaHash": "6c50be3c0cac84ebb5ee24d2038524cd2c7b41623d8cae85c493c8e1fd5b2aae"
@@ -32174,7 +32717,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "188143ffeade3f26604c528358a0542e17492eb39be682e159ccd9b37d067ca7"
+              "schemaHash": "a70dfab5d727ac5a3e33ef91194b17228949b417ebec313ea39bf6cbb16f6541"
             },
             {
               "authorized": true,
@@ -32430,7 +32973,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+                  "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
                 }
               ]
             }
@@ -32477,7 +33020,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "c6f8c4c90da422691dab8aaa63febcb00138d9ce3bd51efabd4a9a9484aea0a1"
+              "schemaHash": "7062437b894d6744d20dcbbafbe421e0f32e52b8540cc1819eb73e888510119f"
             }
           ]
         },
@@ -32709,7 +33252,7 @@
                 },
                 {
                   "name": "select_tools",
-                  "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+                  "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
                 }
               ]
             }
@@ -32756,7 +33299,7 @@
               "modelVisible": true,
               "name": "select_tools",
               "registered": true,
-              "schemaHash": "afaf64e4151594762bb2ed9daea40aecfe929d8cc50ee1fe9b7d287ce64e07cf"
+              "schemaHash": "70baab75e9b5ff738858768fe8897eeb6c6ab317bee979577e3cfccb2608b472"
             },
             {
               "authorized": true,
