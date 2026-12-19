@@ -41,6 +41,7 @@ ADR 记录决定、理由与代价，功能操作由上面的专题维护。项�
 | [0028](adr/0028-execution-task-ownership.md) | 执行协议共享，根任务与节点事实归一个持久所有者 |
 | [0029](adr/0029-scientific-verification-boundaries.md) | 科研核验建议与人工证据决定分开保存 |
 | [0030](adr/0030-required-skill-contracts.md) | 十一阶段 Skill 必填 Manifest，共用上下文装配 |
+| [0031](adr/0031-owned-runtime-drain.md) | 异步所有权、依赖保持与有界关停 |
 
 ## 测试 seam
 

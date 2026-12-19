@@ -24,27 +24,37 @@ const {TerminalSessionService, TERMINAL_REPLAY_LIMIT, withTerminalOwner, Termina
 function fixture(t, failSpawn = false) {
   let completeWrite;
   const stream = new Writable({highWaterMark: 16 * 1024, write(_chunk, _encoding, done) { completeWrite = done; }});
-  const pty = {
+  const createPty = () => ({
     paused: false, pauses: 0, resumes: 0, kills: 0,
     pause() { this.paused = true; this.pauses++; },
     resume() { this.paused = false; this.resumes++; },
-    kill() { this.kills++; }, write() {}, resize() {},
+    kill() { this.kills++; this.exit({exitCode: 0}); }, write() {}, resize() {},
     onData(callback) { this.data = callback; }, onExit(callback) { this.exit = callback; }
-  };
-  const streams = [];
+  });
+  const pty = createPty();
+  const streams = [], ptys = [], diagnostics = [];
   const workspace = {path: '/unused'};
   globalThis.terminalTest = {createStream() {
     const next = streams.length === 0 ? stream : new Writable({write(_chunk,_encoding,done) {done();}});
     streams.push(next);return next;
   }, spawn() {
     if (failSpawn) throw new Error('spawn failed');
-    return pty;
+    const next = ptys.length === 0 ? pty : createPty();
+    ptys.push(next);
+    return next;
   }};
   const service = new TerminalSessionService({terminalDir: '/unused'}, {
     requireWorkspace: () => workspace, isPathInsideCurrentWorkspace: path => path === workspace.path
+  }, undefined, {error: (_message, details) => diagnostics.push(details)});
+  t.after(async () => {
+    const closing = service.shutdown();
+    for (const item of ptys) item.exit({exitCode: 0});
+    for (const item of streams) item.destroy();
+    stream.destroy();
+    delete globalThis.terminalTest;
+    await closing;
   });
-  t.after(() => { service.shutdown(); for(const item of streams)item.destroy(); stream.destroy(); delete globalThis.terminalTest; });
-  return {stream, pty, service, workspace, completeWrite: () => completeWrite()};
+  return {stream, pty, ptys, service, workspace, diagnostics, completeWrite: () => completeWrite()};
 }
 
 test('terminal pauses a fast producer until the log drains', async t => {
@@ -208,11 +218,93 @@ test('batching keeps lease and sequence boundaries while combining only contiguo
   assert.deepEqual(sent,[{...event,sequence:4,data:'abcd'},{...event,attachmentId:'b',startSequence:4,sequence:6,data:'ef'}]);
 });
 
-test('retained session capacity is bounded per actual window owner', t => {
+test('retained session capacity is bounded per actual window owner until cleanup completes', async t => {
   const f = fixture(t);
   for(let n=0;n<16;n++) withTerminalOwner(41,()=>f.service.createSession({cols:80,rows:24}));
   assert.throws(()=>withTerminalOwner(41,()=>f.service.createSession({cols:80,rows:24})),error=>error.code==='terminal_session_limit');
   assert.doesNotThrow(()=>withTerminalOwner(42,()=>f.service.createSession({cols:80,rows:24})));
   f.service.closeOwner(41);
+  await setImmediate();
   assert.doesNotThrow(()=>withTerminalOwner(41,()=>f.service.createSession({cols:80,rows:24})));
+});
+
+test('shutdown signals all peers before retrying only a refused PTY and joins its late exit', async t => {
+  const {service, ptys, diagnostics} = fixture(t);
+  const first = service.createSession(attachRequest);
+  service.createSession(attachRequest);
+  const order = [];
+  ptys[0].kill = function () {
+    order.push('first');
+    if (++this.kills === 1) throw new Error('fixture kill refused');
+  };
+  ptys[1].kill = function () { order.push('second'); this.exit({exitCode: 0}); };
+  const closing = service.shutdown();
+  assert.deepEqual(order, ['first', 'second', 'first']);
+  assert.equal(service.shutdown(), closing);
+  assert.deepEqual(diagnostics, [{sessionId: first.id, operation: 'kill', error: 'fixture kill refused'}]);
+  assert.throws(() => service.createSession(attachRequest), /terminal_service_stopping/);
+  let finished = false;
+  closing.then(() => { finished = true; });
+  await setImmediate();
+  assert.equal(finished, false);
+  assert.equal(service.sessions.has(first.id), true);
+  ptys[0].exit({exitCode: 1});
+  await closing;
+  assert.equal(service.sessions.size, 0);
+  assert.equal(order.length, 3);
+});
+
+test('PTY exit and log end do not imply the last log write and close completed', async t => {
+  const f = fixture(t);
+  f.service.createSession(attachRequest);
+  f.pty.data('final line');
+  const closing = f.service.shutdown();
+  let finished = false;
+  closing.then(() => { finished = true; });
+  await setImmediate();
+  assert.equal(f.stream.writableEnded, true);
+  assert.equal(f.stream.closed, false);
+  assert.equal(finished, false);
+  f.completeWrite();
+  await closing;
+  assert.equal(f.stream.closed, true);
+});
+
+test('closing identities cannot reattach, leak output, or stop a replacement after a refused close', async t => {
+  const f = fixture(t), output = [], exits = [];
+  f.service.onOutput(event => output.push(event.data));
+  f.service.onExit(event => exits.push(event));
+  const old = f.service.attachSession(attachRequest);
+  f.pty.kill = function () { if (++this.kills === 1) throw new Error('fixture kill refused'); };
+  assert.throws(() => f.service.closeSession(identity(old)), /fixture kill refused/);
+  assert.throws(() => f.service.attachSession({...attachRequest, sessionId: old.session.id}), /不存在/);
+  assert.throws(() => f.service.writeInput({...identity(old), data: 'pwd'}), /不存在/);
+  assert.throws(() => f.service.resize({...identity(old), cols: 99, rows: 24}), /不存在/);
+  const replacement = f.service.attachSession(attachRequest);
+  assert.notEqual(old.session.id, replacement.session.id);
+  assert.throws(() => f.service.closeSession({...identity(old), attachmentId: replacement.attachmentId}),
+    error => error.code === 'terminal_session_scope_mismatch');
+  assert.deepEqual(f.service.closeSession(identity(old)), {closed: true});
+  f.pty.data('stale');
+  f.pty.exit({exitCode: 1});
+  f.ptys[1].data('new');
+  assert.deepEqual(output, ['new']);
+  assert.deepEqual(exits, []);
+  assert.equal(f.ptys[1].kills, 0);
+  assert.deepEqual(f.service.writeInput({...identity(replacement), data: 'ok'}), {delivered: true});
+});
+
+test('owner close isolates failures, still releases sibling sessions and never touches another window', async t => {
+  const f = fixture(t);
+  for (const owner of [31, 31, 32]) withTerminalOwner(owner, () => f.service.createSession(attachRequest));
+  f.ptys[0].kill = function () { if (++this.kills === 1) throw new Error('fixture kill refused'); this.exit({exitCode: 0}); };
+  f.stream.end = () => { throw new Error('fixture log end refused'); };
+  assert.throws(() => f.service.closeOwner(31), error => error.errors[0].message === 'fixture kill refused');
+  assert.deepEqual(f.ptys.map(pty => pty.kills), [1, 1, 0]);
+  assert.equal(f.stream.destroyed, true);
+  assert.deepEqual(f.diagnostics.map(diagnostic => diagnostic.operation), ['kill', 'log-end']);
+  f.service.closeOwner(31);
+  assert.deepEqual(f.ptys.map(pty => pty.kills), [2, 1, 0]);
+  await f.service.shutdown();
+  assert.deepEqual(f.ptys.map(pty => pty.kills), [2, 1, 1]);
 });

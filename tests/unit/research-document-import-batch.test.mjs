@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {access, mkdtemp, readFile, realpath, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
 import {PDFDocument} from 'pdf-lib';
 import {documentPublicationTools, createResearchFixture, loadResearchTestApi} from './fixtures/research-test-kit.mjs';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
@@ -150,6 +151,29 @@ test('real mixed batch keeps source bytes, extracts file-backed PDF metadata, an
     assert.throws(() => queue.read({projectId: null, batchId: id}), /batch_not_found/u);
     await assert.rejects(queue.start({...input, sourcePaths: paths.slice(1)}), /request_conflict/u);
     assert.deepEqual(f.db.pragma('foreign_key_check'), []);
+  } finally {await queue.shutdown(); await f.close();}
+});
+
+test('a retry crossing the wake scan deadline is not lost until another user action', async t => {
+  const f = await example();
+  let queue = f.createQueue();
+  try {
+    const source = await f.source('retry-edge.html', '<p>This import is already saved in the batch ledger.</p>');
+    const {id} = await f.submit(queue, [source]);
+    await queue.shutdown();
+    const retryAt = Date.now() + 100;
+    f.db.prepare("UPDATE research_document_import_entries SET status='queued',retry_at=? WHERE batch_id=?")
+      .run(retryAt, id);
+    queue = f.createQueue();
+    // The old implementation sampled the clock for each stage, then again
+    // for the timer query. The row matured between the candidate and timer scans.
+    let clockReads = 0;
+    const clock = t.mock.method(Date, 'now', () => ++clockReads < 4 ? retryAt - 1 : retryAt);
+    try {queue.recover();} finally {clock.mock.restore();}
+    const ref = {projectId: f.project.id, batchId: id};
+    const limit = Date.now() + 2000;
+    while (queue.read(ref).entries[0].status !== 'parsed' && Date.now() < limit) await delay(10);
+    assert.equal(queue.read(ref).entries[0].status, 'parsed');
   } finally {await queue.shutdown(); await f.close();}
 });
 

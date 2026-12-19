@@ -25,6 +25,37 @@ const bodyFor = (basis, target = {id: 'results', title: 'results'}, kind = 'fact
   }, id: value.id}], basis);
 };
 
+// The stale value can occur by chance inside a digest or a generated ID. Exempt
+// only well-formed identities in metadata fields, never a fact, cell or note.
+const staleContent = /9999|Old unreviewed interpretation|Keep the human note/;
+function assertCurrentContent(value, key = '') {
+  if (Array.isArray(value)) return value.forEach(item => assertCurrentContent(item, key));
+  if (value && typeof value === 'object') {
+    for (const [field, item] of Object.entries(value)) {
+      assert.doesNotMatch(field, staleContent);
+      assertCurrentContent(item, field);
+    }
+    return;
+  }
+  if (typeof value === 'string') {
+    if (['sourceHash', 'parseHash', 'parserFingerprint'].includes(key) && /^[a-f0-9]{64}$/.test(value)) return;
+    if ((key === 'id' || /Ids?$/.test(key)) && /^scientific-(?:fact|entity|relation):[a-f0-9]{64}$/.test(value)) return;
+    if (key === 'generationId' && /^scientific-extraction:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)) return;
+  }
+  assert.doesNotMatch(String(value), staleContent);
+}
+
+test('Wiki synthesis excludes stale content without mistaking metadata for a stale value', () => {
+  const parseHash = 'e184342164999989f0640145584314944e22d7b22bf880abf87c9a0209f6f90d';
+  const source = {parseHash, generationId: 'scientific-extraction:149ce1c6-b3fa-4527-9999-8523cd87da19'};
+  assertCurrentContent({entries: [{source, factIds: [`scientific-fact:${parseHash}`], value: {raw: '90'}}]});
+  for (const leak of [{body: 'Old unreviewed interpretation'}, {body: 'Keep the human note.'},
+    {raw: '9999'}, {raw: 9999}, {cells: [{text: 'F1 = 9999%'}]}, {raw: parseHash}, {parseHash: '9999'},
+    {conditions: {other: {'Old unreviewed interpretation': 'unknown'}}}]) {
+    assert.throws(() => assertCurrentContent({entries: [{source, value: leak}]}), assert.AssertionError);
+  }
+});
+
 test('actual Wiki synthesis uses current Facts and complete objects, preserves values/conditions/candidates and immutable human history', async () => {
   const f = await scientificWikiFixture(api, services);
   try {
@@ -34,7 +65,7 @@ test('actual Wiki synthesis uses current Facts and complete objects, preserves v
       const explanation = wikiExplanationFixture(call); if (explanation) return explanation;
       captured = call;
       const input = JSON.parse(call.messages[1].content);
-      assert.doesNotMatch(call.messages[1].content, /9999|Old unreviewed interpretation|Keep the human note/);
+      assertCurrentContent(input);
       assert.ok(input.entries.some(entry => entry.kind === 'fact'));
       const table = input.entries.find(entry => entry.kind === 'object' && entry.ref.objectType === 'Table');
       assert.deepEqual(table.value, f.ir.tables[0], 'the entire original table and every cell are supplied');

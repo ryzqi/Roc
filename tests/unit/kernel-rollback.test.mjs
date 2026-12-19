@@ -139,3 +139,143 @@ test('a failed maintenance stop retains the database and the lease until an expl
     exclusive.release();
   } finally { await runtime.shutdown().catch(() => {}); await rm(root,{recursive:true,force:true}); }
 });
+
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => { resolve = done; });
+  return {promise, resolve};
+}
+
+const deadlineIn = (error, resource) => causes(error).some(item =>
+  item.code === 'shutdown_deadline_exceeded' && item.resource === resource);
+
+test('shutdown keeps a required dependency alive until a timed-out dependent actually drains', async () => {
+  const order = [], entered = deferred(), finish = deferred();
+  const capabilities = new CapabilityRegistry();
+  const bus = {publish: async () => {}, subscribe: () => () => {}};
+  let dependencyContext, consumerContext;
+  const loader = new PluginLoader({eventBus: bus, capabilities, shutdownTimeoutMs: 25,
+    createContext: (_plugin, scoped) => ({eventBus: bus, capabilities: scoped})});
+  const schema = {parse: value => value};
+  const descriptor = {name:'fixture.dependency.pending',version:'1.0.0',inputSchema:schema,outputSchema:schema};
+  const dependency = plugin('dependency', 0, async context => {
+    dependencyContext = context;
+    context.capabilities.register('@roc/plugin-dependency', descriptor, async input => input);
+  }, async () => { order.push('dependency'); });
+  dependency.manifest.capabilities = [descriptor];
+  const consumer = plugin('consumer', 2, async context => { consumerContext = context; }, async () => {
+    order.push('consumer');
+    entered.resolve();
+    await finish.promise;
+    assert.equal(await consumerContext.capabilities.invoke(descriptor.name, 'last write'), 'last write');
+  });
+  consumer.manifest.dependencies = [dependency.manifest.id];
+  const unrelated = plugin('unrelated', 1, async () => {}, async () => { order.push('unrelated'); });
+  await loader.load([consumer, unrelated, dependency]);
+  try {
+    const first = loader.shutdown();
+    await entered.promise;
+    await assert.rejects(first, error => {
+      assert.equal(deadlineIn(error, consumer.manifest.id), true);
+      assert.ok(causes(error).some(item => item.code === 'plugin_shutdown_dependency_pending' &&
+        item.resource === dependency.manifest.id));
+      return true;
+    });
+    assert.deepEqual(order, ['consumer', 'unrelated']);
+    assert.equal(loader.hasOutstandingShutdown(), true);
+    assert.equal(await dependencyContext.capabilities.invoke(descriptor.name, 'still ready'), 'still ready');
+  } finally {
+    finish.resolve();
+    await loader.shutdown();
+  }
+  assert.deepEqual(order, ['consumer', 'unrelated', 'dependency']);
+  assert.equal(loader.hasOutstandingShutdown(), false);
+});
+
+test('kernel retains SQLite and its lease until accepted capability and event work actually settles', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'roc-kernel-owned-work-'));
+  const enteredCapability = deferred(), enteredEvent = deferred(), finishCapability = deferred(), finishEvent = deferred();
+  let db, eventBus, closes = 0;
+  const schema = {parse: value => value};
+  const descriptor = {name:'fixture.work.late', version:'1.0.0', inputSchema:schema, outputSchema:schema};
+  const owner = plugin('work', 0, async context => {
+    db = context.database.getConnection();
+    db.exec('CREATE TABLE ownership_test (label TEXT)');
+    context.capabilities.register('@roc/plugin-work', descriptor, async value => {
+      enteredCapability.resolve();
+      await finishCapability.promise;
+      db.prepare('INSERT INTO ownership_test VALUES (?)').run(value);
+      return value;
+    });
+    eventBus = context.eventBus;
+    eventBus.subscribe('hold', async () => {
+      enteredEvent.resolve();
+      await finishEvent.promise;
+      db.prepare('INSERT INTO ownership_test VALUES (?)').run('event');
+    });
+  }, async () => { closes++; });
+  owner.manifest.capabilities = [descriptor];
+  const runtime = new KernelRuntime({rootDir: root, safeStorage: {}, shutdownTimeoutMs: 30,
+    logService: {createPluginLogger: () => ({info() {}, warn() {}, error() {}})},
+    createPlugins: () => [owner]});
+  try {
+    await runtime.start();
+    const invoke = runtime.invokeCapability(descriptor.name, 'capability');
+    const event = eventBus.publish({type: 'hold', source: 'fixture', payload: {}, createdAt: new Date().toISOString()});
+    const eventOutcome = event.catch(error => error);
+    await Promise.all([enteredCapability.promise, enteredEvent.promise]);
+    await assert.rejects(runtime.shutdown(), error => deadlineIn(error, owner.manifest.id));
+    assert.equal(closes, 1);
+    assert.equal(db.open, true);
+    await access(join(root, '.database-maintenance.lock'));
+    await assert.rejects(runtime.invokeCapability(descriptor.name, 'new'), /kernel_runtime_not_started/);
+    finishCapability.resolve();
+    assert.equal(await invoke, 'capability');
+    await assert.rejects(runtime.shutdown(), error => deadlineIn(error, owner.manifest.id));
+    assert.equal(db.open, true, 'rejecting the event publisher did not stop its active handler');
+    assert.equal(await eventOutcome instanceof AggregateError, true);
+    finishEvent.resolve();
+    await runtime.shutdown();
+    assert.equal(db.open, false);
+    assert.equal(closes, 1);
+    const lease = acquireDatabaseMaintenanceLease({rootDir: root, owner: {kind:'cli',pid:process.pid}});
+    lease.release();
+  } finally {
+    finishCapability.resolve();
+    finishEvent.resolve();
+    await runtime.shutdown().catch(() => {});
+    await rm(root, {recursive:true,force:true});
+  }
+});
+
+test('slow maintenance does not postpone plugin cancellation, and the shared pool stays owned', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'roc-kernel-maintenance-fence-'));
+  const maintenance = deferred();
+  let pool, hooks = 0;
+  const runtime = new KernelRuntime({rootDir: root, safeStorage: {}, shutdownTimeoutMs: 35,
+    logService: {createPluginLogger: () => ({info() {}, warn() {}, error() {}})},
+    createPlugins(db) {
+      pool = db;
+      return [plugin('independent', 0, async () => {}, async () => { hooks++; })];
+    }});
+  try {
+    await runtime.start();
+    const db = pool.getCoreConnection();
+    runtime.infrastructure.maintenanceService.stopAndWait = () => maintenance.promise;
+    const closing = assert.rejects(runtime.shutdown(), error => deadlineIn(error, 'database_maintenance'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(hooks, 1, 'plugin cancellation must not wait for the maintenance deadline');
+    await closing;
+    assert.equal(runtime.hasOutstandingResources(), true);
+    assert.equal(db.open, true);
+    maintenance.resolve();
+    await runtime.shutdown();
+    assert.equal(hooks, 1);
+    assert.equal(db.open, false);
+    assert.equal(runtime.hasOutstandingResources(), false);
+  } finally {
+    maintenance.resolve();
+    await runtime.shutdown().catch(() => {});
+    await rm(root, {recursive:true,force:true});
+  }
+});

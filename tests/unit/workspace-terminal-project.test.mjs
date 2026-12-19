@@ -12,6 +12,8 @@ after(() => rm(directory, {recursive: true, force: true}));
 await symlink(join(process.cwd(), 'node_modules'), join(directory, 'node_modules'), 'dir');
 await build({stdin: {contents: `
   export {createWorkspacePlugin} from './src/main/plugins/workspace';
+  export {PluginLoader} from './src/main/kernel/plugin-loader';
+  export {CapabilityRegistry} from './src/main/kernel/capability-registry';
   export {ResearchProjectWorkspaceContract} from './src/main/plugins/research/research-project-workspace-contract';
   export {withTerminalOwner} from './src/main/services/terminal-owner-context';
 `, resolveDir: process.cwd(), loader: 'ts'}, bundle: true, platform: 'node', format: 'esm', packages: 'external',
@@ -19,7 +21,8 @@ outfile: join(directory, 'api.mjs'), logLevel: 'silent', plugins: [{name: 'termi
   builder.onResolve({filter: /^node-pty$/}, () => ({path: 'node-pty', namespace: 'terminal-process'}));
   builder.onLoad({filter: /.*/, namespace: 'terminal-process'}, () => ({contents: 'export const spawn = () => globalThis.projectTerminalPty;', loader: 'js'}));
 }}]});
-const {createWorkspacePlugin, ResearchProjectWorkspaceContract, withTerminalOwner} = await import(pathToFileURL(join(directory, 'api.mjs')).href);
+const {createWorkspacePlugin, ResearchProjectWorkspaceContract, withTerminalOwner, PluginLoader, CapabilityRegistry} =
+  await import(pathToFileURL(join(directory, 'api.mjs')).href);
 
 test('workspace terminals read project permissions from research storage and recheck retained sessions', async t => {
   const workspaceDb = new Database(':memory:'), researchDb = new Database(':memory:');
@@ -27,7 +30,8 @@ test('workspace terminals read project permissions from research storage and rec
   const workspacePath = join(directory, 'workspace');
   researchDb.prepare('INSERT INTO research_projects VALUES (?, ?, ?)').run('project', workspacePath, 'active');
   const writes = [];
-  globalThis.projectTerminalPty = {resize() {}, kill() {}, pause() {}, resume() {}, onData() {}, onExit() {}, write(data) {writes.push(data);}};
+  globalThis.projectTerminalPty = {resize() {}, kill() { this.exit({exitCode: 0}); }, pause() {}, resume() {},
+    onData() {}, onExit(callback) { this.exit = callback; }, write(data) {writes.push(data);}};
   const handlers = new Map();
   const plugin = createWorkspacePlugin({rootDir: join(directory, 'data'), projectWorkspace: new ResearchProjectWorkspaceContract(researchDb),
     workspaceService: {getCurrentWorkspace: () => null, requireWorkspace: () => ({path: workspacePath}), isPathInsideCurrentWorkspace: path => path === workspacePath}});
@@ -55,4 +59,32 @@ test('workspace terminals read project permissions from research storage and rec
   // Cleanup remains possible after archival or deletion.
   await call('terminal.detachSession', identity);
   await call('terminal.closeSession', identity);
+});
+
+test('workspace shutdown remains owned across the kernel deadline until a refused PTY really exits', async t => {
+  const capabilities = new CapabilityRegistry(), failures = [];
+  const eventBus = {subscribe: () => () => {}, publish: async () => {}};
+  const logger = {info() {}, warn() {}, error(_message, data) { failures.push(data); }};
+  const loader = new PluginLoader({eventBus, capabilities, shutdownTimeoutMs: 40,
+    createContext: (_plugin, scoped) => ({capabilities: scoped, eventBus, logger})});
+  const plugin = createWorkspacePlugin({rootDir: join(directory, 'drain'), workspaceService: {
+    getCurrentWorkspace: () => null, requireWorkspace: () => ({path: directory}), isPathInsideCurrentWorkspace: () => true
+  }});
+  const pty = globalThis.projectTerminalPty = {
+    kills: 0, kill() { this.kills++; throw new Error('fixture kill refused'); },
+    onData() {}, onExit(callback) { this.exit = callback; }
+  };
+  t.after(() => { delete globalThis.projectTerminalPty; });
+  await loader.load([plugin]);
+  const session = await withTerminalOwner(51, () => capabilities.invoke('terminal.createSession', {cols: 80, rows: 24}));
+  await assert.rejects(loader.shutdown(), error => error.errors.some(failure => failure.errors.some(cause =>
+    cause.code === 'shutdown_deadline_exceeded' && cause.resource === plugin.manifest.id)));
+  assert.equal(loader.hasOutstandingShutdown(), true);
+  assert.equal(pty.kills, 2);
+  assert.equal(failures.filter(item => item.operation === 'kill' && item.sessionId === session.id).length, 2);
+  await assert.rejects(capabilities.invoke('terminal.createSession', {cols: 80, rows: 24}), /capability_not_ready/);
+  pty.exit({exitCode: 1});
+  await loader.shutdown();
+  assert.equal(pty.kills, 2, 'a new deadline joins the existing teardown instead of replaying native signals');
+  assert.equal(loader.hasOutstandingShutdown(), false);
 });

@@ -167,7 +167,8 @@ asyncProperty(['8b7c8dc'], 'retained terminal sessions recheck research ownershi
   const workspaceDb = new Database(':memory:'), researchDb = new Database(':memory:'), writes = [], allowed = [], handlers = new Map();
   researchDb.exec('CREATE TABLE research_projects(id TEXT PRIMARY KEY, workspace_path TEXT, status TEXT)');
   researchDb.prepare('INSERT INTO research_projects VALUES(?,?,?)').run(projectId, workspacePath, 'active');
-  globalThis.corePropertyTerminalPty = {resize() {}, kill() {}, pause() {}, resume() {}, onData() {}, onExit() {}, write(data) {writes.push(data);}};
+  globalThis.corePropertyTerminalPty = {resize() {}, kill() { this.exit({exitCode: 0}); }, pause() {}, resume() {},
+    onData() {}, onExit(callback) { this.exit = callback; }, write(data) {writes.push(data);}};
   const plugin = api.createWorkspacePlugin({rootDir: join(root, 'data'), projectWorkspace: new api.ResearchProjectWorkspaceContract(researchDb),
     workspaceService: {getCurrentWorkspace: () => null, requireWorkspace: () => ({path: workspacePath}), isPathInsideCurrentWorkspace: path => path === workspacePath}});
   try {

@@ -142,8 +142,10 @@ export class ScientificRetrievalRouter {
     return result;
   }
 
-  async assertCurrent(input: ScientificSearchResult, signal: AbortSignal = new AbortController().signal): Promise<void> {
-    await this.currentPapers(scientificSearchResultSchema.parse(input), signal);
+  /** Reconstruct and validate the round, then hand its caller a synchronous publication fence. */
+  async assertCurrent(input: ScientificSearchResult, signal: AbortSignal = new AbortController().signal,
+    readMemo?: ScientificReadRequestMemo): Promise<() => void> {
+    return (await this.currentPapers(scientificSearchResultSchema.parse(input), signal, readMemo)).checkCurrent;
   }
 
   private async currentPapers(result: ScientificSearchResult, signal: AbortSignal, readMemo?: ScientificReadRequestMemo) {

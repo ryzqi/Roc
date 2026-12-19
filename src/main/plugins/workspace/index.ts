@@ -180,7 +180,7 @@ export function createWorkspacePlugin(options: WorkspacePluginOptions = {}): Roc
           throw new RocDomainError({code: 'terminal_project_access_unavailable', message: '项目访问校验暂不可用，请重新打开应用。', category: 'internal', retryable: true});
         }
         options.projectWorkspace.requireWritableWorkspace(projectId, workspacePath);
-      });
+      }, context.logger);
       unsubscribeTerminalOwnerClosed = context.eventBus.subscribe<number>('terminal.owner.closed', event => {
         terminalService?.closeOwner(event.payload);
       });
@@ -246,14 +246,14 @@ export function createWorkspacePlugin(options: WorkspacePluginOptions = {}): Roc
       unsubscribeTerminalOutput = null;
       unsubscribeTerminalExit = null;
       unsubscribePathStructureChange = null;
-      if (terminalService !== null) {
-        terminalService.shutdown();
+      const terminalsClosed = terminalService?.shutdown();
+      try {
+        workspaceChangeWatcher?.shutdown();
+        workspaceChangeWatcher = null;
+      } finally {
+        await terminalsClosed;
+        terminalService = null;
       }
-      terminalService = null;
-      if (workspaceChangeWatcher !== null) {
-        workspaceChangeWatcher.shutdown();
-      }
-      workspaceChangeWatcher = null;
     },
     healthCheck: async () => ({ status: 'healthy' })
   };

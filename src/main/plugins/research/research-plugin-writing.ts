@@ -24,7 +24,7 @@ export function registerResearchWriting(
   const { researchRepository, researchFigures, researchResults, toolchain } = production;
   registerResearchWritingContextCapabilities(context, new WritingContextService(researchRepository, {
     query: (request, signal) => production.scientificQuery.search(request, signal),
-    assertCurrent: (search, signal) => production.scientificRetrieval.assertCurrent(search, signal),
+    assertCurrent: (search, signal, memo) => production.scientificRetrieval.assertCurrent(search, signal, memo),
     readKnowledge: (request, signal) => production.scientificExtraction.read(request, signal),
     configIdentity: () => ({retrieval: {embedding: production.researchEmbeddings.selectedIdentity(null),
       reranker: context.config.get<unknown>('research.reranker'), planner: options.modelFactory.defaultChatModelStamp()},
