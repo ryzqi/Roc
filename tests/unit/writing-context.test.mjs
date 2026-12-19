@@ -332,6 +332,8 @@ test('real role preparation preserves approved input identity and can complete w
     const completed = withResearchTestWorker(api,f.repository,f.run.id,f.project.id,id=>f.repository.runs.complete(id,f.project.id,plain));
     const artifactId = completed.outputArtifactIds[0];
     f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(artifactId);
+    f.db.prepare("UPDATE research_stage_states SET status='completed', gate_approved=1, artifact_ids_json=? WHERE project_id=? AND stage='reading'")
+      .run(JSON.stringify([artifactId]),f.project.id);
     f.db.prepare("UPDATE research_projects SET current_stage='writing' WHERE id=?").run(f.project.id);
     f.db.prepare("UPDATE research_stage_states SET status='ready' WHERE project_id=? AND stage='writing'").run(f.project.id);
     const orchestrator = new query.ScientificQueryOrchestrator(f.router,f.embeddings);

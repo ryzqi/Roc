@@ -236,7 +236,10 @@ export function createResearchRoleTools(input: {
         : await effects().inspectOwnedProductionInput(input.run.id, input.run.projectId, artifactId));
       assertActive();
       if (result.artifact.id !== artifactId || result.artifact.projectId !== input.run.projectId) throw new Error('research_production_project_mismatch');
-      const resultPage = roleResults.productionPage.parse({ artifactId, section, ...page(JSON.stringify(productionSection(result, section)), offset, limit) });
+      const resultMaterial = section === 'summary' ? handoff.bindProductionFiles(artifactId, result.files) : null;
+      const value = productionSection(result, section);
+      const material = resultMaterial === null ? value : {...value, resultMaterial};
+      const resultPage = roleResults.productionPage.parse({ artifactId, section, ...page(JSON.stringify(material), offset, limit) });
       if (section === 'summary') handoff.observe('inspect_production_input', offset, resultPage);
       return resultPage;
     }, { name: 'inspect_production_input', description: '仅查看本次已批准 experiment_run、figure、export_package 输入或本节点刚发布工件的实际运行、文件清单或环境摘要；稿件使用 read_artifact。section 选择 summary、files 或 environment，结果按字符分页。',
@@ -257,8 +260,16 @@ export function createResearchRoleTools(input: {
       assertActive();
       if (result.file.area !== area || result.file.path !== path) throw new Error('research_production_file_mismatch');
       const binary = result.encoding === 'base64' || result.content.includes('\0') || result.file.path.toLowerCase().endsWith('.pdf');
-      if (binary) return roleResults.productionFile.parse({ artifactId, file: result.file, binary: true, message: '此文件为二进制；使用对应预览检查视觉内容。' });
-      return roleResults.productionFile.parse({ artifactId, file: result.file, binary: false, ...page(result.content, offset, limit) });
+      if (binary) {
+        const output = roleResults.productionFile.parse({ artifactId, file: result.file, binary: true,
+          message: '此文件为二进制；仅返回元数据，不表示已进行视觉检查。' });
+        handoff.observeProductionFile(artifactId, result.file, offset, null);
+        return output;
+      }
+      const contentPage = page(result.content, offset, limit);
+      const output = roleResults.productionFile.parse({ artifactId, file: result.file, binary: false, ...contentPage });
+      handoff.observeProductionFile(artifactId, result.file, offset, {body: result.content, page: contentPage.content});
+      return output;
     }, { name: 'read_production_input_file', description: '仅按 inspect_production_input 的文件清单读取已批准 experiment_run、figure、export_package 输入或本节点刚发布工件中的文本日志、数据或源码。稿件使用 read_artifact，项目源码使用 read_workspace_file。area/path 必须来自清单；二进制只返回元数据。',
       schema: z.object({ artifactId: z.string().min(1), area: researchProductionInputReadSchema.shape.area, path: researchProductionInputReadSchema.shape.path,
         offset: z.number().int().nonnegative(), limit: z.number().int().min(1).max(8000) }).strict() })),
@@ -318,6 +329,10 @@ export function createResearchRoleTools(input: {
         ? scientificInput.claims.map(claim => ({...claim, claimHash: relationClaimHash(claim)})) : artifact.claims;
       const material = artifact.manuscript && claims ? {...artifact, output: null, claims,
         manuscript: {...artifact.manuscript, latex: undefined}} : artifact;
+      if (input.context.handoffInputIds?.includes(artifactId) && material.output === null &&
+          material.manuscript === null && material.ideaCanvas === null && !claims?.length) {
+        throw new ToolInputParsingException('research_stage_input_content_unavailable: 此必读工件只有登记信息，尚无可用正文或主张。请用户补齐并重新批准上游工件，不能当作已读。');
+      }
       const result = roleResults.artifactPage.parse({ artifactId, ...page(JSON.stringify(material), offset, limit) });
       handoff.observe('read_artifact', offset, result);
       return result;

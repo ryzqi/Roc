@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {researchClaimCreateRequestSchema} from './research-evidence';
+import {researchExperimentFileSchema} from './research-experiments';
 import { researchArtifactKindSchema, researchStageSchema } from './research';
 import { researchIdeaCanvasContentSchema } from './research-ideas';
 import { researchSearchPlanSchema } from './research-search-plan';
@@ -59,11 +60,25 @@ export const writingHandleSchema = z.strictObject({
   anchorArtifactId: id, createdAt: id.optional(), freshness: z.literal('stored_not_rechecked')
 });
 
-// Host observations only. Not part of the model's stage output or a scientific verdict.
+// Host observations only. A bounded sample of verified output bytes is not a
+// reviewed metric, a full-file read, or a visual inspection.
+const productionMaterialReceiptSchema = z.discriminatedUnion('status', [
+  z.strictObject({
+    artifactId: id, status: z.literal('result_text_observed'),
+    file: researchExperimentFileSchema.extend({area: z.literal('output')}),
+    offset: z.number().int().nonnegative(), chars: z.number().int().positive().max(8000),
+    totalChars: z.number().int().positive()
+  }),
+  z.strictObject({
+    artifactId: id, status: z.literal('result_text_unavailable'),
+    reason: z.enum(['no_output_files', 'no_previewable_result_file', 'candidate_previews_unavailable'])
+  })
+]);
 export const stageHandoffSchema = z.strictObject({
   reads: z.array(z.strictObject({artifactId: id, tool: z.enum(['read_artifact', 'read_review_report', 'inspect_production_input']),
     section: z.literal('summary').optional()})),
-  writingContexts: z.array(writingHandleSchema).max(100)
+  writingContexts: z.array(writingHandleSchema).max(100),
+  productionMaterials: z.array(productionMaterialReceiptSchema).optional()
 });
 
 export const researchStageRunSchema = z.object({

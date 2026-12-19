@@ -1,7 +1,7 @@
 import {researchNodeOutputSchema} from '../../../shared/schemas/research-task-graph';
 import {researchWorkerLease} from './execution/worker-context';
 import {readWritingContextReceipt, type WritingContextRecord} from './writing-context-receipt';
-import type {StageHandoff} from './stage-handoff';
+import {handoffStages, type StageHandoff} from './stage-handoff';
 import {researchNodeLeaseSchema, researchTaskNodeSchema} from '../../../shared/schemas/research-task-graph';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Database } from 'better-sqlite3';
@@ -40,6 +40,7 @@ const executionContextSchema = z.object({
   skillPin: researchSkillPinSchema,
   scientificInput: scientificReviewInputSchema.optional(),
   inputVersions: z.array(executionInputVersionSchema),
+  handoffInputIds: z.array(z.string()).optional(),
   reviewReports: z.array(z.object({ role: z.string(), runId: z.string(), artifactId: z.string(), output: researchStageOutputSchema }).strict()),
   inputs: z.array(z.object({
     artifact: researchArtifactSchema,
@@ -65,7 +66,8 @@ export function freezeStageInputs(run: ResearchStageRun, context: ResearchExecut
       ...run.skillIds.map(id => ({kind: 'skill' as const, id, hash: run.skillHash})),
       ...context.inputVersions,
       {kind: 'context' as const, id: run.id, hash: hashStageValue({project: context.project, skillInstructions: context.skillInstructions, skillPin: context.skillPin, inputs: context.inputs,
-        ...(context.scientificInput === undefined ? {} : {scientificInput: context.scientificInput})})}
+        ...(context.scientificInput === undefined ? {} : {scientificInput: context.scientificInput}),
+        ...(context.handoffInputIds === undefined ? {} : {handoffInputIds: context.handoffInputIds})})}
     ]
   };
 }
@@ -158,7 +160,7 @@ export class ResearchRunRepository {
       const profile = getResearchStageRoleProfile(stage.stage);
       const policy = retryOf?.policy ?? this.listPolicies(request.projectId).find((entry) => entry.stage === stage.stage);
       if (policy === undefined) throw new Error('research_stage_policy_missing');
-      const context = retryOf === undefined ? this.captureContext(request.projectId, stage.stage) : this.getContext(retryOf.id);
+      const context = retryOf === undefined ? this.captureContext(workflow, stage.stage, cycle) : this.getContext(retryOf.id);
       if (retryOf !== undefined) this.assertInputsCurrent(retryOf);
       if (stage.stage === 'retrieval') requireConfirmedSearchStrategy(this.research, context);
       this.verifyCurrentInputs(request.projectId, context);
@@ -319,7 +321,8 @@ export class ResearchRunRepository {
           providerId: null, modelId: null, modelVersion: null, error: null, createdAt: this.now(), startedAt: null, endedAt: null
         };
         this.insertRun(child, { ...context, skillInstructions, inputs,
-          inputVersions: this.captureInputVersions(projectId, inputs.map(input => input.artifact.id)), reviewReports: [] });
+          ...(context.handoffInputIds === undefined ? {} : {handoffInputIds: child.inputArtifactIds}),
+          inputVersions: this.captureInputVersions(projectId, child.inputArtifactIds), reviewReports: [] });
         this.recordEvent(child, 'role_queued', '独立评审角色已排队。');
         return child;
       });
@@ -617,6 +620,14 @@ export class ResearchRunRepository {
     });
     researchSkills.assertCapabilities(skill.manifest, capabilities);
     this.verifyCurrentInputs(run.projectId, context);
+    if (context.handoffInputIds !== undefined) {
+      const workflow = this.research.getWorkflow(run.projectId);
+      if (workflow.currentStage === run.stage && workflow.projectStatus !== 'completed') {
+        const cycle = ['review', 'revision', 'export'].includes(run.stage) ? this.research.reviews.get(run.projectId) : null;
+        const currentIds = this.stageInputArtifacts(workflow, run.stage, cycle).map(artifact => artifact.id);
+        if (JSON.stringify(currentIds) !== JSON.stringify(context.handoffInputIds)) throw new Error('research_stage_inputs_stale');
+      }
+    }
   }
 
   private hasUnreviewedParent(projectId: string, stage: ResearchStageRun['stage']): boolean {
@@ -630,16 +641,48 @@ export class ResearchRunRepository {
     });
   }
 
-  private captureContext(projectId: string, stage: ResearchStageRun['stage']): ResearchExecutionContext {
-    const cycle = this.research.reviews.requireForStage(projectId, stage);
+  private stageInputArtifacts(workflow: ReturnType<ResearchRepository['getWorkflow']>, stage: ResearchStageRun['stage'],
+    cycle: ReturnType<ResearchRepository['reviews']['requireForStage']>): ResearchArtifact[] {
+    const projectId = workflow.projectId;
     const selection = this.research.repairs.selection(projectId, stage);
+    const manuscript = cycle === null ? undefined : this.research.getArtifact(cycle.manuscriptArtifactId);
+    const stages = handoffStages(stage, manuscript?.stage === 'revision');
+    // Current workflow pins, not a query of every artifact ever approved.
+    // A repair supplies an explicit basis, but cannot override the current review cycle.
+    const current = stages.flatMap(source => {
+      if (source === 'writing' || source === 'revision') return manuscript === undefined ? [] : [manuscript.id];
+      if (source === 'review') return cycle?.reportArtifactIds ?? [];
+      const state = workflow.stages.find(candidate => candidate.stage === source);
+      return state?.gateApproved ? state.artifactIds : [];
+    });
+    const reviewPins = cycle === null ? [] : [cycle.manuscriptArtifactId, ...(stage === 'review' ? [] : cycle.reportArtifactIds)];
+    const requested = [...new Set(selection === null ? current : [...selection, ...reviewPins])];
+    const roles = getResearchStageRoleProfile(stage);
+    const toolNames = stageRoleToolNames(roles);
+    return requested.map(id => this.research.getArtifact(id)).filter(artifact => {
+      if (artifact.projectId !== projectId) throw new Error('research_artifact_project_mismatch');
+      if (artifact.status !== 'approved') {
+        if (current.includes(artifact.id) || selection?.includes(artifact.id)) throw new Error('research_stage_input_not_approved');
+        return false;
+      }
+      if (artifact.kind !== getResearchStageRoleProfile(artifact.stage).outputKind) return false;
+      if (cycle !== null && artifact.kind === 'manuscript' && artifact.id !== cycle.manuscriptArtifactId) return false;
+      if (artifact.kind === 'review_report' && (stage === 'review' || cycle !== null && !cycle.reportArtifactIds.includes(artifact.id))) return false;
+      if (stage === 'review' && !stages.includes(artifact.stage)) return false;
+      if (['experiment_run', 'figure', 'export_package'].includes(artifact.kind) && !toolNames.includes('inspect_production_input')) {
+        throw new Error('research_stage_production_input_unavailable');
+      }
+      return true;
+    });
+  }
+
+  private captureContext(workflow: ReturnType<ResearchRepository['getWorkflow']>, stage: ResearchStageRun['stage'],
+    cycle: ReturnType<ResearchRepository['reviews']['requireForStage']>): ResearchExecutionContext {
+    const projectId = workflow.projectId;
+    const artifacts = this.stageInputArtifacts(workflow, stage, cycle);
     // Candidate handles are not old Wiki prose or a claim of manuscript lineage.
     let remainingWritingHandles = stage === 'revision' || stage === 'writing' ? 12 : 0;
-    const inputs = this.research.listArtifacts(projectId).filter((artifact) => artifact.status === 'approved')
-        .filter(artifact => selection === null || selection.includes(artifact.id))
-        .filter((artifact) => stage !== 'review' || artifact.kind !== 'review_report')
-        .filter((artifact) => cycle === null || artifact.kind !== 'manuscript' || artifact.id === cycle.manuscriptArtifactId)
-        .filter(artifact => cycle === null || artifact.kind !== 'review_report' || cycle.reportArtifactIds.includes(artifact.id))
+    const inputs = artifacts
         .map((artifact) => {
           const content = this.getArtifactContent(projectId, artifact.id);
           // The saved sections, not the author's original model response, define the approved body.
@@ -647,7 +690,7 @@ export class ResearchRunRepository {
             const {manuscript, claims} = this.research.manuscripts.inspectBundle({projectId, artifactId: artifact.id});
             const handles = stage === 'revision' && content ? this.get(content.runId, projectId).handoff?.writingContexts : undefined;
             let writingContexts: NonNullable<ResearchExecutionContext['inputs'][number]['writingContexts']> = [];
-            if (stage !== 'export') {
+            if (stage === 'revision') {
               writingContexts = handles?.length ? handles : this.storedWritingHandles(projectId, artifact.id, 4);
             }
             return {artifact, output: null, manuscript, ideaCanvas: null, claims,
@@ -656,14 +699,16 @@ export class ResearchRunRepository {
           const writingContexts = remainingWritingHandles > 0
             ? this.storedWritingHandles(projectId, artifact.id, Math.min(remainingWritingHandles, 4)) : [];
           remainingWritingHandles -= writingContexts.length;
+          const claims = content === null ? this.research.evidence.listClaims({projectId, artifactId: artifact.id}) : [];
           return {artifact, output: content?.output ?? null,
             manuscript: this.research.manuscripts.getManuscript(artifact.id), ideaCanvas: this.research.ideas.get(artifact.id),
-            ...(writingContexts.length ? {writingContexts} : {})};
+            ...(claims.length ? {claims} : {}), ...(writingContexts.length ? {writingContexts} : {})};
         });
     const skill = researchSkills.load(stage);
     return {
       project: this.research.getProject(projectId), skillInstructions: skill.instructions, skillPin: skill.pin, reviewReports: [],
-      inputs, inputVersions: this.captureInputVersions(projectId, inputs.map(input => input.artifact.id)),
+      inputs, handoffInputIds: inputs.map(input => input.artifact.id),
+      inputVersions: this.captureInputVersions(projectId, inputs.map(input => input.artifact.id)),
       ...(stage === 'review' && cycle !== null ? {scientificInput: this.research.scientificReviews.capture(projectId, cycle.manuscriptArtifactId)} : {})
     };
   }

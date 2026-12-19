@@ -75,26 +75,28 @@ test('independent markdown and claim pages reconstruct complete artifact content
   assert.equal(page.markdown.length, 12000); assert.equal(page.claims.length, 40);
   assert.equal(page.title, output.title); assert.deepEqual(page.sections, output.sections);
   assert.equal(page.claims[0].content, output.claims[0].content);
+  const expectedVersion = page.version;
+  assert.match(expectedVersion, /^[a-f0-9]{64}$/u);
   let markdown = page.markdown;
   const claims = [...page.claims];
   while (page.nextMarkdownOffset !== null || page.nextClaimsOffset !== null) {
-    page = await modelRead(read, {artifactId: artifact.id,
+    page = await modelRead(read, {artifactId: artifact.id, expectedVersion,
       markdownOffset: page.nextMarkdownOffset ?? page.markdownChars,
       claimsOffset: page.nextClaimsOffset ?? page.totalClaims});
     markdown += page.markdown; claims.push(...page.claims);
   }
   assert.equal(markdown, output.markdown); assert.deepEqual(claims, output.claims);
-  const small = await read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: 3, markdownLimit: 7, claimsOffset: 42, claimsLimit: 1});
+  const small = await read.invoke({view: 'get', artifactId: artifact.id, expectedVersion, markdownOffset: 3, markdownLimit: 7, claimsOffset: 42, claimsLimit: 1});
   assert.equal(small.markdown, 'otes\n中'); assert.equal(small.nextMarkdownOffset, 9);
-  assert.equal((await read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: 9, markdownLimit: 2})).markdown, '😀');
-  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: 10}), /offset_splits_code_point/);
-  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: 9, markdownLimit: 1}), /limit_splits_code_point/);
+  assert.equal((await read.invoke({view: 'get', artifactId: artifact.id, expectedVersion, markdownOffset: 9, markdownLimit: 2})).markdown, '😀');
+  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, expectedVersion, markdownOffset: 10}), /offset_splits_code_point/);
+  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, expectedVersion, markdownOffset: 9, markdownLimit: 1}), /limit_splits_code_point/);
   assert.deepEqual(small.claims, [output.claims[42]]); assert.equal(small.nextClaimsOffset, null);
-  const end = await read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: output.markdown.length, claimsOffset: output.claims.length});
+  const end = await read.invoke({view: 'get', artifactId: artifact.id, expectedVersion, markdownOffset: output.markdown.length, claimsOffset: output.claims.length});
   assert.equal(end.markdown, ''); assert.deepEqual(end.claims, []);
   assert.equal(end.nextMarkdownOffset, null); assert.equal(end.nextClaimsOffset, null);
-  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: output.markdown.length + 1}), /research_artifact_markdown_offset_out_of_range/u);
-  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, claimsOffset: output.claims.length + 1}), /research_artifact_claims_offset_out_of_range/u);
+  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, expectedVersion, markdownOffset: output.markdown.length + 1}), /research_artifact_markdown_offset_out_of_range/u);
+  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, expectedVersion, claimsOffset: output.claims.length + 1}), /research_artifact_claims_offset_out_of_range/u);
   for (const args of [{markdownOffset: -1}, {markdownLimit: 12001}, {claimsOffset: 0.5}, {claimsLimit: 0}, {claimsLimit: 41}, {projectId: 'other'}]) {
     await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, ...args}));
   }
@@ -106,9 +108,10 @@ test('markdown cursors make progress across the default UTF-16 boundary and pres
   const markdown = '中'.repeat(11999) + '🧪𠮷'.repeat(9000) + 'a\udc00';
   const output = {title: 'Notes', markdown, claims: [], sections: [], verdict: 'uncertain'};
   const read = connect(async name => name === 'research.artifacts.get' ? artifact : {output})('artifact_read');
-  let text = '', offset = 0;
+  let text = '', offset = 0, expectedVersion;
   do {
-    const page = await modelRead(read, {artifactId: artifact.id, markdownOffset: offset});
+    const page = await modelRead(read, {artifactId: artifact.id, markdownOffset: offset, expectedVersion});
+    expectedVersion = page.version;
     assert.ok(page.markdown.length > 0 && page.markdown.length <= 12000);
     text += page.markdown;
     if (page.nextMarkdownOffset !== null) {
@@ -118,7 +121,7 @@ test('markdown cursors make progress across the default UTF-16 boundary and pres
     offset = page.nextMarkdownOffset;
   } while (offset !== null);
   assert.equal(text, markdown);
-  assert.equal((await read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: markdown.length - 1, markdownLimit: 1})).markdown, '\udc00');
+  assert.equal((await read.invoke({view: 'get', artifactId: artifact.id, expectedVersion, markdownOffset: markdown.length - 1, markdownLimit: 1})).markdown, '\udc00');
 });
 
 test('manuscript pages preserve inspected versions, full claims and sections without changing stored content', async () => {
@@ -143,19 +146,21 @@ test('manuscript pages preserve inspected versions, full claims and sections wit
     const read = connect(async (name, request) => {
       if (name === 'research.artifacts.get') return f.repository.getArtifact(request.id);
       assert.equal(name, 'research.artifacts.inspect');
-      assert.deepEqual(request, {projectId: f.project.id, artifactId: artifact.id, expectedVersion: null});
+      assert.ok(request.expectedVersion === null || request.expectedVersion === inspection.snapshot.version);
+      assert.equal(request.artifactId, artifact.id);
+      assert.equal(request.projectId, f.project.id);
       return f.repository.inspectArtifact(request);
     }, f.project.id)('artifact_read');
     const first = await modelRead(read, {artifactId: artifact.id});
-    const last = await modelRead(read, {artifactId: artifact.id, claimsOffset: first.nextClaimsOffset});
+    const last = await modelRead(read, {artifactId: artifact.id, claimsOffset: first.nextClaimsOffset, expectedVersion: first.version});
     assert.equal(first.hasContent, true); assert.equal(first.version, inspection.snapshot.version);
     assert.equal(last.version, first.version); assert.equal(first.totalClaims, 43); assert.equal(last.nextClaimsOffset, null);
     assert.deepEqual(first.sections, sections);
     assert.deepEqual([...first.claims, ...last.claims], inspection.snapshot.claims);
-    const end = await read.invoke({view: 'get', artifactId: artifact.id, claimsOffset: 43});
+    const end = await read.invoke({view: 'get', artifactId: artifact.id, expectedVersion: first.version, claimsOffset: 43});
     assert.deepEqual(end.claims, []); assert.equal(end.nextClaimsOffset, null);
-    await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, claimsOffset: 44}), /research_artifact_claims_offset_out_of_range/u);
-    await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: 1}), /research_artifact_markdown_offset_out_of_range/u);
+    await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, expectedVersion: first.version, claimsOffset: 44}), /research_artifact_claims_offset_out_of_range/u);
+    await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, expectedVersion: first.version, markdownOffset: 1}), /research_artifact_markdown_offset_out_of_range/u);
     assert.equal(f.db.prepare('SELECT total_changes() AS count').get().count, before);
   } finally {await f.close();}
 });
@@ -167,7 +172,7 @@ test('empty content remains explicit and pagination retains project and cancella
   const read = connect(async name => {calls++; return name === 'research.artifacts.get' ? artifact : null;})('artifact_read');
   const empty = await read.invoke({view: 'get', artifactId: artifact.id});
   assert.equal(empty.hasContent, false); assert.equal(empty.artifact.path, artifact.path);
-  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, claimsOffset: 1}), /research_artifact_claims_offset_out_of_range/u);
+  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, expectedVersion: empty.version, claimsOffset: 1}), /research_artifact_claims_offset_out_of_range/u);
   artifact.projectId = 'other'; calls = 0;
   await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id}), /research_artifact_project_mismatch/u);
   assert.equal(calls, 1);
@@ -236,4 +241,25 @@ test('real SQLite pages bind one project, preserve ordering and UTF-16 positions
     }
     assert.equal(totalChanges(), before);
   } finally {await f.close();}
+});
+
+
+test('a continuation rejects an edited artifact even when the saved timestamp is unchanged', async () => {
+  const now = '2026-11-03T00:00:00.000Z';
+  const artifact = {id: 'versioned', projectId: 'project', kind: 'reading_notes', stage: 'reading', title: 'Notes',
+    status: 'approved', path: null, updatedAt: now};
+  const output = {title: 'Notes', markdown: 'cold proof', claims: [], sections: [], verdict: 'ready'};
+  let calls = 0;
+  const read = connect(async name => {calls++; return name === 'research.artifacts.get' ? artifact : {output};})('artifact_read');
+  const first = await modelRead(read, {artifactId: artifact.id, markdownLimit: 4});
+  assert.equal(first.markdown, 'cold');
+  const before = calls;
+  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, markdownOffset: first.nextMarkdownOffset}));
+  assert.equal(calls, before, 'no version means do not read a continuation');
+  output.markdown = 'warm proof';
+  await assert.rejects(read.invoke({view: 'get', artifactId: artifact.id, expectedVersion: first.version,
+    markdownOffset: first.nextMarkdownOffset}), /research_artifact_page_stale/u);
+  const restart = await modelRead(read, {artifactId: artifact.id});
+  assert.equal(restart.markdown, 'warm proof');
+  assert.notEqual(restart.version, first.version);
 });

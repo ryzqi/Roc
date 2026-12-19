@@ -34,13 +34,16 @@ export function loadResearchTestApi() { return loadApi(false); }
 export function loadResearchWorkerTestApi() { return loadApi(true); }
 
 export async function readRequiredInputs({handoff, tools}) {
-  for (const {tool, ...request} of handoff.pending()) {
-    const reader = tools.find(entry => entry.name === tool);
-    let offset = request.offset;
-    do {
-      const page = await reader.invoke({...request, offset});
-      offset = page.nextOffset;
-    } while (offset !== null);
+  let pending = handoff.pending();
+  while (pending.length > 0) {
+    for (const {tool, ...request} of pending) {
+      const reader = tools.find(entry => entry.name === tool);
+      if (reader === undefined) throw new Error(`fixture_required_reader_missing:${tool}`);
+      await reader.invoke(request);
+    }
+    const next = handoff.pending();
+    if (JSON.stringify(next) === JSON.stringify(pending)) throw new Error('fixture_required_reads_not_progressing');
+    pending = next;
   }
 }
 

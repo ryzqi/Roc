@@ -64,12 +64,23 @@ test('the frozen stage material includes canonical manuscript section names and 
     const artifact = f.repository.createArtifact({projectId: f.project.id, stage: 'writing', kind: 'manuscript', title: 'Frozen manuscript', path: null});
     const claims = ['First result', 'Second result'].map(content => f.repository.evidence.createClaim({projectId: f.project.id,
       artifactId: artifact.id, subjectType: 'paragraph', content, status: 'supported', experiment: {...unknownExperiment}, evidenceIds: [source.id]}));
+    const sourceDigest = api.relationSourceDigest(f.repository.evidence.inspectEvidence(source.id, f.project.id));
+    for (const claim of claims) {
+      const relation = f.repository.evidence.relations.propose({projectId: f.project.id, claimId: claim.id,
+        expectedClaimVersion: claim.version, evidenceId: source.id, expectedSourceDigest: sourceDigest,
+        kind: 'supports', condition: null, supersedesRelationId: null}, {kind: 'user', id: 'fixture-proposer'});
+      f.repository.evidence.relations.review({projectId: f.project.id, relationId: relation.id,
+        expectedVersion: relation.version, expectedClaimVersion: claim.version, expectedSourceDigest: sourceDigest,
+        decision: 'confirm', note: 'Fixture verified original.'}, {kind: 'user', id: 'fixture-reviewer'});
+    }
     const original = [{title: 'Results', claimIds: claims.map(claim => claim.id)}];
     f.repository.manuscripts.saveManuscript({artifactId: artifact.id, sections: original});
     f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(artifact.id);
-    f.db.prepare("UPDATE research_projects SET current_stage='planning' WHERE id=?").run(f.project.id);
-    f.db.prepare("UPDATE research_stage_states SET status='ready' WHERE project_id=? AND stage='planning'").run(f.project.id);
-    const queued = f.repository.runs.begin({projectId: f.project.id, expectedStage: 'planning', instruction: 'Use the same canonical text', requestId: 'sections'});
+    f.db.prepare("UPDATE research_projects SET current_stage='revision' WHERE id=?").run(f.project.id);
+    f.db.prepare("UPDATE research_stage_states SET status='ready' WHERE project_id=? AND stage='revision'").run(f.project.id);
+    f.db.prepare("INSERT INTO research_review_cycles(project_id,origin_artifact_id,manuscript_artifact_id,revision_round,status,report_artifact_ids_json,updated_at) VALUES (?,?,?,0,'revision_required','[]',?)")
+      .run(f.project.id, artifact.id, artifact.id, artifact.updatedAt);
+    const queued = f.repository.runs.begin({projectId: f.project.id, expectedStage: 'revision', instruction: 'Use the same canonical text', requestId: 'sections'});
     f.repository.runs.assertInputsCurrent(queued);
     for (const changed of [
       [{title: 'Revised Results', claimIds: claims.map(claim => claim.id)}],
@@ -90,9 +101,13 @@ for (const change of ['approval', 'content']) {
     let db, agentDb;
     try {
       f.repository.runs.terminate(f.run.id, f.project.id, 'failed', 'fixture');
-      const artifact = f.repository.createArtifact({projectId: f.project.id, stage: 'planning',
-        kind: 'research_plan', title: 'Approved input', path: null});
+      f.db.prepare("UPDATE research_projects SET current_stage='ideation' WHERE id=?").run(f.project.id);
+      f.db.prepare("UPDATE research_stage_states SET status='ready' WHERE project_id=? AND stage='ideation'").run(f.project.id);
+      const artifact = f.repository.createArtifact({projectId: f.project.id, stage: 'ideation',
+        kind: 'idea_canvas', title: 'Approved input', path: null});
       f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(artifact.id);
+      f.db.prepare("UPDATE research_stage_states SET status='completed',gate_approved=1 WHERE project_id=? AND stage='ideation'").run(f.project.id);
+      f.db.prepare("UPDATE research_projects SET current_stage='planning' WHERE id=?").run(f.project.id);
       const queued = f.repository.runs.begin({projectId: f.project.id, expectedStage: 'planning',
         instruction: 'Use the approved input', requestId: 'frozen'});
       await f.db.backup(join(directory, 'research.db'));
@@ -140,12 +155,13 @@ test('approval restoration refuses inputs changed after the completed stage was 
   const controller = new api.ResearchTaskController(f.tasks, {stages: runtime, cancelChat: async () => {}, cancelJob: async () => {}});
   try {
     f.repository.runs.terminate(f.run.id, f.project.id, 'failed', 'fixture');
-    f.db.prepare("UPDATE research_projects SET current_stage='discovery' WHERE id=?").run(f.project.id);
-    f.db.prepare("UPDATE research_stage_states SET status='ready' WHERE project_id=? AND stage='discovery'").run(f.project.id);
-    const artifact = f.repository.createArtifact({projectId: f.project.id, stage: 'discovery',
-      kind: 'search_strategy', title: 'Approved input', path: null});
+    f.db.prepare("UPDATE research_projects SET current_stage='ideation' WHERE id=?").run(f.project.id);
+    f.db.prepare("UPDATE research_stage_states SET status='ready' WHERE project_id=? AND stage='ideation'").run(f.project.id);
+    const artifact = f.repository.createArtifact({projectId: f.project.id, stage: 'ideation',
+      kind: 'idea_canvas', title: 'Approved input', path: null});
     f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(artifact.id);
     f.db.prepare("UPDATE research_projects SET current_stage='planning' WHERE id=?").run(f.project.id);
+    f.db.prepare("UPDATE research_stage_states SET status='completed',gate_approved=1 WHERE project_id=? AND stage='ideation'").run(f.project.id);
     const run = f.repository.runs.begin({projectId: f.project.id, expectedStage: 'planning',
       instruction: 'Use the approved input', requestId: 'approval-input'});
     withResearchTestWorker(api, f.repository, run.id, f.project.id, workerRunId => f.repository.runs.markRunning(workerRunId, f.project.id, {providerId: 'fixture', modelId: 'fixture'}));

@@ -36,8 +36,8 @@ export function workflowGuidance(data: z.infer<typeof researchWorkflowSnapshotSc
       'agent', '读取当前阶段运行和工件，依据真实错误补齐材料或形成修复提案；不要直接批准。', stage.artifactIds, 'blocked');
     else if (stage.status === 'waiting_approval') findings.add('stage_waiting_approval', '当前阶段等待人工审核。', 'human',
       stage.stage === 'writing' || stage.stage === 'revision'
-        ? '用 artifact_read 读取保存稿；按 writingContexts 调 research_inspect_writing 核对段落，说明缺少依据或未核对的章节，请用户在项目概览的阶段控制面板审核并决定。'
-        : '阅读当前工件和检查报告，请用户在项目概览的阶段控制面板审核并决定。', stage.artifactIds, 'blocked');
+        ? '用 artifact_read 读取保存稿；按 writingContexts 调 research_inspect_writing 核对段落，说明缺少依据或未核对的章节，请用户在项目概览的「项目阶段与审核」面板审核并决定。'
+        : '阅读当前工件和检查报告，请用户在项目概览的「项目阶段与审核」面板审核并决定。', stage.artifactIds, 'blocked');
     else if (stage.status === 'paused') findings.add('stage_paused', '当前阶段已暂停。', 'human',
       '确认恢复当前阶段后继续原任务。', stage.artifactIds, 'blocked');
     else if (stage.status === 'locked') findings.add('stage_locked', '当前阶段尚未解锁。', 'agent',
@@ -47,14 +47,16 @@ export function workflowGuidance(data: z.infer<typeof researchWorkflowSnapshotSc
         '先核对获批稿件和审稿状态，不使用历史稿件代替。', [], 'blocked');
     } else if (stage.status === 'ready') {
       const stages = handoffStages(stage.stage, (cycle?.revisionRound ?? 0) > 0);
-      const subjectIds = stages.flatMap(source => {
+      const subjectIds = [...new Set(stages.flatMap(source => {
         if (source === 'writing' || source === 'revision') return cycle ? [cycle.manuscriptArtifactId] : [];
         if (source === 'review') return cycle?.reportArtifactIds ?? [];
-        return data.stages.find(item => item.stage === source)?.artifactIds ?? [];
-      });
-      findings.nextActions.push({code: 'stage_ready', actor: 'human',
-        instruction: stages.length ? '核对候选上游工件后，在项目概览的阶段控制面板启动当前阶段。实际输入以本轮冻结的已批准材料为准。'
-          : '确认研究问题后，在项目概览的阶段控制面板启动检索方案。', subjectIds});
+        const input = data.stages.find(item => item.stage === source);
+        return input?.gateApproved ? input.artifactIds : [];
+      }))];
+      const instruction = stages.length === 0 ? '确认研究问题后，在项目概览的「项目阶段与审核」面板启动检索方案。'
+        : subjectIds.length ? '核对列出的已批准上游材料，在项目概览启动当前阶段。实际输入以运行冻结记录为准；不得把候选当作已读取。'
+          : '尚未看到获批的直接上游产物；先核对前序阶段与缺口，再由用户决定是否启动，不要宣称已有交接依据。';
+      findings.nextActions.push({code: 'stage_ready', actor: 'human', instruction, subjectIds});
     } else if (stage.status === 'running') findings.nextActions.push({code: 'stage_running', actor: 'agent',
       instruction: stage.activeRunId === null ? '核对最近的阶段运行回执和闸门状态，不重复启动。' : '按当前 runId 读取已有阶段运行回执，不重复启动。',
       subjectIds: stage.activeRunId === null ? [] : [stage.activeRunId]});

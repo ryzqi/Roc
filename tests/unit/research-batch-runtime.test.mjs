@@ -46,8 +46,8 @@ const freeze = value => {
 };
 
 // 只裁剪生产编译权限，不制造旧批次读取授权。
-function manifest({mode = 'run', omitTargets = []} = {}) {
-  const compiled = api.compileRunCapabilityManifest({mode, deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
+function manifest({omitTargets = []} = {}) {
+  const compiled = api.compileRunCapabilityManifest({mode: 'run', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
     mcpServers: [], skills: [], workflowHint: null, requestedCapabilities: {mcpServers: [], skills: []},
     researchProjectId: 'project'}).manifest;
   const selected = new Set([...frameworkNames, ...runtimeNames]);
@@ -103,7 +103,7 @@ function payload(body, id) {
   return JSON.parse(message.content);
 }
 let fixtureSequence = 0;
-async function fixture({script, mode = 'run', omitTargets = [], roles = []}) {
+async function fixture({script, omitTargets = [], roles = []}) {
   const db = new Database(':memory:');
   try {
     api.applyAgentDatabaseSchema(db);
@@ -156,14 +156,14 @@ async function fixture({script, mode = 'run', omitTargets = [], roles = []}) {
       signal: controller.signal, dispatchStage: () => assert.fail('unexpected stage dispatch'),
       dispatchReviewQuery: () => assert.fail('unexpected review dispatch')}).filter(tool => runtimeNames.includes(tool.name));
     assert.deepEqual(realTools.map(tool => tool.name).sort(), [...runtimeNames].sort());
-    const authority = manifest({mode, omitTargets});
+    const authority = manifest({omitTargets});
     const backend = {lsInfo: async () => [], downloadFiles: async () => [],
       read: async () => ({content: 'supplied source', startLine: 1, endLine: 1, totalLines: 1}),
       write: async () => assert.fail('unexpected write'), edit: async () => assert.fail('unexpected edit')};
     const counter = api.createContextTokenCounter({modelId: 'batch-fixture', providerType: 'openai_compatible',
       baseUrl: 'http://batch-fixture.invalid'});
     const profile = await api.deriveContextCapacityProfile({contextWindowTokens: 128000, counter, systemPrompt: 'Root', tools: []});
-    const input = {snapshot: {runId: 'run', threadId: 'thread', mode, model: 'batch-fixture', modelConfig,
+    const input = {snapshot: {runId: 'run', threadId: 'thread', mode: 'run', model: 'batch-fixture', modelConfig,
       capabilityManifest: authority, workspace: null, workspaceIdentity: null, researchProjectId: 'project',
       taskContract, runOrigin: 'chat'}, usageLedger: ledger, usageObserver: observer, model,
       systemPrompt: 'Read supplied research context. Delegate only when requested. Preserve uncertainty.', backend,
@@ -421,25 +421,23 @@ test('selection never grants a target absent from the frozen manifest even when 
   } finally {f.close();}
 });
 
-for (const mode of ['plan', 'run']) {
-  test(`${mode} never acquires retired batch from the builder`, async () => {
-    const f = await fixture({mode, roles: ['evidence'], script: body => {
-      assert.ok(!visible(body).includes(BATCH));
-      if (toolResults(body).length === 0) return {tool_calls: [call(BATCH,
-        {operations: [{kind: 'artifact_read', artifactId: 'notes'}]}, 'forged-batch')]};
-      return {content: 'Batch unavailable.'};
-    }});
-    try {
-      const original = JSON.stringify(f.authority);
-      const result = await f.invoke();
-      const forged = result.messages.find(message => ToolMessage.isInstance(message) && message.tool_call_id === 'forged-batch');
-      assert.equal(forged.status, 'error');
-      assert.match(forged.content, /not an available tool/);
-      assert.deepEqual(f.capabilityCalls, []);
-      assert.ok(!f.rows().some(row => row.envelope.parentTool === BATCH || row.envelope.name === BATCH));
-      assert.ok(!f.revision().tools.some(tool => tool.name === BATCH));
-      assert.ok(f.revision().subagents.every(spec => !spec.tools.includes(BATCH)));
-      assert.equal(JSON.stringify(f.authority), original);
-    } finally {f.close();}
-  });
-}
+test('task mode never acquires retired batch from the builder', async () => {
+  const f = await fixture({roles: ['evidence'], script: body => {
+    assert.ok(!visible(body).includes(BATCH));
+    if (toolResults(body).length === 0) return {tool_calls: [call(BATCH,
+      {operations: [{kind: 'artifact_read', artifactId: 'notes'}]}, 'forged-batch')]};
+    return {content: 'Batch unavailable.'};
+  }});
+  try {
+    const original = JSON.stringify(f.authority);
+    const result = await f.invoke();
+    const forged = result.messages.find(message => ToolMessage.isInstance(message) && message.tool_call_id === 'forged-batch');
+    assert.equal(forged.status, 'error');
+    assert.match(forged.content, /not an available tool/);
+    assert.deepEqual(f.capabilityCalls, []);
+    assert.ok(!f.rows().some(row => row.envelope.parentTool === BATCH || row.envelope.name === BATCH));
+    assert.ok(!f.revision().tools.some(tool => tool.name === BATCH));
+    assert.ok(f.revision().subagents.every(spec => !spec.tools.includes(BATCH)));
+    assert.equal(JSON.stringify(f.authority), original);
+  } finally {f.close();}
+});

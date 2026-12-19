@@ -815,8 +815,10 @@ test('actual reviewer corrects non-production manuscript IDs before reading prod
   try {
     await assert.rejects(production.inspect(f.project.id, f.artifactId), /research_production_artifact_required/);
     const context = f.repository.runs.getContext(child.id), signal = new AbortController().signal;
+    const handoff = new api.StageHandoff(child, context);
+    assert.deepEqual(handoff.pending().map(read => [read.artifactId, read.tool]), [[f.artifactId, 'read_artifact']]);
     const tools = f.worker(child.id, () => api.createResearchRoleTools({run: f.repository.runs.get(child.id, f.project.id),
-      context, repository: f.repository, signal, capabilities: {invoke: async (name, request) => {
+      context, handoff, repository: f.repository, signal, capabilities: {invoke: async (name, request) => {
         productionCalls++;
         return name === 'research.artifacts.inspectProduction' ? production.inspect(request.projectId, request.artifactId)
           : production.read(request);
@@ -826,13 +828,14 @@ test('actual reviewer corrects non-production manuscript IDs before reading prod
     }}, new api.RunUsageLedger(f.agentDb)).prepare({kind: 'app_default'},
       api.createRunModelConfig({contextWindowTokens: 200000, maxOutputTokens: 16000}));
     const result = await f.worker(child.id, id => prepared.execute({run: f.repository.runs.get(id, f.project.id), context,
-      tools, signal, loadTaskContext: () => ({task: f.tasks.get(child.taskId, f.project.id),
+      handoff, tools, signal, loadTaskContext: () => ({task: f.tasks.get(child.taskId, f.project.id),
         facts: new api.ResearchTaskFactsService(f.repository).get({taskId: child.taskId, projectId: f.project.id})})}));
     assert.deepEqual(result.output, output);
     assert.equal(requests, 3);
     assert.equal(productionCalls, 0, 'wrong kinds must be rejected before invoking production capabilities');
-    const completed = f.worker(child.id, id => f.repository.runs.complete(id, f.project.id, result.output));
+    const completed = f.worker(child.id, id => f.repository.runs.complete(id, f.project.id, result.output, handoff));
     assert.equal(completed.status, 'completed');
+    assert.deepEqual(completed.handoff.reads, [{artifactId: f.artifactId, tool: 'read_artifact'}]);
   } finally {await production.shutdown(); f.close();}
 });
 

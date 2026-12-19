@@ -7,22 +7,24 @@ import {researchEvidenceSchema} from '../../../shared/schemas/research-evidence'
 import {researchProseLintReportSchema, researchProseFindingSchema} from '../../../shared/schemas/research-prose';
 
 const count = z.number().int().nonnegative(), next = count.nullable();
-export const artifactSummarySchema = researchArtifactSchema.pick({id: true, stage: true, kind: true, title: true, status: true, path: true, updatedAt: true});
+export const artifactSummarySchema = researchArtifactSchema.pick({id: true, stage: true, kind: true, title: true, status: true, path: true, updatedAt: true})
+  .extend({id: z.string().min(1)});
 export const runSummarySchema = researchStageRunSchema.pick({taskId: true, stage: true, status: true, role: true, outputKind: true,
   error: true, outputArtifactIds: true, startedAt: true, endedAt: true}).extend({runId: researchStageRunSchema.shape.id});
 export const overviewResultSchema = z.strictObject({
   project: researchProjectSchema.pick({id: true, title: true, language: true, status: true, workspacePath: true}).extend({goal: researchProjectSchema.shape.description}),
   currentStage: researchStageSchema, stageStatus: researchStageStatusSchema.nullable(), gateRequired: z.boolean(), gateApproved: z.boolean(),
   activeRunId: z.string().nullable(), lastError: z.string().nullable(), lastEvent: researchWorkflowSnapshotSchema.shape.lastEvent,
-  stages: z.array(z.strictObject({stage: researchStageSchema, status: researchStageStatusSchema, artifacts: count})), artifactCount: count, nextAction: z.string()
+  stages: z.array(z.strictObject({stage: researchStageSchema, status: researchStageStatusSchema, artifacts: count})), artifactCount: count, nextAction: z.string(),
+  nextActionActor: z.enum(['agent', 'human']).optional(), nextActionSubjectIds: z.array(z.string()).optional()
 });
 const snapshot = researchArtifactInspectResultSchema.shape.snapshot;
 export const artifactReadResultSchema = z.union([
   z.strictObject({artifact: artifactSummarySchema, version: snapshot.shape.version, hasContent: z.boolean(),
     writingContexts: stageHandoffSchema.shape.writingContexts.optional(),
     sections: snapshot.shape.manuscript.unwrap().unwrap().shape.sections, claimsOffset: count, totalClaims: count, nextClaimsOffset: next, claims: snapshot.shape.claims}),
-  z.strictObject({artifact: artifactSummarySchema, hasContent: z.literal(false), note: z.string()}),
-  z.strictObject({artifact: artifactSummarySchema, hasContent: z.literal(true), title: researchStageOutputSchema.shape.title,
+  z.strictObject({artifact: artifactSummarySchema, version: snapshot.shape.version, hasContent: z.literal(false), note: z.string()}),
+  z.strictObject({artifact: artifactSummarySchema, version: snapshot.shape.version, hasContent: z.literal(true), title: researchStageOutputSchema.shape.title,
     verdict: researchStageOutputSchema.shape.verdict, markdown: z.string(), markdownOffset: count, markdownChars: count, nextMarkdownOffset: next,
     claimsOffset: count, totalClaims: count, nextClaimsOffset: next, sections: researchStageOutputSchema.shape.sections,
     claims: z.array(researchStageOutputSchema.shape.claims.element.pick({subjectType: true, status: true, content: true, evidenceIds: true}))})

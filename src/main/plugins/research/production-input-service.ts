@@ -1,4 +1,5 @@
-import type { ResearchProductionInput, ResearchProductionInputContent, ResearchProductionInputRead } from '../../../shared/schemas/research-production-inputs';
+import { researchProductionPreviewMaxBytes, type ResearchProductionInput, type ResearchProductionInputContent,
+  type ResearchProductionInputRead } from '../../../shared/schemas/research-production-inputs';
 import {researchProductionReviewRequestSchema, researchProductionReviewReadSchema,
   type ResearchProductionReviewRequest, type ResearchProductionReviewRead} from '../../../shared/schemas/research-production-review';
 import type { ResearchExperimentService } from './experiment-service';
@@ -66,7 +67,7 @@ export class ResearchProductionInputService {
     const file = input.files.find((entry) => entry.area === request.area && entry.path === request.path);
     if (file === undefined) throw new Error('research_production_file_not_found');
     if (expectedFileHash !== null && expectedFileHash !== file.sha256) throw new Error('research_production_snapshot_changed');
-    if (file.size > 4 * 1024 * 1024) throw new Error('research_production_preview_limit');
+    if (file.size > researchProductionPreviewMaxBytes) throw new Error('research_production_preview_limit');
     let content: { file: { sha256: string; size: number }; content: string; encoding: 'utf8' | 'base64' };
     if (input.source.kind === 'export') {
       if (request.area !== 'bundle') throw new Error('research_production_file_not_found');

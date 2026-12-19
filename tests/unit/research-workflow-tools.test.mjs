@@ -88,7 +88,7 @@ test('workflow binds project once and describes exact blocking state without run
 test('ready workflow allows next stage, while archived project never suggests executing it', async () => {
   const candidate = workflow();
   for (const stage of ['discovery','reading','planning','experiment','figure']) candidate.stages.push({
-    ...candidate.stages[0],stage,status:'completed',artifactIds:[`${stage}-input`]});
+    ...candidate.stages[0],stage,status:'completed',gateApproved:stage !== 'discovery',artifactIds:[`${stage}-input`]});
   const ready = await connect(() => candidate).tool.invoke({kind: 'workflow'});
   assert.equal(ready.status, 'no_findings'); assert.equal(ready.nextActions[0].code, 'stage_ready');
   assert.deepEqual(ready.nextActions[0].subjectIds, ['reading-input','planning-input','experiment-input','figure-input']);
@@ -101,7 +101,7 @@ test('ready workflow allows next stage, while archived project never suggests ex
   assert.equal(archived.nextActions.some(item => item.code === 'stage_ready'), false);
   const waiting = await connect(() => workflow('waiting_approval')).tool.invoke({kind: 'workflow'});
   assert.equal(waiting.nextActions[0].actor, 'human');
-  assert.match(waiting.nextActions[0].instruction, /artifact_read.*research_inspect_writing.*阶段控制面板/);
+  assert.match(waiting.nextActions[0].instruction, /artifact_read.*research_inspect_writing.*项目阶段与审核/);
 });
 
 test('second revision uses the active cycle after the stage artifact list was cleared', async () => {

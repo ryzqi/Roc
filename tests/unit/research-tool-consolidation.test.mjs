@@ -583,3 +583,30 @@ test('read failures and aborted calls propagate, while metadata and processing c
   const invalid = connect(() => ({jobs: [job({stage: 'invented'})], total: 1, nextOffset: null}));
   await assert.rejects(invalid.get('research_literature_status').invoke({}));
 });
+
+test('project guidance pins a ready export to the actual current review cycle without claiming a read', async () => {
+  const project = {id: 'project', title: 'Research', description: 'Goal', language: 'en', status: 'active', workspacePath: '/workspace'};
+  const base = snapshot();
+  const current = {...base, currentStage: 'export', stages: [
+    {...base.stages[0], stage: 'figure', status: 'completed', gateApproved: true, artifactIds: ['current-figure']},
+    {...base.stages[0], stage: 'writing', status: 'completed', gateApproved: true, artifactIds: ['historical-manuscript']},
+    {...base.stages[0], stage: 'export', status: 'ready', activeRunId: null, artifactIds: [], lastError: null}
+  ]};
+  const cycle = {projectId: 'project', originArtifactId: 'historical-manuscript', manuscriptArtifactId: 'approved-revision',
+    revisionRound: 1, status: 'accepted', reportArtifactIds: ['current-panel'], updatedAt: time};
+  const fixtures = value => connect((name, request) => {
+    if (name === 'research.projects.get') return project;
+    if (name === 'research.workflow.get') return current;
+    if (name === 'research.artifacts.count') return 7;
+    assert.equal(name, 'research.workflow.reviewCycle');
+    assert.deepEqual(request, {projectId: 'project'});
+    return value;
+  }).get('research_project_status');
+  const result = await fixtures(cycle).invoke({view: 'summary'});
+  assert.equal(result.data.nextActionActor, 'human');
+  assert.deepEqual(result.data.nextActionSubjectIds, ['approved-revision', 'current-panel', 'current-figure']);
+  assert.match(result.data.nextAction, /不得把候选当作已读取/u);
+  const missing = await fixtures(null).invoke({view: 'summary'});
+  assert.equal(missing.data.nextActionActor, 'agent');
+  assert.match(missing.data.nextAction, /不使用历史稿件代替/u);
+});

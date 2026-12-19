@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {artifactPageSchema, evidencePageSchema, artifactCountSchema} from '../research/research-read-pages';
 import {claimComparisonToolSchema, claimComparisonSchema} from '../../../shared/schemas/research-claim-comparison';
 import {splitsSurrogatePair} from '../../../shared/utf16';
@@ -17,7 +18,7 @@ import {createReviewTools, REVIEW_TOOL_DESCRIPTORS} from './review-tools';
 import {workflowGuidance} from './research-workflow-guidance';
 import type {DispatchReviewQuery} from './review-query-tools';
 import { researchStageSchema, researchArtifactSchema } from '../../../shared/schemas/research';
-import {researchStageRunSchema} from '../../../shared/schemas/research-runs';
+import {researchReviewCycleSchema, researchStageRunSchema} from '../../../shared/schemas/research-runs';
 import type {
   ResearchArtifact,
   ResearchArtifactContent,
@@ -105,7 +106,7 @@ const projectStatusResult = defineToolResult(projectStatusResultSchema, {
 
 const overviewResult = defineToolResult(overviewResultSchema);
 const artifactReadResult = defineToolResult(artifactReadResultSchema, {
-  handles: result => 'version' in result ? ['artifact.version', ...(result.writingContexts?.length ? ['writing.contextId'] : [])] : []
+  handles: result => ['artifact.version', ...('writingContexts' in result && result.writingContexts?.length ? ['writing.contextId'] : [])]
 });
 const evidenceListResult = defineToolResult(evidenceListResultSchema, {
   handles: result => result.evidence.length ? ['evidence.evidenceId'] : []
@@ -133,16 +134,20 @@ const captureEvidenceResult = defineToolResult(researchEvidenceSchema, {handles:
 
 const artifactListRequestSchema = z.object({view: z.literal('list'), stage: researchStageSchema.optional(),
   offset: z.number().int().nonnegative().optional(), limit: z.number().int().min(1).max(60).optional()}).strict();
+const artifactPageVersion = researchArtifactInspectResultSchema.shape.snapshot.shape.version;
 const artifactGetRequestSchema = z.object({view: z.literal('get'),
   artifactId: z.string().trim().min(1).describe('Exact artifact ID from artifact_read(view=list), a stage receipt, or an earlier artifact read; not a file path.'),
+  expectedVersion: artifactPageVersion.optional().describe('Use the version returned by artifact_read for every continuation; omit on the first uncached page.'),
   markdownOffset: z.number().int().nonnegative().optional().describe('Zero-based UTF-16 character offset for non-manuscript markdown. Default 0; continue with nextMarkdownOffset.'),
   markdownLimit: z.number().int().min(1).max(maxInlineChars).optional().describe('Maximum markdown characters, 1–12000; default 12000. Manuscripts expose body text through claims instead.'),
   claimsOffset: z.number().int().nonnegative().optional().describe('Zero-based claim index. Default 0; continue with nextClaimsOffset. Section claimIndexes refer to this full list.'),
   claimsLimit: z.number().int().min(1).max(40).optional().describe('Maximum complete claims, 1–40; default 40. Use a smaller page for long paragraphs.')
-}).strict();
+}).strict().refine(request => !((request.markdownOffset ?? 0) > 0 || (request.claimsOffset ?? 0) > 0) ||
+  request.expectedVersion !== undefined, 'research_artifact_page_version_required: read the first page and pass its version with the returned offset');
 const artifactReadRequestSchema = z.object({view: z.enum(['list', 'get']),
   stage: artifactListRequestSchema.shape.stage, offset: artifactListRequestSchema.shape.offset, limit: artifactListRequestSchema.shape.limit,
   artifactId: artifactGetRequestSchema.shape.artifactId.optional(),
+  expectedVersion: artifactGetRequestSchema.shape.expectedVersion,
   markdownOffset: artifactGetRequestSchema.shape.markdownOffset, markdownLimit: artifactGetRequestSchema.shape.markdownLimit,
   claimsOffset: artifactGetRequestSchema.shape.claimsOffset, claimsLimit: artifactGetRequestSchema.shape.claimsLimit
 }).strict().pipe(z.discriminatedUnion('view', [artifactListRequestSchema, artifactGetRequestSchema]));
@@ -193,8 +198,11 @@ export function createResearchTools(input: {
     projectStatusResult.bind(tool(async request => {
       if (request.view === 'summary') {
         const {project, snapshot, artifactCount} = await overview();
+        const cycle = ['review', 'revision', 'export'].includes(snapshot.currentStage)
+          ? researchReviewCycleSchema.nullable().parse(await invoke('research.workflow.reviewCycle', {projectId})) : undefined;
+        if (cycle && cycle.projectId !== projectId) throw new Error('research_review_cycle_project_mismatch');
         return projectStatusResult.parse({view: request.view, readAt: new Date().toISOString(), verification: 'workflow_state',
-          data: summarizeOverview(project, snapshot, artifactCount),
+          data: summarizeOverview(project, snapshot, artifactCount, cycle),
           failures: snapshot.stages.filter(stage => stage.lastError !== null)
             .map(stage => ({stage: stage.stage, status: stage.status, runId: stage.activeRunId, error: stage.lastError})),
           limitations: ['本次查询的持久状态；多次读取不是原子快照，项目状态不代表运行或工件检查通过。']});
@@ -237,12 +245,14 @@ export function createResearchTools(input: {
         return artifactListResult.parse({total, offset,
           nextOffset: offset + limit < total ? offset + limit : null, artifacts: items.map(artifactSummary)});
       }
-      const {artifactId, markdownOffset = 0, markdownLimit = maxInlineChars, claimsOffset = 0, claimsLimit = 40} = request;
+      const {artifactId, expectedVersion, markdownOffset = 0, markdownLimit = maxInlineChars, claimsOffset = 0, claimsLimit = 40} = request;
       const artifact = await invoke<ResearchArtifact>('research.artifacts.get', { id: artifactId });
-      if (artifact.projectId !== projectId) throw new Error('research_artifact_project_mismatch');
+      if (artifact.projectId !== projectId || artifact.id !== artifactId) throw new Error('research_artifact_project_mismatch');
       if (artifact.kind === 'manuscript') {
-        const {snapshot} = researchArtifactInspectResultSchema.parse(await invoke('research.artifacts.inspect',
-          {projectId, artifactId, expectedVersion: null}));
+        const {snapshot, status} = researchArtifactInspectResultSchema.parse(await invoke('research.artifacts.inspect',
+          {projectId, artifactId, expectedVersion: expectedVersion ?? null}));
+        if (status !== 'current') throw new Error(artifactReadStale);
+        assertPageVersion(expectedVersion, snapshot.version);
         if (snapshot.artifact.projectId !== projectId || snapshot.artifact.id !== artifactId) throw new Error('research_artifact_project_mismatch');
         assertPageOffset(markdownOffset, 0, 'research_artifact_markdown_offset_out_of_range');
         assertPageOffset(claimsOffset, snapshot.claims.length, 'research_artifact_claims_offset_out_of_range');
@@ -253,10 +263,14 @@ export function createResearchTools(input: {
           claims: snapshot.claims.slice(claimsOffset, claimsOffset + claimsLimit)});
       }
       const content = await invoke<ResearchArtifactContent | null>('research.artifacts.content', { projectId, artifactId });
+      // The ordinary artifact page contract hashes the exact bytes returned by the
+      // existing content capability; manuscript pages use the inspector's pinned bundle.
+      const version = createHash('sha256').update(JSON.stringify({artifact: artifactSummary(artifact), content})).digest('hex');
+      assertPageVersion(expectedVersion, version);
       assertPageOffset(markdownOffset, content?.output.markdown.length ?? 0, 'research_artifact_markdown_offset_out_of_range');
       assertPageOffset(claimsOffset, content?.output.claims.length ?? 0, 'research_artifact_claims_offset_out_of_range');
       if (content === null) {
-        return artifactReadResult.parse({ artifact: artifactSummary(artifact), hasContent: false, note: '该产物没有结构化内容，请直接读取工作目录文件。' });
+        return artifactReadResult.parse({ artifact: artifactSummary(artifact), version, hasContent: false, note: '该产物没有结构化内容，请直接读取工作目录文件。' });
       }
       const {markdown} = content.output;
       if (splitsSurrogatePair(markdown, markdownOffset)) throw new Error('research_artifact_markdown_offset_splits_code_point');
@@ -265,6 +279,7 @@ export function createResearchTools(input: {
       if (end === markdownOffset && end < markdown.length) throw new Error('research_artifact_markdown_limit_splits_code_point');
       return artifactReadResult.parse({
         artifact: artifactSummary(artifact),
+        version,
         hasContent: true,
         title: content.output.title,
         verdict: content.output.verdict,
@@ -283,7 +298,7 @@ export function createResearchTools(input: {
     }, {
       name: 'artifact_read',
       metadata: toolDiscovery('stage', ['artifacts'], {produces: ['artifact.artifactId', 'artifact.version', 'writing.contextId']}),
-      description: 'view=list 分页列出当前项目实时工件摘要；view=get 用 artifactId 读取已保存产物。普通产物分别分页 markdown/claims；稿件返回章节、version 和完整 Claim 内容页。writingContexts 是成稿时的候选依据，用稿件 ID 和 contextId 调 research_inspect_writing 复核。沿各自 next 偏移续读，版本变化则重读。',
+      description: 'view=list 分页列出当前项目实时工件摘要；view=get 用 artifactId 读取已保存产物。普通产物分别分页 markdown/claims；稿件返回章节、version 和完整 Claim 内容页。writingContexts 是成稿时的候选依据，用稿件 ID 和 contextId 调 research_inspect_writing 复核。续读沿各自 next 偏移并传本工具的 version 为 expectedVersion；版本变化必须从第 0 页重读。分页版本不能代替审批回执。',
       schema: artifactReadRequestSchema
     })),
     inspectEvidenceResult.bind(tool(async request => {
@@ -349,6 +364,12 @@ function artifactSummary(artifact: ResearchArtifact) {
   };
 }
 
+const artifactReadStale = 'research_artifact_page_stale: artifact changed; discard previous pages and restart both offsets at 0';
+
+function assertPageVersion(expectedVersion: string | undefined, version: string): void {
+  if (expectedVersion !== undefined && expectedVersion !== version) throw new Error(artifactReadStale);
+}
+
 function assertPageOffset(offset: number, total: number, errorCode: string): void {
   if (offset > total) throw new Error(errorCode);
 }
@@ -360,8 +381,10 @@ function summarizeRun(run: ResearchStageRun) {
   });
 }
 
-function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowSnapshot, artifactCount: number) {
+function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowSnapshot, artifactCount: number,
+  cycle?: z.infer<typeof researchReviewCycleSchema> | null) {
   const current = snapshot.stages.find((entry) => entry.stage === snapshot.currentStage);
+  const next = workflowGuidance(snapshot, cycle).nextActions[0];
   return overviewResult.parse({
     project: {
       id: project.id, title: project.title, goal: project.description, language: project.language,
@@ -376,8 +399,8 @@ function summarizeOverview(project: ResearchProject, snapshot: ResearchWorkflowS
     lastEvent: snapshot.lastEvent,
     stages: snapshot.stages.map((entry) => ({ stage: entry.stage, status: entry.status, artifacts: entry.artifactIds.length })),
     artifactCount,
-    nextAction: workflowGuidance(snapshot).nextActions[0]?.instruction ??
-      (snapshot.projectStatus === 'completed' ? '项目已完成。' : '先核对当前阶段与人工闸门。')
+    nextAction: next?.instruction ?? (snapshot.projectStatus === 'completed' ? '项目已完成。' : '先核对当前阶段与人工闸门。'),
+    ...(next && {nextActionActor: next.actor, nextActionSubjectIds: next.subjectIds})
   });
 }
 

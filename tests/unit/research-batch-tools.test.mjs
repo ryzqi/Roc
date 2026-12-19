@@ -76,7 +76,8 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
     }
   });
   const status = await real.get('research_literature_status').invoke({metadataImport: {requestId: 'request'}, processing: {offset: 1, limit: 1}});
-  const first = await real.get('artifact_read').invoke(artifactRequest('notes', {markdownOffset: 2, markdownLimit: 3, claimsLimit: 2}));
+  const base = await real.get('artifact_read').invoke(artifactRequest('notes', {markdownLimit: 2}));
+  const first = await real.get('artifact_read').invoke(artifactRequest('notes', {expectedVersion: base.version, markdownOffset: 2, markdownLimit: 3, claimsLimit: 2}));
   const wiki = await real.get('wiki_read').invoke({view: 'section', pageId: 'wiki', sectionId: 'section', expectedRevision: 7, offset: 100, maxChars: 200});
   assert.equal(status.metadataImport.status, 'completed');
   assert.equal(status.indexing[0].status, 'blocked');
@@ -86,13 +87,14 @@ test('dispatches through actual consolidated literature, artifact and Wiki tools
   assert.equal(first.nextMarkdownOffset, 4);
   assert.deepEqual(wiki, {view: 'section', data: section()});
   assert.deepEqual(real.calls.map(value => value.name), ['research.library.getImportOperation',
-    'research.library.listAcquisition', 'research.artifacts.get', 'research.artifacts.content', 'research.wiki.section']);
+    'research.library.listAcquisition', 'research.artifacts.get', 'research.artifacts.content',
+    'research.artifacts.get', 'research.artifacts.content', 'research.wiki.section']);
   assert.deepEqual(real.calls[1].request, {projectId: 'project', destination: 'current_project', operationId: 'batch', offset: 1, limit: 1});
   assert.equal(real.calls[0].context.runId, 'run');
   assert.equal(real.calls[0].context.owner, 'thread:thread');
   assert.equal(real.calls.at(-1).request.projectId, 'project');
   assert.equal(real.calls.at(-1).signal, real.controller.signal);
-  const next = await real.get('artifact_read').invoke(artifactRequest('notes', {markdownOffset: first.nextMarkdownOffset}));
+  const next = await real.get('artifact_read').invoke(artifactRequest('notes', {markdownOffset: first.nextMarkdownOffset, expectedVersion: first.version}));
   assert.equal(next.markdown, '🧪ghij');
   assert.equal(next.nextMarkdownOffset, null);
 });
@@ -279,7 +281,7 @@ test('declared output metadata and trusted handle decoders describe only valid c
   assert.ok(branches.every(branch => branch.type === 'object' && branch.additionalProperties === false));
   const contract = api.readToolResultContract(reader);
   assert.ok(contract);
-  assert.deepEqual(contract.decodeHandles(JSON.stringify(result)), [], 'get consumes the known ID; only list produces new IDs');
+  assert.deepEqual(contract.decodeHandles(JSON.stringify(result)), ['artifact.version'], 'a get page returns a version, not a newly discovered artifact ID');
   const list = await reader.invoke({view: 'list'});
   assert.deepEqual(contract.decodeHandles(JSON.stringify(list)), ['artifact.artifactId']);
   assert.deepEqual(contract.decodeHandles('{bad json'), []);
@@ -296,10 +298,10 @@ test('output limits preserve exact UTF-16 pages without splitting scientific sou
   assert.equal(first.nextMarkdownOffset, 1);
   assert.equal(first.markdownChars, markdown.length);
   assert.equal(Buffer.byteLength(first.markdown), 3);
-  const next = await reader.invoke(artifactRequest('large', {markdownOffset: first.nextMarkdownOffset, markdownLimit: 2}));
+  const next = await reader.invoke(artifactRequest('large', {markdownOffset: first.nextMarkdownOffset, expectedVersion: first.version, markdownLimit: 2}));
   assert.equal(next.markdown, '🧪');
   assert.equal(Buffer.byteLength(next.markdown), 4);
-  await assert.rejects(reader.invoke(artifactRequest('large', {markdownOffset: 2})), /offset_splits_code_point/);
+  await assert.rejects(reader.invoke(artifactRequest('large', {markdownOffset: 2, expectedVersion: first.version})), /offset_splits_code_point/);
   const bounded = await reader.invoke(artifactRequest('large'));
   assert.ok(bounded.markdown.length <= 12000);
   assert.notEqual(bounded.nextMarkdownOffset, null, 'a page never claims the whole source was returned');
@@ -349,7 +351,7 @@ test('runtime binding rejects duplicate identities and never exposes an unbound 
   const real = realTools(() => assert.fail('binding checks do not dispatch'));
   const reader = real.get('artifact_read');
   const policy = api.createEffectiveToolPolicy(manifest(), 'main', 'run', {initialGroup: 'project'});
-  assert.throws(() => policy.bindRuntimeTools([reader, reader]), /tool_group_runtime_name_collision:artifact_read/);
+  assert.throws(() => policy.bindRuntimeTools([reader, reader]), /tool_catalog_runtime_name_collision:artifact_read/);
   policy.bindRuntimeTools([]);
   assert.deepEqual([...policy.selectModelTools([])], []);
 });

@@ -4,6 +4,8 @@ import { researchExperimentExecutionSchema, researchExperimentPathSchema } from 
 import { researchFigurePublicationSchema, researchFigureRunSchema } from './research-figures';
 import { researchExportExecutionSchema } from './research-exports';
 
+export const researchProductionPreviewMaxBytes = 4 * 1024 * 1024;
+
 export const researchProductionInputRequestSchema = z.object({ projectId: z.string().min(1), artifactId: z.string().min(1) }).strict();
 export const researchProductionInputFileSchema = z.object({
   area: z.enum(['input', 'output', 'log', 'bundle']), path: researchExperimentPathSchema,

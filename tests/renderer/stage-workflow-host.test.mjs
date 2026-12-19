@@ -12,7 +12,7 @@ import {ideaCanvasContentFixture,ideaPlanBodyFixture} from '../unit/fixtures/res
 const outputRoot=resolve(process.env.ROC_STAGE_HOST_ARTIFACTS??'.planning/2026-12-17-roc-tools-v2/artifacts/continue-stage-ui1');
 let output;
 let api,db,agentDb,repository,tasks,runtime,app,page,windowId,bridge,draftProject,draftArtifact,draft;
-let active={},generation=0;
+let active={},generation=0,releaseStage;
 const calls=[],models=[],errors=[],checks=[];
 const methods=['getWorkflow','listStageRuns','startStageRun','cancelStageRun','getGateReviewContext','transitionWorkflow',
   'listResearchProposals','getResearchProposal','rejectResearchProposal','submitResearchProposal'];
@@ -32,13 +32,24 @@ before(async()=>{
   const executor={async prepare(){return {providerId:'fixture',modelId:'fixture',async execute(input){
     models.push({runId:input.run.id,instruction:input.run.instruction,tools:input.tools.map(tool=>tool.name)});
     await readRequiredInputs(input);
+    if (active.deferCompletion) {
+      active.deferCompletion = false;
+      await new Promise((resolve,reject)=>{
+        releaseStage=resolve;
+        if(input.signal.aborted)reject(input.signal.reason);
+        else input.signal.addEventListener('abort',()=>reject(input.signal.reason),{once:true});
+      });
+    }
     if(input.run.instruction==='等待取消')await new Promise((_,reject)=>{
       if(input.signal.aborted)reject(input.signal.reason);else input.signal.addEventListener('abort',()=>reject(input.signal.reason),{once:true});
     });
     return {modelVersion:'fixture',output:{title:'人工宿主检索策略',markdown:'可审核的真实阶段产物',claims:[],sections:[],verdict:'uncertain',
       searchPlan:researchSearchPlanFixture(input.run.instruction)}};
   }};}};
-  runtime=new api.ResearchStageRuntime(repository,{invoke:invokeCapability},executor,gate,{cancelOwned:async()=>{}});
+  runtime=new api.ResearchStageRuntime(repository,{invoke:invokeCapability},executor,gate,{cancelOwned:async()=>{}},(taskId,projectId)=>{
+    if (!page || page.isClosed() || active.muteStageUpdates) return;
+    void page.evaluate(event=>window.publishTaskUpdate(event),{taskId,projectId}).catch(error=>errors.push(error.message));
+  });
   runtime.attachTaskController(new api.ResearchTaskController(tasks,{stages:runtime,cancelChat:async()=>assert.fail('no Agent parent'),cancelJob:async()=>assert.fail('no job')}));
   api.registerResearchRunCapabilities(context,repository.runs,runtime,repository.reviews,new api.ExecutionGrantBroker(agentDb));
   api.registerResearchArtifactInspectorCapability(context,repository);
@@ -66,7 +77,10 @@ before(async()=>{
     import {ResearchProposalPicker} from './src/renderer/artifacts/ResearchProposalPicker';
     import {ArtifactEditorBoundary} from './src/renderer/artifacts/artifact-editor-guard';
     import {requestNavigation} from './src/renderer/app/navigation-guard';
-    const client={api:{research:Object.fromEntries(${JSON.stringify(methods)}.map(method=>[method,input=>window.callMain(method,input)]))}};
+    const listeners=new Set();
+    window.publishTaskUpdate=event=>{for(const listener of listeners)listener(event);};
+    const client={api:{research:{...Object.fromEntries(${JSON.stringify(methods)}.map(method=>[method,input=>window.callMain(method,input)])),
+      onTaskUpdated:listener=>{listeners.add(listener);return()=>listeners.delete(listener);}}}};
     const root=createRoot(document.getElementById('root'));let generation=0;
     window.mount=(kind,props)=>{window.opened=[];window.picked=[];window.navigations=0;flushSync(()=>root.render(
       <MotionConfig reducedMotion="user"><LazyMotion features={domAnimation} strict>
@@ -115,7 +129,8 @@ test('blank and missing-sender starts do not write, and read-only projects expos
 });
 test('lost start receipt retries the same request once; manual whole-stage gate rejects stale and missing identity',async()=>{
   const project=createProject('阶段重试和审核');await scene('stage',{projectId:project.id,writable:true});
-  await fillStage('原始研究问题不会被助手覆盖');active.loseReply='startStageRun';await page.getByTestId('host-stage-start').click();
+  await fillStage('原始研究问题不会被助手覆盖');active.loseReply='startStageRun';active.muteStageUpdates=true;
+  await page.getByTestId('host-stage-start').click();
   await expect(page.getByRole('alert')).toContainText('丢失回执');await runtime.waitForIdle();assert.equal(countRuns(project.id),1);
   await page.getByTestId('host-stage-start').click();await page.getByTestId('host-stage-review-read').waitFor();
   const starts=calls.filter(call=>call.method==='startStageRun');assert.equal(starts.length,2);assert.deepEqual(starts[0].input,starts[1].input);
@@ -128,6 +143,37 @@ test('lost start receipt retries the same request once; manual whole-stage gate 
   active.noSender=false;await page.getByTestId('host-stage-approve').click();await expect(page.getByTestId('host-stage-current')).not.toContainText('发现');
   assert.equal(repository.getWorkflow(project.id).currentStage,'retrieval');await capture('start-retry-exact-gate');
 });
+test('real task updates reveal the gate without refresh, and a rejected run can rerun the identical instruction',async()=>{
+  const project=createProject('阶段自动跟进');await scene('stage',{projectId:project.id,writable:true});
+  await fillStage('同一个研究目标全文保留');
+  const reads=()=>calls.filter(item=>['getWorkflow','listStageRuns'].includes(item.method)).length;
+  const previousReads=reads();
+  await page.evaluate(async()=>{
+    window.publishTaskUpdate({projectId:'another-project',taskId:'unrelated'});
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  });
+  assert.equal(reads(),previousReads,'foreign project update must not invalidate the visible stage');
+  releaseStage=undefined;active.deferCompletion=true;
+  await page.getByTestId('host-stage-start').click();await page.getByTestId('host-stage-running').waitFor();
+  await expect.poll(()=>typeof releaseStage).toBe('function');
+  releaseStage();await runtime.waitForIdle();
+  await expect(page.getByTestId('host-stage-running')).toHaveCount(0);
+  await page.getByTestId('host-stage-review-read').click();await page.getByTestId('host-stage-search-plan').waitFor();
+  await page.getByTestId('host-stage-history').locator('summary').first().click();
+  await expect(page.getByTestId('host-stage-handoff-facts')).toContainText('冻结输入工件 0 项');
+  await expect(page.getByTestId('host-stage-handoff-facts')).toContainText('成果 1 项');
+  await page.getByTestId('host-stage-reject').click();await expect(page.getByTestId('host-stage-start')).toBeEnabled();
+  assert.equal(repository.getWorkflow(project.id).currentStage,'discovery');
+  await expect(page.getByTestId('host-stage-instruction')).toHaveValue('同一个研究目标全文保留');
+  await page.getByTestId('host-stage-start').click();await page.getByTestId('host-stage-review-read').waitFor();
+  const started=calls.filter(call=>call.method==='startStageRun');
+  assert.equal(started.length,2);
+  assert.equal(started[0].input.instruction,started[1].input.instruction);
+  assert.notEqual(started[0].input.requestId,started[1].input.requestId);
+  assert.equal(countRuns(project.id),2);
+  await capture('live-stage-followthrough-and-rerun');
+});
+
 test('stop awaits a real executing role and recovery reads its retained task without executing again',async()=>{
   const project=createProject('停止和恢复');await scene('stage',{projectId:project.id,writable:true});await fillStage('等待取消');
   await page.getByTestId('host-stage-start').click();await page.getByTestId('host-stage-cancel').waitFor();
