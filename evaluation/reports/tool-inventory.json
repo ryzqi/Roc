@@ -4351,6 +4351,10 @@
             "maximum": 9007199254740991,
             "type": "integer"
           },
+          "expectedVersion": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
           "maxChars": {
             "maximum": 6000,
             "minimum": 100,
@@ -4397,7 +4401,7 @@
       "name": "wiki_read",
       "outputContract": {
         "localDecoderBound": true,
-        "schemaHash": "a3e6fec12afa1fbfe587fc1515359560b9adbe79dc22484d2dc012e237695791",
+        "schemaHash": "c233d35206c7e7c6dd965a0ca54ee19616dc45b13dda9be401ef4cb6988b8451",
         "source": "runtime.metadata.outputSchema",
         "status": "declared"
       },
@@ -4409,7 +4413,7 @@
         "task/full"
       ],
       "registrationSource": "src/main/plugins/agent/research-tools.ts",
-      "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa",
+      "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce",
       "source": "builtin"
     },
     {
@@ -6119,7 +6123,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -7936,7 +7940,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -8457,7 +8461,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -9822,7 +9826,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -11747,7 +11751,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -12295,7 +12299,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -15668,7 +15672,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -17485,7 +17489,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -18006,7 +18010,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -19221,7 +19225,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -21146,7 +21150,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,
@@ -21694,7 +21698,7 @@
               "modelVisible": false,
               "name": "wiki_read",
               "registered": true,
-              "schemaHash": "6365fba1f418a3fa364848d0ae68cc0e71f64131152860b0c78cd0836a8669fa"
+              "schemaHash": "a7265e6cadf87bd8e65ad02e2388481d555e17260f407ed800208c45024952ce"
             },
             {
               "authorized": true,

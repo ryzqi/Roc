@@ -37,6 +37,7 @@ export function researchTaskReasonLabel(reason: string | null): string | null {
   if (reason === 'research_stage_production_input_unavailable') return '这个阶段无法读取所选的实验或图稿材料。请先核对材料回执并选择可读取的成果。';
   if (reason === 'research_stage_input_content_unavailable') return '必读的前序成果没有可用正文或主张。请补齐原成果并重新批准。';
   if (reason === 'research_stage_inputs_unread') return 'Agent 没有完成必读材料的读取，本次成果未提交。请检查上游材料后重试。';
+  if (reason === 'research_writing_submit_basis_stale') return '提交前无法再次确认引用的论文、索引或 Wiki 来源。正文未保存；请核对原文后重新启动本阶段。';
   // Machine codes remain available in diagnostics without becoming the user explanation.
   return reason !== null && /^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/u.test(reason) ? null : reason;
 }

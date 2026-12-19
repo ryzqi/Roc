@@ -42,10 +42,11 @@ async function setup() {
       inputTokens: 16000, batchTokens: 8000}, invoke: async () => {throw new Error('no inference in a dependency read');}};
   }, () => stamp, {pollMs: 60000});
   f.wiki = f.repository.wiki;
-  f.wiki.configureKnowledge({
-    state: (projectId, documentId) => f.service.wikiKnowledgeState(projectId, documentId),
-    read: (projectId, ref, signal) => f.service.readPaperCard({...ref, projectId}, signal)
+  f.readPaperKnowledge = (projectId, ref, signal) => f.service.readPaperCard({...ref, projectId}, signal);
+  f.useWikiRead = (read = f.readPaperKnowledge) => f.wiki.configureKnowledge({
+    state: (projectId, documentId) => f.service.wikiKnowledgeState(projectId, documentId), read
   });
+  f.useWikiRead();
   f.switchModel = () => {stamp = 'selected-model/2'; revision = 'handle-revision/2';};
   f.switchPrompt = () => {stamp = 'selected-prompt/2'; prompt = 'prompt/2';};
   f.unavailable = () => {stamp = 'selected-unavailable'; unavailable = true;};
@@ -144,6 +145,77 @@ test('republication changes the digest while preserving old assistant/human pros
       ...input(f, current, human.id, 'Overwrite').section, paperKnowledgeSources: current.current.sections[0].paperKnowledgeSources
     }}, 'assistant'), /human_section_protected/);
   } finally {await f.finish();}
+});
+
+async function mixedGenerations(f) {
+  const retired = await f.publishKnowledge();
+  const page = await f.createPage(retired);
+  await f.wiki.saveCurrent(input(f, page, 'older', 'Assistant interpretation from the previous publication.'), 'assistant');
+  const active = await f.publishKnowledge(f.ir, f.project.id, true);
+  await f.wiki.idle();
+  const mixed = await f.wiki.readCurrent(f.project.id, page.page.id);
+  const section = id => mixed.current.sections.find(item => item.id === id);
+  assert.equal(section(`knowledge:${f.document.id}`).status, 'current');
+  assert.deepEqual(section(`knowledge:${f.document.id}`).paperKnowledgeSources, [source(f, active)]);
+  assert.equal(section('older').status, 'stale');
+  assert.deepEqual(section('older').paperKnowledgeSources, [source(f, retired)]);
+  const registry = new api.CapabilityRegistry();
+  for (const descriptor of api.researchWikiCapabilities) registry.declare('research', descriptor);
+  api.registerResearchWikiCapabilities({pluginId: 'research', capabilities: registry}, f.wiki, f.repository.paperCards);
+  const adapter = api.createPluginCapabilityAdapter({invokeCapability: (...args) => registry.invoke(...args)});
+  const read = async () => {
+    const result = await adapter.invoke('research.readWiki', [{projectId: f.project.id, pageId: page.page.id}], 42);
+    assert.equal(result.ok, true);
+    return result.data;
+  };
+  return {active, retired, mixed, read};
+}
+
+test('unreadable retired publication never hides the current paper material in Wiki IPC', async () => {
+  const f = await setup();
+  try {
+    const {active, retired, mixed, read} = await mixedGenerations(f), attempted = [];
+    f.useWikiRead((projectId, ref, signal) => {
+      attempted.push(ref.generationId);
+      if (ref.generationId === retired.id) throw new Error('fixture_historical_publication_unavailable');
+      return f.readPaperKnowledge(projectId, ref, signal);
+    });
+    const result = await read();
+    assert.deepEqual(attempted, [active.id, retired.id]);
+    assert.deepEqual(result.current, mixed.current, 'current source and stale interpretation both retain their exact publication');
+    assert.equal(result.basisDigest, mixed.basisDigest);
+    assert.deepEqual(result.lint, mixed.lint);
+  } finally {await f.finish();}
+});
+
+test('Wiki IPC does not reuse a verified generation when the model changes during a later paper read', async () => {
+  const f = await setup(), entered = Promise.withResolvers(), release = Promise.withResolvers();
+  let pending;
+  try {
+    const {retired, mixed, read} = await mixedGenerations(f);
+    f.useWikiRead(async (projectId, ref, signal) => {
+      const result = await f.readPaperKnowledge(projectId, ref, signal);
+      if (ref.generationId === retired.id) {
+        assert.equal(result.publishedJob.publication, 'retired');
+        entered.resolve(); await release.promise;
+      }
+      return result;
+    });
+    pending = read();
+    await Promise.race([entered.promise, pending.then(() => {throw new Error('retired read did not hold the response');})]);
+    f.switchModel();
+    release.resolve();
+    const result = await pending;
+    assert.equal(result.page.revision, mixed.page.revision, 'no Wiki rewrite or worker invalidation is needed');
+    assert.notEqual(result.basisDigest, mixed.basisDigest);
+    assert.ok(result.current.sections.every(section => section.status === 'stale'));
+    assert.deepEqual(f.wiki.revision(f.project.id, mixed.page.id, mixed.page.revision).sections.map(section => section.body),
+      mixed.current.sections.map(section => section.body));
+  } finally {
+    release.resolve();
+    await pending?.catch(() => {});
+    await f.finish();
+  }
 });
 
 test('explicit alias revisions invalidate only the owning project and retain the old dictionary/result snapshots', async () => {

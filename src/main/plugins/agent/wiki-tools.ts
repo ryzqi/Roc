@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {tool} from 'langchain';
 import {z} from 'zod';
 import type {StructuredToolInterface} from '@langchain/core/tools';
@@ -16,23 +17,26 @@ export const WIKI_TOOL_DESCRIPTORS: readonly ResearchToolDescriptor[] = [
     executionScopes: ['main', 'subagent'] as ResearchToolDescriptor['executionScopes']}))
 ];
 const id = z.string().trim().min(1).max(300);
-const pageSchema = z.object({pageId: id, offset: z.number().int().min(0).max(100).default(0)}).strict();
+const pageVersion = z.string().regex(/^[a-f0-9]{64}$/u);
+const pageSchema = z.object({view: z.literal('page'), pageId: id, offset: z.number().int().min(0).max(100).default(0),
+  expectedVersion: pageVersion.optional()}).strict().refine(request => request.offset === 0 || request.expectedVersion !== undefined,
+  {path: ['expectedVersion'], message: 'research_wiki_page_version_required: use the version from the first page.'});
 const sectionSchema = wikiSectionReadSchema.omit({projectId: true});
 const relationsRequestSchema = z.object({view: z.literal('relations'), pageId: id}).strict();
 const followRequestSchema = z.object({view: z.literal('follow'), pageId: id,
   expectedRevision: z.number().int().positive(), targetPageId: id}).strict();
 const contentRequestSchema = z.discriminatedUnion('view', [
-  pageSchema.extend({view: z.literal('page')}), sectionSchema.extend({view: z.literal('section')}),
+  pageSchema, sectionSchema.extend({view: z.literal('section')}),
   relationsRequestSchema, followRequestSchema
 ]);
 const contentToolSchema = z.object({
   view: z.enum(['page', 'section', 'relations', 'follow']), pageId: id,
-  offset: z.number().int().nonnegative().optional(),
+  offset: z.number().int().nonnegative().optional(), expectedVersion: pageVersion.optional(),
   sectionId: sectionSchema.shape.sectionId.optional(), expectedRevision: sectionSchema.shape.expectedRevision.optional(),
   maxChars: sectionSchema.shape.maxChars.unwrap().optional(), targetPageId: id.optional()
 }).strict().pipe(contentRequestSchema);
 const pageResultSchema = wikiPageSchema.pick({page: true, basisDigest: true, paperJob: true, sources: true, lint: true, links: true}).extend({
-  derived: z.literal(true), scientificReview: z.string(), sections: z.array(wikiSectionSchema.omit({dependencies: true})),
+  derived: z.literal(true), version: pageVersion, scientificReview: z.string(), sections: z.array(wikiSectionSchema.omit({dependencies: true})),
   nextOffset: z.number().int().nonnegative().nullable(), sourcesTruncated: z.boolean(), lintTruncated: z.boolean(), fallback: z.string()
 }).strict();
 const relationsResultSchema = z.strictObject({relations: wikiRelationProjectionsSchema, scientificApproval: z.literal('unreviewed')});
@@ -133,14 +137,23 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
     return scienceResult.parse({...result, supportStatus: 'requires_validation',
       nextStep: '使用命中的documentId检索原始科学对象，再通过read_evidence_context(view=scientific)及research_validate_scientific_evidence核查；来源有效不等于科学确认。'});
   };
-  const projectPage = (page: WikiPage, offset: number, trackRead = true) => {
+  const projectPage = (page: WikiPage, offset: number, trackRead = true, expectedVersion?: string) => {
     if (page.page.projectId !== input.projectId) throw new Error('research_wiki_tool_project_mismatch');
-    const key = `${page.page.id}:${page.page.revision}:${offset}`;
+    // Hash material visible in any page, including source or stale-status
+    // changes that do not save a new prose revision.
+    const version = createHash('sha256').update(JSON.stringify({
+      page: page.page, basisDigest: page.basisDigest, current: page.current,
+      paperJob: page.paperJob, sources: page.sources, lint: page.lint, links: page.links
+    })).digest('hex');
+    if (expectedVersion !== undefined && expectedVersion !== version) {
+      throw new Error('research_wiki_page_version_changed: discard old pages and restart at offset 0.');
+    }
+    const key = `${page.page.id}:${version}:${offset}`;
     if (trackRead && visited.has(key)) throw new Error('wiki_page_already_read: use the prior result or another section offset');
     if (trackRead) visited.add(key);
     const sections = page.current?.sections.slice(offset, offset + 3) ?? [];
     const evidenceIds = new Set(sections.flatMap(section => section.evidenceIds));
-    return pageResult.parse({derived: true, scientificReview: 'Wiki 草稿不代表人工科学审核；事实必须引用下列原始 evidenceId，并核查原文。',
+    return pageResult.parse({derived: true, version, scientificReview: 'Wiki 草稿不代表人工科学审核；事实必须引用下列原始 evidenceId，并核查原文。',
       page: page.page, basisDigest: page.basisDigest, paperJob: page.paperJob,
       sections: sections.map(({dependencies: _dependencies, ...section}) => ({...section, body: clip(section.body, 1200),
         evidenceIds: section.evidenceIds.slice(0, 10), claimIds: section.claimIds.slice(0, 10), links: section.links.slice(0, 10)})),
@@ -174,8 +187,12 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       description: 'kind=page 搜索当前项目 Wiki 标题和章节，派生内容仅供导航；entity/fact/relation 检索已发布科研事实，保留原始定位、条件和单位。使用相同筛选、basisDigest 和 nextOffset 续读；命中不是人工科学确认。',
       schema: scienceToolSchema})),
     contentResult.bind(tool(async request => {
-      if (request.view === 'page') return contentResult.parse({view: request.view,
-        data: projectPage(await invoke<WikiPage>('read', {pageId: request.pageId}), request.offset, false)});
+      if (request.view === 'page') {
+        const page = await invoke<WikiPage>('read', {pageId: request.pageId});
+        if (page.page.id !== request.pageId) throw new Error('research_wiki_tool_binding_mismatch');
+        return contentResult.parse({view: request.view,
+          data: projectPage(page, request.offset, false, request.expectedVersion)});
+      }
       if (request.view === 'section') {
         const {view, ...fields} = request;
         return contentResult.parse({view, data: await readSection(fields)});
@@ -185,7 +202,7 @@ export function createWikiTools(input: {projectId: string; signal: AbortSignal; 
       const {view, ...fields} = request;
       return contentResult.parse({view, data: projectPage(await invoke<WikiPage>('follow', fields), 0)});
     }, {name: 'wiki_read',
-      description: 'view=page 每页预览3节，offset 是章节索引；section 用 sectionId/expectedRevision 分页读准确修订，offset 是字符位置；relations 读未审核关系；follow 用原页 expectedRevision/targetPageId 沿真实链接跳转。各分支严格独立；引文回到原始来源。',
+      description: 'view=page 每页预览3节，offset 是章节索引；续读传 expectedVersion=上一页的 version，版本变化时从第一页重读。section 用 sectionId/expectedRevision 分页读准确修订，offset 是字符位置；relations 读未审核关系；follow 用原页 expectedRevision/targetPageId 沿真实链接跳转。各分支严格独立；引文回到原始来源。',
       schema: contentToolSchema}))
   ];
 }

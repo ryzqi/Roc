@@ -2,7 +2,7 @@ import {Tiktoken} from 'js-tiktoken/lite';
 import ranks from 'js-tiktoken/ranks/cl100k_base';
 import {paperHeading} from './paper-ir';
 
-export const knowledgeChunkVersion = 'roc-paper-cl100k-3';
+export const knowledgeChunkVersion = 'roc-paper-cl100k-4';
 export const knowledgeChunkTokens = 512;
 let tokenizer: Tiktoken | undefined;
 export function chunkTokenCount(text: string): number {
@@ -13,20 +13,25 @@ export type TextSpan = {start: number; end: number; section: string | null};
 
 /** Exact UTF-16 spans. Paragraph/heading boundaries are preferred; long lines remain bounded.
  * cl100k is a reproducible indexing budget, not a promise about every provider's tokenizer. */
-export function structuredSpans(text: string, inheritedSection: string | null = null): TextSpan[] {
+export function structuredSpans(text: string, inheritedSection: string | null = null,
+  headingPolicy: 'infer' | 'preserve' = 'infer'): TextSpan[] {
   const boundaries = new Set<number>([text.length]);
   const headings = new Map<number, string>();
   const hierarchy: string[] = inheritedSection?.split(' / ') ?? [];
   const descriptors = new Map<number, {level: number; title: string}>();
-  for (const match of text.matchAll(/^([ \t]*#{1,6})[ \t]+([^\r\n]+)|\\(subsubsection|subsection|section)\{([^}]+)\}|(?:\r?\n|\r)[ \t]*(?:\r?\n|\r)/gmu)) {
+  const breaks = headingPolicy === 'infer'
+    ? /^([ \t]*#{1,6})[ \t]+([^\r\n]+)|\\(subsubsection|subsection|section)\{([^}]+)\}|(?:\r?\n|\r)[ \t]*(?:\r?\n|\r)/gmu
+    : /(?:\r?\n|\r)[ \t]*(?:\r?\n|\r)/gu;
+  for (const match of text.matchAll(breaks)) {
     if (match[1] || match[3]) {
       const level = match[1] ? match[1].trim().length : ({section: 1, subsection: 2, subsubsection: 3}[match[3]!] ?? 1);
       descriptors.set(match.index, {level, title: (match[2] ?? match[4]!).trim()});
       boundaries.add(match.index);
     } else boundaries.add(match.index + match[0].length);
   }
-  // Native PDF pages retain one original block; headings define retrieval spans only.
-  for (const match of text.matchAll(/^[^\r\n]+/gmu)) {
+  // Only unstructured content needs heading inference. A parsed section or
+  // exact content-plan range must not be relabelled from prose/list markers.
+  if (headingPolicy === 'infer') for (const match of text.matchAll(/^[^\r\n]+/gmu)) {
     const heading = paperHeading(match[0]);
     if (!heading) continue;
     descriptors.set(match.index, {level: heading.level, title: match[0].trim()});

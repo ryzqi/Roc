@@ -26,12 +26,16 @@ export function planKnowledgeSource(input: Pick<KnowledgeSourceWrite, 'id' | 'co
     const policy = chunk.semantic?.knowledgeSpans;
     if (policy?.some((span, i) => span.start >= span.end || span.end > chunk.content.length ||
         i > 0 && policy[i - 1]!.end > span.start)) throw new Error('research_paper_content_span_invalid');
+    const parsed = chunk.semantic;
+    const inheritedSection = parsed === undefined ? chunk.section ?? null : parsed.sectionPath.join(' / ') || null;
     const spans = policy === undefined
-      ? (chunk.semantic && ['table', 'formula', 'figure'].includes(chunk.semantic.blockKind) ? []
-        : structuredSpans(chunk.content, chunk.section ?? null))
-      : policy.flatMap(({start, end, section}) => structuredSpans(chunk.content.slice(start, end), section)
+      ? (parsed && ['table', 'formula', 'figure'].includes(parsed.blockKind) ? []
+        : structuredSpans(chunk.content, inheritedSection, parsed === undefined ? 'infer' : 'preserve'))
+      : policy.flatMap(({start, end, section}) => structuredSpans(chunk.content.slice(start, end), section, 'preserve')
         .map(span => ({start: start + span.start, end: start + span.end, section})));
-    const section = chunk.section ?? spans[0]?.section ?? null;
+    // Preserve the original parent's section, even when a parser-authored subrange
+    // assigns a different heading or says this range has no section at all.
+    const section = parsed === undefined ? inheritedSection ?? spans[0]?.section ?? null : inheritedSection;
     const semantic = paperChunkSchema.parse(chunk.semantic ?? {paperId: input.id,
       parseId: typeof metadata.parseId === 'string' ? metadata.parseId : null,
       sourceHash,
@@ -48,15 +52,18 @@ export function planKnowledgeSource(input: Pick<KnowledgeSourceWrite, 'id' | 'co
     parents.push({id, index, retrieval: !needsChildren && policy?.length !== 0 && Boolean(chunk.content.trim()),
       content: chunk.content, locator: chunk.locator, semantic,
       structure: chunk.content.length ? {parentId: null, start: 0, end: chunk.content.length, section} : null});
-    const {knowledgeSpans: _policy, ...childSemantic} = semantic;
+    const {knowledgeSpans: _policy, sectionIds, ...childSemantic} = semantic;
     if (needsChildren) for (const span of spans) {
       const content = chunk.content.slice(span.start, span.end);
       if (!content.trim()) continue;
       const index = childIndex++;
+      const sameSection = span.section === section;
+      const inferredRole = scientificRole(span.section);
       children.push({id: `${input.id}:chunk:${index}`, index, retrieval: true, content, locator: spanLocator(chunk.locator, span),
         structure: {parentId: id, start: span.start, end: span.end, section: span.section},
-        semantic: {...childSemantic, sectionPath: span.section?.split(' / ') ?? semantic.sectionPath,
-          semanticRole: scientificRole(span.section) === 'unknown' ? semantic.semanticRole : scientificRole(span.section)}});
+        semantic: {...childSemantic, sectionPath: sameSection ? semantic.sectionPath : span.section?.split(' / ').slice(0, 12) ?? [],
+          ...(sameSection && sectionIds !== undefined ? {sectionIds} : {}),
+          semanticRole: sameSection || (parsed === undefined && inferredRole === 'unknown') ? semantic.semanticRole : inferredRole}});
     }
   }
   // Preserve original parent IDs for annotation and historical evidence; only children are retrieved.

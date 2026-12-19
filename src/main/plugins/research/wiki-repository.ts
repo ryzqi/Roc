@@ -16,7 +16,8 @@ import {ResearchWikiSearch, type WikiSearchOptions} from './wiki-search';
 import {ResearchWikiSourceIdentity} from './wiki-source-identity';
 import type {ResearchEmbeddingService} from './embedding-service';
 import type {ResearchProcessingObserver, ResearchProcessingTrace} from './processing-trace';
-import {wikiPaperKnowledgeDigest, type WikiPaperKnowledgeProvider} from './wiki-paper-knowledge';
+import {readWikiPaperKnowledgeProofs, wikiPaperKnowledgeDigest, wikiVerifiedPaperKnowledgeState,
+  type WikiPaperKnowledgeProvider, type WikiPaperKnowledgeReadProofs} from './wiki-paper-knowledge';
 import {paperCardKnowledgeSchema} from '../../../shared/schemas/research-paper-card-knowledge';
 import {assertScientificWikiSection, type ScientificWikiBasis} from './wiki-scientific-synthesis';
 import {scientificTopicSections, scientificComparisonSections} from './wiki-scientific-pages';
@@ -372,7 +373,7 @@ export class ResearchWikiRepository {
     return this.read(request.projectId, id);
   }
 
-  read(projectId: string, pageId: string, verifiedKnowledge?: ReadonlyMap<string, string | null>): WikiPage {
+  read(projectId: string, pageId: string, verifiedKnowledge?: WikiPaperKnowledgeReadProofs): WikiPage {
     return this.db.transaction(() => {
       const pendingImports = this.reconcileSourcePages(projectId);
       const row = this.row(projectId, pageId), current = row.revision === 0 ? null : this.revision(projectId, row.id, row.revision);
@@ -381,19 +382,27 @@ export class ResearchWikiRepository {
         message: `合并后超出页面容量，${pendingImports.get(row.id)} 个历史章节仍保存在原来源页的历史修订中。`});
       const sections = current?.sections.map(section => ({...section})) ?? [];
       const dependencyStates = new Map<string, string | null>();
+      const paperKnowledgeStates = new Map<string, ReturnType<typeof wikiVerifiedPaperKnowledgeState>>();
       for (const section of sections) {
         if (section.evidenceIds.length === 0) lint.push({code: 'uncited', sectionId: section.id, message: section.paperKnowledgeSources?.length
           ? '结构化科研知识是来源校验后的未审核抽取；请回到原始 PDF 核查科学支持。' : section.paperSources?.length
           ? '论文卡片是未审核派生理解；请回到原文并捕获 Evidence 后核查科学支持。' : '此章节没有原始证据引用；不能据此确认科学支持。'});
         for (const dep of section.dependencies) {
           const key = `${dep.kind}:${dep.id}`;
-          if (!dependencyStates.has(key)) dependencyStates.set(key, dep.kind === 'paper_knowledge' && verifiedKnowledge?.has(dep.id)
-            ? verifiedKnowledge.get(dep.id)! : this.currentDigest(projectId, dep));
-          const actual = dependencyStates.get(key);
-          if (actual !== dep.digest) {
+          if (!dependencyStates.has(key)) {
+            const proof = dep.kind === 'paper_knowledge' && verifiedKnowledge
+              ? wikiVerifiedPaperKnowledgeState(this.paperKnowledge, projectId, dep.id, verifiedKnowledge) : undefined;
+            if (proof) paperKnowledgeStates.set(dep.id, proof);
+            dependencyStates.set(key, proof ? proof.digest : this.currentDigest(projectId, dep));
+          }
+          const actual = dependencyStates.get(key), proof = dep.kind === 'paper_knowledge' ? paperKnowledgeStates.get(dep.id) : undefined;
+          const unverified = proof && !section.paperKnowledgeSources?.some(source =>
+            source.documentId === dep.id && source.generationId === proof.verifiedGenerationId);
+          if (actual !== dep.digest || unverified) {
             section.status = 'stale';
             lint.push({code: actual === null ? 'missing' : 'stale', sectionId: section.id,
-              message: actual === null ? `依据已缺失：${dep.id}` : `依据版本已改变：${dep.id}`});
+              message: actual === null ? `依据已缺失或未通过核验：${dep.id}` : actual !== dep.digest
+                ? `依据版本已改变：${dep.id}` : `指定科研来源版本未通过核验：${dep.id}`});
           }
         }
         for (const evidenceId of section.evidenceIds) {
@@ -434,7 +443,7 @@ export class ResearchWikiRepository {
   async readCurrent(projectId: string, pageId: string, signal = new AbortController().signal): Promise<WikiPage> {
     const page = this.read(projectId, pageId);
     const sources = this.knowledgeSources(page.current?.sections ?? []);
-    const verified = await this.verifyKnowledgeSources(projectId, sources, signal, false);
+    const verified = await readWikiPaperKnowledgeProofs(this.paperKnowledge, projectId, sources, signal);
     signal.throwIfAborted();
     const current = this.row(projectId, pageId);
     if (current.id !== page.page.id || current.revision !== page.page.revision) throw new Error('wiki_revision_conflict');
@@ -1015,7 +1024,7 @@ export class ResearchWikiRepository {
   }
   private knowledgeSources(sections: WikiSection[]): WikiPaperKnowledgeSource[] {
     return [...new Map(sections.flatMap(section => section.paperKnowledgeSources ?? [])
-      .map(source => [`${source.documentId}:${source.generationId}`, source])).values()];
+      .map(source => [JSON.stringify([source.documentId, source.generationId]), source])).values()];
   }
   private async readScientificBasis(projectId: string, sources: WikiPaperKnowledgeSource[], signal: AbortSignal): Promise<ScientificWikiBasis> {
     if (!sources.length || !this.paperKnowledge) throw new Error('wiki_current_sources_required');

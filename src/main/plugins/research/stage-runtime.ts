@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {withResearchWorker, researchWorkerLease} from './execution/worker-context';
 import { ZodError } from 'zod';
 
+import {researchStageOutputSchema} from '../../../shared/schemas/research-runs';
 import type {ResearchTask} from '../../../shared/schemas/research-tasks';
 import type { ResearchStageRun, ResearchStageRunIdRequest, ResearchStageRunRetryRequest, ResearchStageRunStartRequest, ResearchWorkflowTransitionRequest } from '../../../shared/types';
 import type { RocCapabilityRegistry } from '../../kernel/types';
@@ -478,10 +479,13 @@ export class ResearchStageRuntime {
     const result = await withAbort(prepared.execute({
       run, context, handoff, loadTaskContext, tools, signal, onUsageStatus: () => this.notify(run)
     }), signal);
+    const output = researchStageOutputSchema.parse(result.output);
+    const verifyWriting = await handoff.revalidateWriting(output, signal);
     signal.throwIfAborted();
     this.repository.tasks.graph.assertLease(researchWorkerLease());
+    verifyWriting();
     this.repository.runs.recordModelVersion(run.id, run.projectId, result.modelVersion);
-    const completed = this.repository.runs.complete(run.id, run.projectId, result.output, handoff);
+    const completed = this.repository.runs.complete(run.id, run.projectId, output, handoff);
     if (completed.parentRunId === null) {
       signal.throwIfAborted();
       await this.gate.complete({ projectId: completed.projectId, expectedStage: completed.stage, action: 'complete' }, signal);

@@ -470,36 +470,68 @@ export function createResearchRoleTools(input: {
           for (const documentId of documentIds) input.repository.scientificExtraction.authorizeDocument(input.run.projectId, documentId);
         };
         authorizeSources();
-        // Preserve effect idempotency, but never return a cached synthesis after its page or source changed.
-        // Each page is read once per invocation; this is a navigation fence, not a full grounding run.
-        const pages = new Map<string, WikiPage>();
-        for (const hint of prepared.wikiNavigation?.hints ?? []) {
-          let page = pages.get(hint.pageId);
-          if (page === undefined) {
-            try {page = await input.repository.wiki.readCurrent(input.run.projectId, hint.pageId, input.signal);}
-            catch (error) {assertActive(); throw new Error('research_writing_wiki_context_stale', {cause: error});}
-            assertActive();
-            pages.set(hint.pageId, page);
+        const assertIndexedSources = (): void => {
+          for (const source of prepared.sourcePapers) {
+            const active = input.repository.scientificIndex.active(input.run.projectId, source.documentId) ??
+              input.repository.scientificIndex.active(null, source.documentId);
+            if (active?.id !== source.generationId || active.snapshot.paperIR.sha256 !== source.paperIrHash) {
+              throw new Error('research_writing_source_context_stale');
+            }
           }
-          const section = page.current?.sections.find(section => section.id === hint.sectionId);
-          if (page.page.projectId !== input.run.projectId || page.page.id !== hint.pageId ||
-            page.page.revision !== hint.revision || page.current?.revision !== hint.revision || section?.status !== 'current' ||
-            section.title !== hint.sectionTitle || section.body.slice(0, 400).trim() !== hint.excerpt) {
-            throw new Error('research_writing_wiki_context_stale');
+        };
+        const wikiStamps = new Map<string, string>();
+        // Reuse the same navigation fence for a replay and for a new draft.
+        const verifyWiki = async (): Promise<void> => {
+          const pages = new Map<string, WikiPage>();
+          for (const hint of prepared.wikiNavigation?.hints ?? []) {
+            let page = pages.get(hint.pageId);
+            if (page === undefined) {
+              try {page = await input.repository.wiki.readCurrent(input.run.projectId, hint.pageId, input.signal);}
+              catch (error) {assertActive(); throw new Error('research_writing_wiki_context_stale', {cause: error});}
+              assertActive();
+              const before = wikiStamps.get(hint.pageId);
+              if (before !== undefined && before !== page.basisDigest) throw new Error('research_writing_wiki_context_stale');
+              wikiStamps.set(hint.pageId, page.basisDigest);
+              pages.set(hint.pageId, page);
+            }
+            const section = page.current?.sections.find(section => section.id === hint.sectionId);
+            if (page.page.projectId !== input.run.projectId || page.page.id !== hint.pageId ||
+              page.page.revision !== hint.revision || page.current?.revision !== hint.revision || section?.status !== 'current' ||
+              section.title !== hint.sectionTitle || section.body.slice(0, 400).trim() !== hint.excerpt) {
+              throw new Error('research_writing_wiki_context_stale');
+            }
           }
-        }
-        // Membership or the run grant may have changed while current Wiki source bytes were checked.
-        if (pages.size) {assertActive(); authorizeSources();}
-        assertWritingKnowledgeLeadsCurrent(input.repository, input.run.projectId, prepared.knowledgeLeads ?? []);
-        if (!executed) {
+          if (pages.size) {assertActive(); authorizeSources();}
+          assertWritingKnowledgeLeadsCurrent(input.repository, input.run.projectId, prepared.knowledgeLeads ?? []);
+        };
+        const revalidate = async (): Promise<void> => {
           const replayRequest = {...request, replayContextId: prepared.contextId};
           const current = await prepare(replayRequest);
           if (JSON.stringify(current) !== JSON.stringify(prepared)) throw new Error('research_writing_tool_binding_invalid');
           authorizeSources();
           assertWritingKnowledgeLeadsCurrent(input.repository, input.run.projectId, current.knowledgeLeads ?? []);
         }
+        if (executed) await verifyWiki();
+        else await revalidate();
         handoff.remember({contextId: prepared.contextId, basisDigest: prepared.basisDigest,
-          sectionTitle: request.sectionTitle, anchorArtifactId: request.artifactId});
+          sectionTitle: request.sectionTitle, anchorArtifactId: request.artifactId}, {
+          evidenceIds: prepared.originalEvidenceIds, revalidate,
+          assertCurrent: () => {
+            assertActive();
+            authorizeSources();
+            assertIndexedSources();
+            for (const [pageId, basisDigest] of wikiStamps) {
+              if (input.repository.wiki.read(input.run.projectId, pageId).basisDigest !== basisDigest) {
+                throw new Error('research_writing_wiki_context_stale');
+              }
+            }
+            assertWritingKnowledgeLeadsCurrent(input.repository, input.run.projectId, prepared.knowledgeLeads ?? []);
+            for (const evidenceId of prepared.originalEvidenceIds) {
+              const inspected = input.repository.evidence.inspectEvidence(evidenceId, input.run.projectId);
+              if (inspected.referenceStatus !== 'recorded') throw new Error('research_writing_source_context_stale');
+            }
+          }
+        });
       }
       if (name === 'request_paper_deep_knowledge') {
         const request = paperDeepKnowledgeRequestSchema.omit({projectId: true}).parse(args);

@@ -31,12 +31,20 @@ test('real SDK Wiki tools read host drafts, bind project and navigate original c
     assert.equal(read.derived,true);assert.equal(read.sources[0].evidenceId,f.evidence.id);assert.match(read.fallback,/research_search_scientific_knowledge/);
     assert.ok(JSON.stringify(read).length<=12000);
     assert.deepEqual((await f.call('wiki_read',{view:'page',pageId:created.page.id,offset:0})).data, read);
+    await assert.rejects(()=>f.call('wiki_read',{view:'page',pageId:created.page.id,offset:3}),/expectedVersion/u);
+    const good = (await f.call('wiki_read',{view:'page',pageId:created.page.id,offset:3,expectedVersion:read.version})).data;
+    assert.equal(good.version,read.version);
     const follow=(await f.call('wiki_read',{view:'follow',pageId:created.page.id,expectedRevision:read.page.revision,targetPageId:read.links[0].id})).data;
     assert.equal(follow.page.kind,'source');
     const saved=await f.host('draft',{pageId:created.page.id,expectedRevision:read.page.revision,expectedBasisDigest:read.basisDigest,
       section:{id:'synthesis',title:'Synthesis',body:`Observed synthetic result [${f.evidence.id}].`,evidenceIds:[f.evidence.id],claimIds:[],links:[]}});
     assert.equal(saved.page.revision,2);assert.equal(f.repository.wiki.read(f.project.id,created.page.id).current.reason,'assistant');
     const checked=await f.host('read',{pageId:created.page.id});assert.deepEqual(checked.lint,saved.lint);
+    await assert.rejects(()=>f.call('wiki_read',{view:'page',pageId:created.page.id,offset:3,expectedVersion:read.version}),
+      /research_wiki_page_version_changed/u);
+    const restarted = (await f.call('wiki_read',{view:'page',pageId:created.page.id})).data;
+    assert.notEqual(restarted.version,read.version);
+    assert.equal(restarted.page.revision,saved.page.revision);
     for(const name of ['create','draft','resynthesize','retry_paper','update_sources','lint'])
       assert.ok(!f.tools.some(tool=>tool.name===`research_wiki_${name}`));
     const other=f.repository.createProject({title:'Other',description:'',workspacePath:'/tmp/wiki-tools-other'});

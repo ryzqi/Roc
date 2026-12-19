@@ -8,6 +8,7 @@ import type {ResearchExecutionContext} from './run-repository';
 type Receipt = NonNullable<ResearchStageRun['handoff']>;
 type Read = Receipt['reads'][number];
 type Handle = Receipt['writingContexts'][number];
+type PreparedWritingRead = {evidenceIds: readonly string[]; revalidate: () => Promise<void>; assertCurrent: () => void};
 type ProductionMaterial = NonNullable<Receipt['productionMaterials']>[number];
 type ProductionFile = z.infer<typeof researchProductionInputFileSchema>;
 type OutputFile = ProductionFile & {area: 'output'};
@@ -58,6 +59,7 @@ export class StageHandoff {
   private readonly required: Read[];
   private readonly pages = new Map<string, {total: number; ranges: Array<{start: number; end: number}>}>();
   private readonly contexts = new Map<string, Handle>();
+  private readonly preparedWritingReads = new Map<string, PreparedWritingRead>();
   private readonly requiredProduction = new Map<string, 'experiment_run' | 'figure'>();
   private readonly production = new Map<string, ProductionPlan>();
 
@@ -167,9 +169,46 @@ export class StageHandoff {
     return pending.length ? `research_stage_inputs_unread: 请按以下工具和参数补读。工件和摘要沿 nextOffset 读完；生产结果文本只需读取指定的有界片段。再依据材料提交，不要重复已完成的操作。${JSON.stringify(pending)}` : null;
   }
 
-  remember({contextId, basisDigest, sectionTitle, anchorArtifactId}: Omit<Handle, 'freshness'>): void {
+  remember({contextId, basisDigest, sectionTitle, anchorArtifactId}: Omit<Handle, 'freshness'>,
+    prepared?: PreparedWritingRead): void {
+    if (prepared) {
+      // Map order identifies the last receipt actually returned to the author.
+      this.preparedWritingReads.delete(contextId);
+      this.preparedWritingReads.set(contextId, prepared);
+    }
     this.contexts.set(writingSectionKey(sectionTitle), {contextId, basisDigest, sectionTitle, anchorArtifactId,
       freshness: 'stored_not_rechecked'});
+  }
+
+  /** Check receipts attached by section, or whose evidence a saved paragraph actually cites.
+   * Unused alternative searches do not hold up the draft. No new retrieval or evidence is created. */
+  async revalidateWriting(output: ResearchStageOutput, signal: AbortSignal): Promise<() => void> {
+    const contextIds = new Set(output.sections.map(section => this.contexts.get(writingSectionKey(section.title))?.contextId));
+    const citations = new Set(output.sections.flatMap(section =>
+      section.claimIndexes.flatMap(index => output.claims[index]?.evidenceIds ?? [])));
+    const latestForCitation = new Map<string, string>();
+    for (const [id, candidate] of this.preparedWritingReads) {
+      for (const evidenceId of candidate.evidenceIds) {
+        if (citations.has(evidenceId)) latestForCitation.set(evidenceId, id);
+      }
+    }
+    for (const id of latestForCitation.values()) contextIds.add(id);
+    const selected = [...this.preparedWritingReads].filter(([id]) => contextIds.has(id)).map(([, entry]) => entry);
+    for (let i = 0; i < selected.length; i += 3) {
+      signal.throwIfAborted();
+      // Join every started verifier before closing the stage and its I/O leases.
+      const settled = await Promise.allSettled(selected.slice(i, i + 3).map(entry => entry.revalidate()));
+      const failure = settled.find(item => item.status === 'rejected');
+      if (failure?.status === 'rejected') {
+        signal.throwIfAborted();
+        throw new Error('research_writing_submit_basis_stale', {cause: failure.reason});
+      }
+    }
+    return () => {
+      signal.throwIfAborted();
+      try { for (const entry of selected) entry.assertCurrent(); }
+      catch (cause) { throw new Error('research_writing_submit_basis_stale', {cause}); }
+    };
   }
 
   receipt(output: ResearchStageOutput): Receipt {

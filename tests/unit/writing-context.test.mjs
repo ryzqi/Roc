@@ -388,9 +388,24 @@ test('real role preparation preserves approved input identity and can complete w
     await assert.rejects(tools.find(tool=>tool.name==='read_artifact').invoke({artifactId,offset:0,limit:100}),/inputs_stale/);
     f.db.prepare("DELETE FROM research_provenance WHERE id='ordinary'").run();
     const evidenceId=context.originalEvidenceIds[0], excerpt=f.repository.evidence.getEvidence(evidenceId,f.project.id).excerpt;
-    const finished = withResearchTestWorker(api,f.repository,run.id,f.project.id,id=>f.repository.runs.complete(id,f.project.id,
-      {...plain,title:'First manuscript',claims:[{subjectType:'paragraph',content:excerpt,status:'supported',
-        evidenceIds:[evidenceId],experiment:{...unknownExperiment}}],sections:[{title:'Related Work',claimIndexes:[0]}]}, handoff));
+    // The manuscript used this original evidence even if the author renamed the section.
+    const output = {...plain,title:'First manuscript',claims:[{subjectType:'paragraph',content:excerpt,status:'supported',
+      evidenceIds:[evidenceId],experiment:{...unknownExperiment}}],sections:[{title:'Related Work',claimIndexes:[0]}]};
+    const renamed = {...output,sections:[{title:'Prior results',claimIndexes:[0]}]};
+    const signal = new AbortController().signal;
+    const revalidate = draft => withResearchTestWorker(api,f.repository,run.id,f.project.id,() => handoff.revalidateWriting(draft,signal));
+    const current = await revalidate(renamed);
+    f.db.prepare('DELETE FROM research_library_projects WHERE project_id=?').run(f.project.id);
+    assert.throws(() => withResearchTestWorker(api,f.repository,run.id,f.project.id,current),/research_writing_submit_basis_stale/);
+    await assert.rejects(revalidate(renamed),/research_writing_submit_basis_stale/,
+      'a source revoked between the tool reply and submission must not validate, even under a new section name');
+    assert.deepEqual(f.repository.runs.get(run.id,f.project.id).outputArtifactIds,[]);
+    f.db.prepare('INSERT INTO research_library_projects (item_id,project_id) VALUES (?,?)').run(f.document.libraryItemId,f.project.id);
+    const checkedSubmit = await revalidate(output);
+    const finished = withResearchTestWorker(api,f.repository,run.id,f.project.id,id=>{
+      checkedSubmit();
+      return f.repository.runs.complete(id,f.project.id,output,handoff);
+    });
     assert.equal(finished.status,'completed');
     const main = api.createResearchTools({projectId:f.project.id,signal:new AbortController().signal,
       capabilities:{async invoke(name, request, signal) {
@@ -727,4 +742,58 @@ test('replay refuses, and impact and grounding report, an earlier round changed 
     const grounding = await f.service.checkGrounding(f.readRequest(saved));
     assert.ok(grounding.issues.some(issue => issue.code === 'source_stale' && issue.documentId === f.document.id));
   } finally {await f.close();}
+});
+
+test('stage runtime refuses to save or request approval once a cited paper loses access after preparation', async () => {
+  const f = await scientificSearchFixture(api, {embedded: false});
+  const projectId = f.project.id;
+  let runtime;
+  try {
+    const reading = withResearchTestWorker(api, f.repository, f.run.id, projectId, id => f.repository.runs.complete(id, projectId,
+      {title: 'Reading orientation', markdown: 'Consult the original observations.', claims: [], sections: [], verdict: 'ready'}));
+    const [artifactId] = reading.outputArtifactIds;
+    f.db.prepare("UPDATE research_artifacts SET status='approved' WHERE id=?").run(artifactId);
+    f.db.prepare("UPDATE research_stage_states SET status='completed',gate_approved=1,artifact_ids_json=? WHERE project_id=? AND stage='reading'")
+      .run(JSON.stringify([artifactId]), projectId);
+    f.db.prepare("UPDATE research_projects SET current_stage='writing' WHERE id=?").run(projectId);
+    f.db.prepare("UPDATE research_stage_states SET status='ready' WHERE project_id=? AND stage='writing'").run(projectId);
+    const orchestrator = new query.ScientificQueryOrchestrator(f.router, f.embeddings);
+    const service = new writing.WritingContextService(f.repository,
+      {query: orchestrator.search.bind(orchestrator), assertCurrent: f.router.assertCurrent.bind(f.router)}, f.db);
+    let modelSawEvidence = false, approvals = 0;
+    runtime = new api.ResearchStageRuntime(f.repository, {
+      invoke: async (name, {replayContextId, ...request}, signal) => {
+        assert.equal(name, 'research.writing.prepareContext');
+        return replayContextId === undefined ? service.prepare(request, signal) :
+          service.replayPrepared(request, replayContextId, signal);
+      }
+    }, {prepare: async () => ({providerId: 'fixture', modelId: 'fixture', execute: async ({tools}) => {
+      const read = tools.find(tool => tool.name === 'read_artifact');
+      const material = await read.invoke({artifactId, offset: 0, limit: 8000});
+      assert.match(material.content, /original observations/u);
+      const prepare = tools.find(tool => tool.name === 'prepare_writing_context');
+      const context = await prepare.invoke({artifactId, sectionTitle: 'Results',
+        sectionGoal: 'Dataset C original method and F1 test split', documentIds: []});
+      const [evidenceId] = context.originalEvidenceIds;
+      assert.ok(evidenceId);
+      const {excerpt} = f.repository.evidence.getEvidence(evidenceId, projectId);
+      modelSawEvidence = true;
+      f.db.prepare('DELETE FROM research_library_projects WHERE project_id=?').run(projectId);
+      return {modelVersion: null, output: {title: 'Proposed draft', markdown: 'Use the reviewed source.',
+        claims: [{subjectType: 'paragraph', content: excerpt, status: 'supported', evidenceIds: [evidenceId], experiment: {...unknownExperiment}}],
+        sections: [{title: 'Results', claimIndexes: [0]}], verdict: 'ready'}};
+    }})}, {complete: async () => { approvals++; }}, {cancelOwned: async () => {}});
+    const started = api.withResearchHumanContext({capability: 'research.workflow.startRun', projectId, windowId: 41},
+      () => runtime.startHuman({projectId, expectedStage: 'writing', instruction: 'Write the original result', requestId: 'stale-writing'}));
+    await runtime.waitForIdle();
+    const failed = f.repository.runs.get(started.id, projectId);
+    assert.equal(modelSawEvidence, true);
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.error, 'research_writing_submit_basis_stale');
+    assert.deepEqual(failed.outputArtifactIds, []);
+    assert.equal(approvals, 0);
+  } finally {
+    await runtime?.shutdown();
+    await f.close();
+  }
 });

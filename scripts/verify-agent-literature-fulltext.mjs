@@ -16,7 +16,6 @@ import {build} from 'esbuild';
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const fulltextMarkers = ['quartzfalconproof731', 'cobaltbadgerproof419'];
 export const fulltextToolNames = {
-  plan: 'research_search_literature_plan',
   search: 'research_search_literature', read: 'research_read_literature_search', add: 'research_add_literature',
   cancel: 'research_cancel_literature_import',
   status: 'research_literature_status'
@@ -67,7 +66,7 @@ import {ReadingDiscoveryService} from './src/main/plugins/research/reading-disco
 
 // Serialized into an isolated bundle so Electron and Node exercise identical
 // source services. Only provider transports and model generation are fixtures.
-async function createRuntimeFixture(root, options = {}) {
+async function createRuntimeFixture(root, options = {}, writingFixture = null) {
   const markers = ['quartzfalconproof731', 'cobaltbadgerproof419'];
   const counters = {downloads: 0, parses: 0, embeddingRequests: 0, cards: 0};
   const providerUrls = [], embeddedTexts = [], unexpectedRequests = [], stages = [], toolCalls = [], pdfRequests = [];
@@ -97,6 +96,7 @@ async function createRuntimeFixture(root, options = {}) {
   let embeddingAvailable = options.embeddingAvailable !== false;
   const pdfs = [];
   for (const marker of markers) {
+    if (writingFixture) {pdfs.push(await writingFixture.makePaper(marker)); continue;}
     const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica), page = pdf.addPage([612, 792]);
     page.drawText('Synthetic acquisition study', {x: 32, y: 754, font, size: 15});
     page.drawText('2 Methods', {x: 32, y: 725, font, size: 13});
@@ -241,6 +241,7 @@ async function createRuntimeFixture(root, options = {}) {
   repo.wiki.configureSearch(embeddings); repo.wiki.start();
   repo.paperCards.start(async (_title, blocks, signal) => {
     signal.throwIfAborted(); counters.cards++;
+    if (writingFixture) return writingFixture.extractPaperCard(blocks);
     const block = blocks.find(item => markers.some(marker => item.text.includes(marker))) ?? blocks[0];
     if (!block) throw new Error('fixture_original_blocks_missing');
     return {sections: ['problem', 'contribution', 'method', 'experimental_setup', 'results', 'limitations']
@@ -289,6 +290,9 @@ async function createRuntimeFixture(root, options = {}) {
       return await radar.importArticle(project.id, article.id);
     }
     if (name === 'fixture.searchBody') return await embeddings.search({query: input.marker, projectId: project.id, limit: 10, embeddingConfigId: null});
+    if (name === 'fixture.writeFromPaper' && writingFixture) {
+      return await writingFixture.exerciseWriting({root, db, agentDb, repo, project, embeddings, registry}, input);
+    }
     if (name === 'fixture.wikiBatch') {
       const ids = db.prepare("SELECT id FROM research_documents WHERE current_parse_id IS NOT NULL").all().map(row => row.id);
       await repo.paperCards.idle(); await repo.wiki.idle();
@@ -316,7 +320,12 @@ export async function prepareFulltextFixture(options = {}) {
     await writeFile(join(root, '.synthetic-fulltext-fixture'), 'Disposable fixture; no real Roc state.\n', {flag: 'wx'});
     await symlink(join(repositoryRoot, 'node_modules'), join(root, 'node_modules'), 'dir');
     const runtimePath = join(root, 'runtime.mjs');
-    await build({stdin: {contents: `${runtimeImports}\nexport const createFixture = ${createRuntimeFixture.toString()};`, resolveDir: repositoryRoot, sourcefile: 'p5-fulltext-fixture.ts'},
+    const extension = options.writingFixture
+      ? `import * as writingFixture from './tests/integration/fixtures/literature-writing';`
+      : 'const writingFixture = null;';
+    await build({stdin: {contents: `${runtimeImports}\n${extension}\nconst runtime = ${createRuntimeFixture.toString()};
+      export const createFixture = (root, options) => runtime(root, options, writingFixture);`,
+      resolveDir: repositoryRoot, sourcefile: 'p5-fulltext-fixture.ts'},
       outfile: runtimePath, bundle: true, platform: 'node', format: 'esm', packages: 'external', loader: {'.md': 'text', '.c': 'text'}, logLevel: 'silent'});
     let runtime;
     const load = async () => {runtime = await (await import(pathToFileURL(runtimePath).href)).createFixture(root, options);};
@@ -336,11 +345,8 @@ async function until(action, predicate, label, timeoutMs = 30_000) {
 
 export async function exerciseFulltextAcceptance(invoke) {
   const checks = [], pass = name => checks.push(name);
-  const plan = await invoke(fulltextToolNames.plan, {query: 'Synthetic secure agents', sources: ['openalex'],
-    limit: 4, maxPages: 1, recentYears: 2, asOf: '2026-11-19'});
-  assert.equal(plan.time.dateFrom, '2024-11-19'); assert.equal(plan.time.dateTo, '2026-11-19');
-  assert.deepEqual((await invoke('fixture.inspect')).providerUrls, [], 'planning must not access providers');
-  const search = await invoke(fulltextToolNames.search, plan.queries[0]);
+  const search = await invoke(fulltextToolNames.search, {query: 'Synthetic secure agents', sources: ['openalex'],
+    limit: 4, maxPages: 1, dateFrom: '2024-11-19', dateTo: '2026-11-19'});
   assert.equal(search.candidates.length, 3, JSON.stringify(search.sources));
   let snapshot = await invoke('fixture.inspect');
   assert.equal(snapshot.items.length, 0); assert.equal(snapshot.jobs.length, 0); assert.equal(snapshot.documents.length, 0);
@@ -350,7 +356,7 @@ export async function exerciseFulltextAcceptance(invoke) {
   assert.equal(providerRequest?.searchParams.get('filter'), 'from_publication_date:2024-11-19,to_publication_date:2026-11-19');
   assert(pool.records.some(item => item.record.publishedYear === 2021), 'raw provider pool must include the excluded control');
   assert(search.candidates.every(item => item.record.publishedYear >= 2024 && item.record.publishedYear <= 2026), 'out-of-range candidate escaped year filtering');
-  pass('Agent rolling-date plan reaches provider filters and local year fallback without importing papers');
+  pass('Agent date-bounded search reaches provider filters and local year checks without importing papers');
   const entry = candidate => ({kind: 'candidate', searchId: search.searchId, candidateId: candidate.candidateId});
   const waitImport = async result => until(async () => (await invoke(fulltextToolNames.status, {metadataImport: {operationId: result.operationId}})).metadataImport, item => !['queued', 'running'].includes(item.status), 'metadata import');
   const first = await waitImport(await invoke(fulltextToolNames.add, {requestId: 'p5-metadata-only', ingestionPolicy: 'metadata_only', entries: [entry(search.candidates[0])]}));
@@ -411,7 +417,7 @@ export async function exerciseFulltextAcceptance(invoke) {
   assert.equal(after.items.length, 3); assert.equal(after.jobs.length, 3); assert.equal(after.counters.downloads, 2); assert.equal(after.counters.parses, 2);
   assert.deepEqual(after.foreignKeys, []); assert(after.integrity.every(row => row.integrity_check === 'ok'));
   assert.deepEqual(after.unexpectedRequests, []);
-  for (const name of [fulltextToolNames.plan, fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.status]) assert(after.toolCalls.includes(name), `actual Agent tool was not exercised: ${name}`);
+  for (const name of [fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.status]) assert(after.toolCalls.includes(name), `actual Agent tool was not exercised: ${name}`);
   for (const name of Object.values(fulltextToolNames)) assert(after.toolNames.includes(name), `Agent tool was not mounted: ${name}`);
   for (const name of ['research_retry_literature_processing', 'research_cancel_literature_processing'])
     assert.equal(after.toolNames.includes(name), false, `retired host control was mounted: ${name}`);

@@ -16,7 +16,7 @@ test('synthetic native fulltext acquisition uses actual download, parser, SQLite
   assert.equal(report.checks.length, 7);
   assert.equal(report.automaticWiki, true);
   assert.equal(report.status, 'Verified passing');
-  for (const name of [fulltextToolNames.plan, fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.status]) assert(report.toolCalls.includes(name));
+  for (const name of [fulltextToolNames.search, fulltextToolNames.add, fulltextToolNames.status]) assert(report.toolCalls.includes(name));
 });
 
 test('missing embedding configuration blocks index and resumes without another download or parse', {timeout: 60_000}, async () => {
