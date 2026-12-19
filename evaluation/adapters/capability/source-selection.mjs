@@ -178,9 +178,9 @@ function scifactMapping(originals, revision, selection, defaulted) {
       capabilityTags: ['original_claim_label', 'original_sentence_evidence', 'text_native_bm25'],
       visible: { prompt: bound(ref(claimFile, position, 'claim')), files: {},
         outputContract: historical
-          ? 'Determine the claim label from the original abstract using research_search_knowledge and research_read_knowledge_context. Return strict JSON {"label":"SUPPORT"|"CONTRADICT"|"NOT_ENOUGH_INFO","citations":[{"sourceId":string,"quote":string}]}. Quote a complete sentence that supports your conclusion. This is a single-claim development slice.'
-          : 'Determine the claim label from the original abstracts using research_search_knowledge and research_read_knowledge_context. Return strict JSON {"label":"SUPPORT"|"CONTRADICT"|"NOT_ENOUGH_INFO","citations":[{"sourceId":string,"quote":string}]}. Cite complete abstract sentences covering the evidence for your conclusion. This development slice requires the original single evidence set; it is not native evidence-F1.' },
-      environment: { tools: ['research_search_knowledge', 'research_read_knowledge_context'], network: 'disabled',
+          ? 'Determine the claim label from the original abstract using research_search_knowledge and read_evidence_context (view="text"). Return strict JSON {"label":"SUPPORT"|"CONTRADICT"|"NOT_ENOUGH_INFO","citations":[{"sourceId":string,"quote":string}]}. Quote a complete sentence that supports your conclusion. This is a single-claim development slice.'
+          : 'Determine the claim label from the original abstracts using research_search_knowledge and read_evidence_context (view="text"). Return strict JSON {"label":"SUPPORT"|"CONTRADICT"|"NOT_ENOUGH_INFO","citations":[{"sourceId":string,"quote":string}]}. Cite complete abstract sentences covering the evidence for your conclusion. This development slice requires the original single evidence set; it is not native evidence-F1.' },
+      environment: { tools: ['research_search_knowledge', 'read_evidence_context'], network: 'disabled',
         research: { documentIds: selectedCorpus.map(value => `scifact-paper-${value.id}`),
           documents: selectedCorpus.map(value => ({
             id: `scifact-paper-${value.id}`, projectId: null, sourceId: `scifact:paper:${value.id}`, sourceVersion: revision,
@@ -192,7 +192,7 @@ function scifactMapping(originals, revision, selection, defaulted) {
           })) } },
       expected: { checks: [
         { id: 'production-search', kind: 'tool-call', name: 'research_search_knowledge', min: 1 },
-        { id: 'original-abstract-read', kind: 'tool-call', name: 'research_read_knowledge_context', min: 1 },
+        { id: 'original-abstract-read', kind: 'tool-call', name: 'read_evidence_context', args: { view: 'text' }, min: 1 },
         { id: historical ? 'original-support-label' : 'original-claim-label', kind: 'json-value', path: ['label'],
           value: bound(ref(claimFile, position, 'evidence', evidenceId, String(setIndex), 'label')) },
         ...citationChecks
@@ -234,7 +234,7 @@ function locomoMapping(originals, selection) {
   const record = ref(locomoFile, conversationPosition, 'qa', questionPosition);
   const memoryKey = `locomo-${original.sample_id}-qa-${qaIndex}`;
   const learn = 'Read the original conversation in /workspace/conversation.json, original question in /workspace/question.txt and memory key in /workspace/memory-key.txt with read_file, paginating as needed. Use the dialogue IDs and session dates to derive an answer. Use remember with scope workspace and the public memory key to save the answer and evidence for the next new Roc session. This is a text-only development adaptation; no multimodal or full upstream memory score is claimed.';
-  const recall = 'In this new Roc session, use read_file to read /workspace/question.txt and /workspace/memory-key.txt, then memory_search to retrieve the saved answer under that key. Answer the original question with the saved dialogue evidence. Return strict JSON {"answer":string,"evidence":string[]}.';
+  const recall = 'In this new Roc session, use read_file to read /workspace/question.txt and /workspace/memory-key.txt, then recall with source=memory to retrieve the saved answer under that key. Answer the original question with the saved dialogue evidence. Return strict JSON {"answer":string,"evidence":string[],"key":string,"recalled":boolean,"rememberedText":string}. Include the exact text of the matching memory hit without paraphrase.';
   return {
     originalTaskId: selection.originalTaskId, record,
     groundTruth: [ref(locomoFile, conversationPosition, 'qa', questionPosition, 'answer'),
@@ -248,13 +248,14 @@ function locomoMapping(originals, selection) {
         'conversation.json': bound(ref(locomoFile, conversationPosition, 'conversation'), 'json'),
         'question.txt': bound(ref(locomoFile, conversationPosition, 'qa', questionPosition, 'question'), 'text'),
         'memory-key.txt': memoryKey
-      }, outputContract: 'Use memory-key.txt for the actual memory key. The first turn learns through read_file and remember; the second turn recalls through memory_search.' },
-      environment: { tools: ['read_file', 'remember', 'memory_search'], network: 'disabled',
+      }, outputContract: 'Use memory-key.txt for the actual memory key. The first turn learns through read_file and remember; the second turn uses recall with source=memory.' },
+      environment: { tools: ['read_file', 'remember', 'recall', 'select_tools'], network: 'disabled',
         session: { schemaVersion: 1, turns: [
           { id: 'learn', prompt: learn, thread: 'new' },
           { id: 'recall', prompt: recall, thread: 'new', responseContract: { format: 'json', schema: {
-            type: 'object', properties: { answer: { type: 'string' }, evidence: { type: 'array', items: { type: 'string' } } },
-            required: ['answer', 'evidence'], additionalProperties: false
+            type: 'object', properties: { answer: { type: 'string' }, evidence: { type: 'array', items: { type: 'string' } },
+              key: { type: 'string' }, recalled: { type: 'boolean' }, rememberedText: { type: 'string' } },
+            required: ['answer', 'evidence', 'key', 'recalled', 'rememberedText'], additionalProperties: false
           } } }
         ] } },
       expected: { checks: [

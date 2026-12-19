@@ -222,6 +222,7 @@ async function grade(suite, dataset, task, result, directory, signal) {
       directoryForGrading(directory), signal)
       : suite === 'rag-retrieval' ? gradeRetrieval(task, result.ragEvidence) : gradeRag(task, result.output, result.ragEvidence);
   return { ...scored, requests: result.requests, toolSchemaHash: result.toolSchemaHash ?? null,
+    ...(result.toolMenuTraceHash ? { toolMenuTraceHash: result.toolMenuTraceHash } : {}),
     ...(result.runtimeVerification ? { runtimeVerification: result.runtimeVerification } : {}),
     ...(result.ragVerification ? { ragVerification: result.ragVerification } : {}) };
 }
@@ -437,9 +438,13 @@ export async function runBenchmark(requested = {}, { openModel = openRocModel, p
     const { lifecycle, plan, budget } = execution, tasks = new Map(dataset?.tasks.map(task => [task.id, task]) ?? []);
     let runToolSchemaHash = null;
     const taskSchemaHashes = new Map();
-    const observeSchema = (schemaHash, taskId) => {
+    const observeSchema = (schemaHash, taskId, menuTraceHash) => {
+      // Pre-registered comparisons must show the fixed schema; a verified but
+      // dynamic menu trace remains diagnostic and does not fulfill that pin.
+      if (experiment && (schemaHash || menuTraceHash)) {
+        assertExperimentToolSchema(experiment, schemaHash ?? null, isCapability(options.suite) ? taskId : undefined);
+      }
       if (!schemaHash) return;
-      if (experiment) assertExperimentToolSchema(experiment, schemaHash, isCapability(options.suite) ? taskId : undefined);
       if (isCapability(options.suite)) {
         if (taskSchemaHashes.has(taskId) && taskSchemaHashes.get(taskId) !== schemaHash) fail('harness', 'task_tool_schema_changed_during_run');
         taskSchemaHashes.set(taskId, schemaHash);
@@ -456,7 +461,7 @@ export async function runBenchmark(requested = {}, { openModel = openRocModel, p
       const recovered = recovery.recovered.get(trial.trialId);
       if (!recovered) continue;
       const { result, saved } = recovered, trialDir = join(root, trial.trialId), task = tasks.get(trial.taskId);
-      observeSchema(saved?.toolSchemaHash ?? result.toolSchemaHash, trial.taskId);
+      observeSchema(saved?.toolSchemaHash ?? result.toolSchemaHash, trial.taskId, saved?.toolMenuTraceHash ?? result.toolMenuTraceHash);
       lifecycle.record(trial, { type: 'recovery_evidence_verified' });
       if (saved) trials.set(trial.trialId, saved);
       else {
@@ -523,6 +528,7 @@ export async function runBenchmark(requested = {}, { openModel = openRocModel, p
                 execute: options.suite === 'scienceagentbench' ? (workspace, executionSignal, limits) => executeScience(task, workspace, executionSignal, limits)
                   : isCapability(options.suite) && task.environment.execution ? (workspace, executionSignal, limits) => executeCapability(task, workspace, executionSignal, limits) : undefined });
             } finally { await research?.close(); }
+            observeSchema(result.toolSchemaHash, trial.taskId, result.toolMenuTraceHash);
             scored = await grade(options.suite, dataset, task, result, trialDir, signal);
           }
         });

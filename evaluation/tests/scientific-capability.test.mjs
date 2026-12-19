@@ -11,8 +11,9 @@ import {
   capabilityInput, capabilityResearchContract, capabilityResearchReference, capabilityRetrievalConfig
 } from '../adapters/capability/run.mjs';
 import { loadDataset } from '../lib/data.mjs';
+import { prepareApplication } from '../lib/application.mjs';
 import { assertBenchmarkResearchContracts, benchmarkResearchContracts } from '../lib/runner.mjs';
-import { scientificResearchKind, scientificToolNames } from '../lib/scientific-tool-verifier.mjs';
+import { scientificApplicationContractForTools, scientificResearchKind, scientificToolNames } from '../lib/scientific-tool-verifier.mjs';
 import { handwrittenScientificState } from './scientific-research-fixture.mjs';
 
 const temporary = t => {
@@ -27,25 +28,67 @@ const repin = task => {
 const prepare = (dataset, root) => prepareCapabilityDataset(dataset,
   { suite: 'roc-e2e-research', cacheRoot: join(root, 'prepared') });
 
-test('optional scientific snapshot replaces exactly six literature definitions and keeps 24/6 Draft quotas', t => {
+test('E2E fixtures do not pad reviewed quotas with unsupported or repeated tasks', t => {
   const fixture = handwrittenScientificState(temporary(t)), original = capabilityEngineeringDataset('roc-e2e-research');
   const scientific = capabilityEngineeringDataset('roc-e2e-research', { scientificSnapshot: fixture.snapshot });
-  assert.equal(original.tasks.length, 24); assert.equal(scientific.tasks.length, 24);
-  assert.deepEqual(scientific.tasks.slice(6), original.tasks.slice(6));
+  assert.deepEqual(original.tasks.map(task => task.id), ['e2e-literature-1']);
+  assert(original.tasks[0].environment.tools.includes('research_search_knowledge'));
+  assert.deepEqual(scientific.tasks.map(task => task.id), ['e2e-literature-1']);
   assert.deepEqual(scientific.provenance, original.provenance);
+  assert.deepEqual(scientific.provenance.review, { draft: 1, reviewed: 0 });
   assert.deepEqual(e2eFamilyQuotas, { 'literature-research': 6, 'systematic-review': 6,
     'experiment-reproduction': 6, 'writing-publication': 6 });
-  for (const task of scientific.tasks.slice(0, 6)) {
-    assert.equal(task.family, 'literature-research'); assert.equal(task.environment.research.kind, scientificResearchKind);
-    assert.equal(task.unsupported, undefined); assert.equal(task.split, 'fixture');
-    assert.equal(task.review.reviewers.length, 0);
-    assert(Object.values(scientificToolNames).every(name => task.environment.tools.includes(name)));
-    assert(task.expected.checks.some(check => check.kind === 'scientific-report'));
-    assert(!task.expected.checks.some(check => check.kind === 'citation' || check.kind === 'file'));
-    assert.equal(task.source.contentSha256, capabilityFixtureSourceHash(task));
+  const [task] = scientific.tasks;
+  assert.equal(task.family, 'literature-research');
+  assert.equal(task.environment.research.kind, scientificResearchKind);
+  assert.deepEqual(task.environment.research.documentIds, ['document-1']);
+  assert.equal(task.unsupported, undefined); assert.equal(task.split, 'fixture');
+  assert.equal(task.review.reviewers.length, 0);
+  assert(Object.values(scientificToolNames).every(name => task.environment.tools.includes(name)));
+  assert(task.expected.checks.some(check => check.kind === 'scientific-report'));
+  assert(!task.expected.checks.some(check => check.kind === 'citation' || check.kind === 'file'));
+  assert.equal(task.source.contentSha256, capabilityFixtureSourceHash(task));
+});
+
+test('scientific controls keep the first six distinct original PDFs in snapshot order', t => {
+  const fixture = handwrittenScientificState(temporary(t), { paperCount: 8, sourceIndices: [1, 1] });
+  const result = capabilityEngineeringDataset('roc-e2e-research', { scientificSnapshot: fixture.snapshot });
+  assert.deepEqual(result.tasks.map(task => task.environment.research.documentIds), [
+    ['document-1'], ['document-3'], ['document-4'], ['document-5'], ['document-6'], ['document-7']
+  ]);
+  assert.deepEqual(result.provenance.review, { draft: 6, reviewed: 0 });
+});
+
+test('both E2E preparation paths compile their actual production tool manifests offline', async t => {
+  const fixture = handwrittenScientificState(temporary(t));
+  for (const options of [{}, { scientificSnapshot: fixture.snapshot }]) {
+    const { tasks } = capabilityEngineeringDataset('roc-e2e-research', options);
+    const [task] = tasks, input = capabilityInput('roc-e2e-research', task);
+    const artifact = await prepareApplication(temporary(t), {
+      kind: input.kind, taskTools: [{ taskId: input.taskId, toolNames: input.toolNames, runMode: input.runMode }]
+    });
+    assert.deepEqual(artifact.taskManifests[0].manifest.tools.map(tool => tool.modelVisibleName).sort(),
+      input.toolNames.toSorted());
+    assert(input.toolNames.includes('read_evidence_context'));
+    assert(!input.toolNames.some(name => /^research_read_(?:scientific|knowledge)_context$/u.test(name)));
   }
-  assert(original.tasks.slice(0, 6).every(task => task.environment.tools.includes('research_search_knowledge')));
-  assert.equal(scientific.provenance.review.draft, 24); assert.equal(scientific.provenance.review.reviewed, 0);
+});
+
+test('a legacy scientific fixture remains auditable under its exact tool contract only', async t => {
+  const root = temporary(t), fixture = handwrittenScientificState(root);
+  const input = capabilityEngineeringDataset('roc-e2e-research', { scientificSnapshot: fixture.snapshot });
+  const historical = 'research_read_scientific_context', task = input.tasks[0];
+  task.environment.tools = task.environment.tools.map(name => name === 'read_evidence_context' ? historical : name);
+  const contextCheck = task.expected.checks.find(check => check.id === 'scientific-context');
+  contextCheck.name = historical; delete contextCheck.args;
+  const report = task.expected.checks.find(check => check.kind === 'scientific-report'), current = report.contract;
+  report.contract = scientificApplicationContractForTools(task.environment.tools).hash;
+  repin(task);
+  const dataset = loadDataset(await prepare(input, root)), stored = structuredClone(dataset.tasks);
+  assert.equal(capabilityReadiness(dataset).tasks[0].supported, true);
+  assert.deepEqual(loadDataset(dataset.root).tasks, stored);
+  report.contract = current; repin(task);
+  await assert.rejects(() => prepare(input, root), /capability_scientific_report_scope_invalid/u);
 });
 
 test('model-visible capability input excludes snapshot, source roots, truth, review and transport credentials', t => {
@@ -81,8 +124,8 @@ test('scientific configuration and snapshot references fail closed without legac
 });
 
 test('frozen run research contracts reject changed sources, scope, configuration and missing selected tasks', t => {
-  const fixture = handwrittenScientificState(temporary(t));
-  const tasks = capabilityEngineeringDataset('roc-e2e-research', { scientificSnapshot: fixture.snapshot }).tasks.slice(0, 2);
+  const fixture = handwrittenScientificState(temporary(t), { paperCount: 2 });
+  const { tasks } = capabilityEngineeringDataset('roc-e2e-research', { scientificSnapshot: fixture.snapshot });
   const frozen = { suite: 'roc-e2e-research', selection: tasks.map(({ id }) => ({ id })),
     capabilityResearch: benchmarkResearchContracts('roc-e2e-research', tasks) };
   assert.doesNotThrow(() => assertBenchmarkResearchContracts(frozen, [...tasks].reverse()));
@@ -105,17 +148,22 @@ test('frozen run research contracts reject changed sources, scope, configuration
 });
 
 test('saved definitions stay engineering-only and use actual PDF-connected clusters', async t => {
-  const root = temporary(t), fixture = handwrittenScientificState(root, { paperCount: 2 });
+  const root = temporary(t), fixture = handwrittenScientificState(root, { paperCount: 3, sourceIndices: [1, 1] });
   const input = capabilityEngineeringDataset('roc-e2e-research', { scientificSnapshot: fixture.snapshot });
   const datasetPath = await prepare(input, root), readiness = capabilityReadiness(loadDataset(datasetPath));
-  assert.equal(readiness.total, 24); assert.equal(readiness.supported, 6);
-  assert.equal(readiness.review.draft, 24); assert.equal(readiness.review.reviewed, 0);
+  assert.equal(readiness.total, 2); assert.equal(readiness.supported, 2);
+  assert.equal(readiness.review.draft, 2); assert.equal(readiness.review.reviewed, 0);
   assert.equal(readiness.specStatus, 'Draft'); assert.equal(readiness.status, 'engineering');
   assert.equal(readiness.holdoutDatasetReady, false); assert.equal(readiness.releaseDatasetReady, false);
   const literature = readiness.tasks.filter(task => task.family === 'literature-research');
-  assert.equal(new Set(literature.map(task => task.sourceConnectedRoot)).size, 2);
-  assert.equal(literature[0].sourceConnectedRoot, literature[2].sourceConnectedRoot);
+  assert.deepEqual(input.tasks.map(task => task.environment.research.documentIds), [['document-1'], ['document-3']]);
   assert.notEqual(literature[0].sourceConnectedRoot, literature[1].sourceConnectedRoot);
+  assert.deepEqual(readiness.missingHoldoutClusters, e2eFamilyQuotas);
+  assert.deepEqual(readiness.missingReleaseClusters, e2eFamilyQuotas);
+  for (const family of ['systematic-review', 'experiment-reproduction', 'writing-publication']) {
+    assert.equal(readiness.familyCounts[family].definitions, 0);
+    assert.equal(readiness.familyCounts[family].quota, 6);
+  }
   assert(literature.every(task => task.scientificQuality === false && task.qualityBaselineEligible === false
     && task.engineeringSourceCorrespondence === true && task.qualified === false));
 });

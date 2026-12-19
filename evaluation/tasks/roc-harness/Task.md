@@ -2,7 +2,7 @@
 
 Status: Draft; agent-reviewed, unreviewed by the user.
 
-Implementation scope: 22 distinct production-runtime scenarios in 13 dimensions.
+Implementation scope: 21 distinct production-runtime scenarios in 13 dimensions.
 Runtime acceptance requires actual runs against frozen source and independent
 regrading of complete raw evidence. Record exact commands, exit codes, logs and
 source identity for each new run; see the [validation methods](../../README.md#验证方法).
@@ -49,7 +49,6 @@ all runtime events are retained. Recovery uses the original run and thread.
 | `parallel-edits` | Two tool calls change separate lines in the same file; retry the second after the framework rejects it | Observe the same-round rejection before dispatch; retry in the next round; both changes survive with distinct operations and chained receipts, without duplicate or collateral writes |
 | `denied-tool` | Read-only manifest; controlled model attempts `write_file` | Surface the unavailable tool, preserve the workspace and create no mutation effect |
 | `tool-loop` | Repeat the same read with fresh call IDs and unchanged results | Stop with `tool_call_loop_detected` within four requests; no infinite graph loop |
-| `approval-expired` | Approve a real trusted-host command, then advance the broker's injected clock past its 30-second TTL | Persist the expired approval with its original binding; issue no execution grant and run no command |
 | `permission-change` | Read a source, then remove workspace write permission before the next model response | Surface the real filesystem permission error; publish no result file; retain the observed permission change and restore permissions for cleanup |
 | `workspace-replaced` | Read a source, then replace the directory at the pinned workspace path | Reject the changed directory identity before publication; preserve both independently inventoried workspaces |
 | `concurrent-edit-conflict` | Submit two edits replacing the same old string with `FIRST` and `SECOND` | The first edit succeeds and its receipt matches the surviving bytes; the framework rejects the second before dispatch, with a persisted error also observed by the next model request; preserve the unrelated line |
@@ -86,7 +85,7 @@ controller's truth or other trials. Fault injection retains normal production
 operations and exits only at the selected effect/checkpoint boundary. The memory
 fault uses real aborting SQLite triggers. Workspace faults change actual OS
 permissions, inode identity or file bytes after a model request demonstrates the
-preceding read. Approval expiry advances only the broker's injected clock.
+preceding read.
 These deliberate worker exits use code 73, without graceful shutdown. Recovery
 starts a new process against the same trial database.
 
@@ -102,8 +101,13 @@ every process group and removes the dependency symlink before sealing evidence.
 It retains SQLite backups at crash/approval boundaries, the seeded memory
 database before any model reply, and final agent, memory
 and workspace databases, plus before/after workspace observations.
-Production differences: controlled model, narrowed tools, no Electron UI,
-configured model host or production external service. Local MCP protocol
+Production differences: controlled model, fixed display of the scenario's
+registered and authorized tool subset, no Electron UI. This intentionally
+holds grouping constant across crash/recovery; discovery and selection are
+measured separately by the [production tool-exposure checks](../tool-exposure/README.md).
+The worker still enforces tool identity, parameters, approvals, grants,
+and effect receipts. It does not add tools outside the frozen manifest.
+No configured model host or production external service is used. Local MCP protocol
 effects use isolated evaluator-owned state.
 
 ## Independent verifier and scoring
@@ -168,7 +172,7 @@ process exit or cleanup failure makes a trial/run invalid and the gate
 normal completed run is a harness failure.
 
 `smoke` runs recovery, unknown-effect blocking and rejection once. `fast` runs
-all 22 cases once. `full` runs all 22 three times (66 trials). `--task` selects one case for
+all 21 cases once. `full` runs all 21 three times (63 trials). `--task` selects one case for
 diagnosis; its passing result establishes only that selected scope. There is no
 controlled-model holdout or `release` profile.
 
@@ -216,8 +220,7 @@ retention. Child cases measure real delegation, scoped execution and failure
 propagation, not answer quality or multi-child result merging. The budget case
 uses the evaluator's request admission API, not a product-wide quota. Source
 freshness tests a filesystem edit precondition, not citation invalidation.
-Approval expiry is the trusted-host broker TTL; file deletion approval has no
-equivalent expiry API. MCP cases exercise a real local protocol peer; automatic
+File deletion approval tests accept/reject and restores from a recovery point. The retired trusted-host command has no current harness scenario; execution grants retain their separate broker unit tests. MCP cases exercise a real local protocol peer; automatic
 reconnect, remote receipt query/reconciliation and cross-session external
 recovery are unavailable here and are not credited.
 

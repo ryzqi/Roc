@@ -5,8 +5,9 @@ import { loadDataset, sealDataset } from '../../lib/data.mjs';
 import { loadPython } from '../../lib/local-python.mjs';
 import { ragCorpusSchema } from '../rag/data.mjs';
 import { retrievalConfigurationSchema } from '../rag/environment.mjs';
-import { scientificReportCheckSchema, scientificResearchKind, scientificToolNames,
-  validateScientificResearchAssets } from '../../lib/scientific-tool-verifier.mjs';
+import { evidenceContextToolName, historicalScientificContextToolName, historicalTextContextToolName,
+  isScientificOnlyTool, scientificApplicationContractForTools, scientificReportCheckSchema,
+  scientificResearchKind, scientificToolNames, validateScientificResearchAssets } from '../../lib/scientific-tool-verifier.mjs';
 import { capabilityFixtureSourceHash } from './fixture.mjs';
 import { capabilityRelativePath, importCapabilitySources, verifyCapabilitySources } from './sources.mjs';
 
@@ -24,12 +25,11 @@ const metricNames = Object.freeze([
 ]);
 export const capabilityMetrics = Object.freeze(Object.fromEntries(capabilitySuites.map(suite => [suite, metricNames])));
 export const capabilityProductionTools = Object.freeze([
-  'write_todos', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep',
-  'session_search', 'memory_search', 'remember', 'read_context_artifact',
-  'research_search_knowledge', 'research_read_knowledge_context',
+  'select_tools', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep',
+  'recall', 'remember', 'read_context_artifact',
+  'research_search_knowledge', historicalTextContextToolName, historicalScientificContextToolName,
   ...Object.values(scientificToolNames), 'execute', 'lookup_record'
 ]);
-const complexTools = new Set(['session_search']);
 const unsupportedFamilies = Object.freeze({
   'planning-subagent-orchestration': 'production_subagent_evidence_unavailable',
   'cancellation-crash-concurrency': 'production_lifecycle_fault_evidence_unavailable',
@@ -332,14 +332,16 @@ function validateTask(task, suite) {
   visibleBoundary(task);
   const documents = researchAssets(task), execution = executionAssets(task);
   const scientific = task.environment.research?.kind === scientificResearchKind;
-  if (task.environment.tools.some(name => Object.values(scientificToolNames).includes(name))) {
+  if (task.environment.tools.some(isScientificOnlyTool)) {
     requireData(scientific, 'capability_scientific_assets_required');
   }
   if (scientific) {
     requireData(suite === 'roc-e2e-research' && task.family === 'literature-research',
       'capability_scientific_task_scope_invalid');
     requireData(!task.environment.tools.some(name =>
-      ['research_search_knowledge', 'research_read_knowledge_context'].includes(name)),
+      ['research_search_knowledge', historicalTextContextToolName].includes(name))
+      && !(task.environment.tools.includes(evidenceContextToolName)
+        && task.environment.tools.includes(historicalScientificContextToolName)),
     'capability_scientific_legacy_tools_mixed');
   }
   const reasons = [];
@@ -348,7 +350,6 @@ function validateTask(task, suite) {
   if (scientific && turns) reasons.push('production_multiphase_scientific_research_evidence_unavailable');
   for (const name of task.environment.tools) {
     if (!capabilityProductionTools.includes(name)) reasons.push(`production_tool_not_exposed:${name}`);
-    else if (complexTools.has(name)) reasons.push('production_cross_session_compaction_evidence_unavailable');
   }
   const ids = [];
   for (const check of task.expected.checks) {
@@ -389,7 +390,7 @@ function validateTask(task, suite) {
         requireData(check.kind === 'memory' ? crossesSession
           : !crossesSession && turns[targetIndex].thread === 'continue', 'capability_session_thread_evidence_invalid');
         if (check.kind === 'memory'
-          && !['remember', 'memory_search'].every(name => task.environment.tools.includes(name))) {
+          && !['remember', 'recall'].every(name => task.environment.tools.includes(name))) {
           reasons.push('production_memory_write_search_tools_required');
         }
       }
@@ -431,10 +432,11 @@ function validateTask(task, suite) {
       // offload event and its bound wire, artifact, checkpoint and usage evidence.
     } else if (check.kind === 'scientific-report') {
       scientificReportCheckSchema.parse(check);
-      requireData(scientific && hash(check.documentIds) === hash(task.environment.research.documentIds),
-        'capability_scientific_report_scope_invalid');
+      const contract = scientificApplicationContractForTools(task.environment.tools);
+      requireData(scientific && hash(check.documentIds) === hash(task.environment.research.documentIds)
+        && check.contract === contract.hash, 'capability_scientific_report_scope_invalid');
       requireData(!Object.hasOwn(task.visible.files, check.path), 'capability_scientific_report_visible_template');
-      if (!Object.values(scientificToolNames).every(name => task.environment.tools.includes(name))
+      if (!contract.tools.every(name => task.environment.tools.includes(name))
         || !task.environment.tools.includes('write_file')) reasons.push('production_scientific_report_tools_required');
     } else if (check.kind === 'file') artifact(check);
     else if (check.kind === 'execution') {
@@ -478,14 +480,14 @@ function validateTask(task, suite) {
   }
   unique(ids, 'capability_duplicate_check');
   if (task.environment.tools.includes('execute') && !execution) reasons.push('fixed_python_environment_lock_missing');
-  if (task.environment.tools.some(name => name.startsWith('research_')) && !documents) {
+  if (task.environment.tools.some(name => name === evidenceContextToolName || name.startsWith('research_')) && !documents) {
     reasons.push('production_research_corpus_missing');
   }
   const required = task.expected.checks.filter(check => check.required !== false);
   const scientificReport = scientific && required.some(check => check.kind === 'scientific-report');
   if (scientific && !scientificReport) reasons.push('production_scientific_report_evidence_required');
   const memory = Boolean(turns && required.some(check => check.kind === 'memory')
-    && ['remember', 'memory_search'].every(name => task.environment.tools.includes(name)));
+    && ['remember', 'recall'].every(name => task.environment.tools.includes(name)));
   const context = required.some(check => check.kind === 'context'
     && (check.stage === 'summary' && turns || check.stage === 'tool-offload'
       && task.environment.tools.includes('read_context_artifact')));
@@ -498,7 +500,7 @@ function validateTask(task, suite) {
     reasons.push('production_multi_turn_clarification_evidence_unavailable');
   }
   if (task.family === 'mcp-interaction-recovery' && !mcp) reasons.push('production_mcp_protocol_evidence_unavailable');
-  if (task.environment.tools.some(name => ['remember', 'memory_search'].includes(name)) && !memory && !context) {
+  if (task.environment.tools.some(name => ['remember', 'recall'].includes(name)) && !memory && !context) {
     reasons.push('production_cross_session_memory_evidence_unavailable');
   }
   if (task.environment.tools.includes('read_context_artifact') && !context && !scientificReport) {
@@ -512,7 +514,7 @@ function validateTask(task, suite) {
     && !required.some(check => check.kind === 'file')) reasons.push('production_file_artifact_evidence_required');
   if (['literature-verification', 'multi-paper-evidence-citation', 'literature-research'].includes(task.family)
     && !required.some(check => ['citation', 'scientific-report'].includes(check.kind) || check.kind === 'tool-call'
-      && ['read_file', 'research_read_knowledge_context', 'research_read_scientific_context'].includes(check.name))) {
+      && ['read_file', historicalTextContextToolName, historicalScientificContextToolName, evidenceContextToolName].includes(check.name))) {
     reasons.push('production_literature_read_evidence_required');
   }
   if (task.family === 'multi-paper-evidence-citation'

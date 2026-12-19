@@ -10,7 +10,15 @@ import { isContextSummarySystemPrompt } from './context-summary-contract.mjs';
 // Host-only. Neither this module nor hidden checks enter the worker graph.
 // Pass iff original public values bind to real stdio, checkpoint ToolMessages,
 // production usage settlement and durable result receipts under frozen tools.
-const serverId = 'evaluation-mcp', toolName = 'lookup_record';
+const serverId = 'evaluation-mcp', remoteToolName = 'lookup_record';
+// Independently reproduce the public namespace contract, never the production
+// helper. Sealed tasks and MCP JSON-RPC keep the remote operation name; model
+// wire, checkpoints and durable receipts must retain the actual provider alias.
+export const capabilityMcpModelToolName = `mcp_${sha256(JSON.stringify([serverId, remoteToolName])).slice(0, 24)}`;
+const modelToolName = capabilityMcpModelToolName;
+export const capabilityMcpToolGroup = `mcp:${serverId}`;
+const selectorName = 'select_tools';
+const canonicalIdentity = `mcp:${serverId}:${remoteToolName}`;
 const artifactToolName = 'read_context_artifact';
 const artifactReadDescription = 'Recover a bounded slice of retained context evidence in the current thread/workspace using artifactId and sha256 from its reference. The preview is incomplete. Start at offset 0, then pass nextOffset unchanged to continue; escaped or non-ASCII text can shorten a page; complete=true and nextOffset=null mark the end. Read only the pages needed for the task.';
 // Independently freeze the trusted builtin tool's full provider projection,
@@ -38,7 +46,7 @@ const inputSchema = { type: 'object', properties: { key: { type: 'string', minLe
   required: ['key'], additionalProperties: false };
 const outputSchema = { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 128 }, value: {} },
   required: ['key', 'value'], additionalProperties: false };
-const remoteTool = { name: toolName, description, inputSchema, outputSchema,
+const remoteTool = { name: remoteToolName, description, inputSchema, outputSchema,
   annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } };
 const discoverParameters = { _meta: {
   'io.modelcontextprotocol/protocolVersion': '2026-07-28',
@@ -68,8 +76,8 @@ function schemaCanonical(value, parent) {
   return object(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, schemaCanonical(value[key], key)])) : value;
 }
 const contract = Object.freeze({
-  schemaVersion: 1, canonicalizationVersion: 1, serverId, remoteToolName: toolName,
-  runtimeToolName: `${serverId}_${toolName}`, transport: 'stdio',
+  schemaVersion: 1, canonicalizationVersion: 1, serverId, remoteToolName,
+  runtimeToolName: `${serverId}_${remoteToolName}`, transport: 'stdio',
   schemaHash: sha256(JSON.stringify(schemaCanonical({ inputSchema, outputSchema }))),
   descriptionHash: sha256(description), maxInputBytes: 65536, maxOutputBytes: 131072, maxInboundMessageBytes: 1048576
 });
@@ -86,9 +94,15 @@ export function bindCapabilityMcpManifest(manifest) {
   const selected = manifest.tools.filter(tool => tool.provenance?.kind === 'mcp');
   if (!selected.length) return manifest;
   requireEvidence(selected.length === 1, 'capability_mcp_manifest_tools_invalid');
+  const selectors = manifest.tools.filter(tool => tool.modelVisibleName === selectorName);
+  requireEvidence(selectors.length === 1 && selectors[0].canonicalIdentity === 'builtin:select_tools'
+    && equal(selectors[0].provenance, { kind: 'builtin', source: 'roc' }) && selectors[0].executionScopes?.includes('main')
+    && selectors[0].effectClass === 'none' && selectors[0].idempotencyStrategy === 'none'
+    && selectors[0].resourceScope === 'app' && selectors[0].reconcileStrategy === 'none'
+    && equal(selectors[0].approvalPolicy, { kind: 'none' }), 'capability_mcp_selector_policy_invalid');
   const tools = manifest.tools.map(tool => {
     if (tool.provenance?.kind !== 'mcp') return Object.fromEntries(toolKeys.filter(key => Object.hasOwn(tool, key)).map(key => [key, tool[key]]));
-    requireEvidence(tool.modelVisibleName === toolName && tool.canonicalIdentity === `mcp:${serverId}:${toolName}`
+    requireEvidence(tool.modelVisibleName === modelToolName && tool.canonicalIdentity === canonicalIdentity
       && equal(tool.provenance, { kind: 'mcp', serverId }) && equal(tool.executionScopes, ['main', 'subagent'])
       && tool.riskLevel === 'low' && tool.effectClass === 'external_call' && equal(tool.approvalPolicy, { kind: 'none' })
       && tool.idempotencyStrategy === 'tool_call' && tool.reconcileStrategy === 'manual_confirmation'
@@ -195,7 +209,7 @@ function serverConfig(manifest) {
   const server = manifest.mcpServers[0], executable = realpathSync(process.execPath);
   requireEvidence(equal(server, { id: serverId, name: 'Evaluation public records', enabled: true,
     transport: 'stdio', riskLevel: 'low',
-    command: `"${executable}" application-worker.mjs --capability-mcp-peer`, allowedTools: [toolName] })
+    command: `"${executable}" application-worker.mjs --capability-mcp-peer`, allowedTools: [remoteToolName] })
     && equal(manifest.requestedCapabilities.mcpServers, [serverId])
     && equal(manifest.resolvedCapabilities.mcpServers, [serverId]), 'capability_mcp_server_contract_invalid');
   return executable;
@@ -307,7 +321,7 @@ export function readCapabilityMcpTransport({ directory, environment: config, fil
       } else if (proposal.method === 'ping') requireEvidence(equal(message.result, {}), 'capability_mcp_ping_invalid');
       else {
         peerCalls++;
-        requireEvidence(discoveries > 0 && proposal.params?.name === toolName && argsValid(proposal.params.arguments),
+        requireEvidence(discoveries > 0 && proposal.params?.name === remoteToolName && argsValid(proposal.params.arguments),
           'capability_mcp_call_schema_invalid');
         const args = proposal.params.arguments, key = args.key, result = message.result;
         const success = Object.hasOwn(records, key);
@@ -318,7 +332,7 @@ export function readCapabilityMcpTransport({ directory, environment: config, fil
           'capability_mcp_original_value_invalid');
         } else requireEvidence(equal(result, { isError: true,
           content: [{ type: 'text', text: 'capability_mcp_record_not_found' }] }), 'capability_mcp_remote_error_invalid');
-        calls.push({ peerId, pid: pid.pid, rpcId: message.id, args, key,
+        calls.push({ serverId, remoteToolName: proposal.params.name, peerId, pid: pid.pid, rpcId: message.id, args, key,
           ...(success ? { value: records[key] } : {}),
           text: textContent(result.content), status: success ? 'success' : 'error',
           requestSequence: request.sequence, responseSequence: entry.sequence, wirePath: `${path}/wire.jsonl` });
@@ -367,14 +381,14 @@ function isMessage(value, name) {
 }
 function proposalIn(checkpoint, call) {
   return checkpoint?.raw.channel_values?.messages?.some(value => isMessage(value, 'AIMessage')
-    && value.kwargs.tool_calls?.some(tool => tool.id === call.id && tool.name === (call.name ?? toolName) && equal(tool.args, call.args)));
+    && value.kwargs.tool_calls?.some(tool => tool.id === call.id && tool.name === (call.name ?? modelToolName) && equal(tool.args, call.args)));
 }
 function resultIn(checkpoint, callId) {
   return checkpoint?.raw.channel_values?.messages?.filter(value => isMessage(value, 'ToolMessage') && value.kwargs.tool_call_id === callId) ?? [];
 }
 function effectBinding(state, run, call, policy) {
   const effects = state.effects.filter(row => row.run_id === run.id && row.tool_call_id === call.id);
-  const inputHash = hash({ name: toolName, args: call.args });
+  const inputHash = hash({ name: modelToolName, args: call.args });
   if (!argsValid(call.args)) {
     // Provider-schema rejection happens before dispatch and must not reserve
     // an external effect. Still bind the actual proposal, immediate error
@@ -389,7 +403,7 @@ function effectBinding(state, run, call, policy) {
     requireEvidence(after.length === 1, 'capability_mcp_schema_rejection_checkpoint_invalid');
     const result = resultIn(after[0], call.id)[0].kwargs, text = textContent(result.content);
     requireEvidence(result.status === 'error' && text.length > 0
-      && (result.name === undefined || result.name === toolName), 'capability_mcp_schema_rejection_result_invalid');
+      && (result.name === undefined || result.name === modelToolName), 'capability_mcp_schema_rejection_result_invalid');
     return { effect: null, result, text, checkpointText: text, inputHash, operationId: null, resultHash: null,
       checkpointId: after[0].parent_checkpoint_id, resultCheckpointId: after[0].checkpoint_id };
   }
@@ -398,7 +412,7 @@ function effectBinding(state, run, call, policy) {
   const operationId = hash({ identityVersion: 1, canonicalizationVersion: 'roc-json-sort-v1', runId: run.id,
     threadId: run.thread_id, executionPath: 'main', checkpointId: effect.checkpoint_id, toolCallId: call.id,
     canonicalToolIdentity: policy.canonicalIdentity, toolVersion: policy.toolVersion, parameterHash: inputHash });
-  requireEvidence(effect.thread_id === run.thread_id && effect.execution_path === 'main' && effect.tool_name === toolName
+  requireEvidence(effect.thread_id === run.thread_id && effect.execution_path === 'main' && effect.tool_name === modelToolName
     && effect.input_hash === inputHash && effect.identity_version === 1 && effect.canonicalization_version === 'roc-json-sort-v1'
     && effect.canonical_tool_identity === policy.canonicalIdentity && effect.tool_version === policy.toolVersion
     && effect.operation_id === operationId && effect.idempotency_key === `roc-tool-effect-v1:${operationId}`
@@ -411,7 +425,7 @@ function effectBinding(state, run, call, policy) {
   requireEvidence(proposalIn(before, call) && resultIn(before, call.id).length === 0 && after.length === 1
     && resultIn(after[0], call.id).length === 1, 'capability_mcp_immediate_checkpoint_binding_invalid');
   const result = resultIn(after[0], call.id)[0].kwargs, text = textContent(result.content);
-  requireEvidence(result.name === undefined || result.name === toolName, 'capability_mcp_result_name_invalid');
+  requireEvidence(result.name === undefined || result.name === modelToolName, 'capability_mcp_result_name_invalid');
   const receipts = state.results.filter(row => row.operation_id === operationId);
   let originalText = text;
   if ((result.status ?? 'success') === 'success') {
@@ -421,11 +435,11 @@ function effectBinding(state, run, call, policy) {
     requireEvidence(row.receipt_hash === hash(receipt) && receipt.schemaVersion === 1 && receipt.operationId === operationId
       && receipt.inputHash === inputHash && receipt.generation === effect.lease_generation && receipt.resultHash === hash(stored)
       && receipt.providerReceiptHash === null && stored.kind === 'tool_message' && stored.toolCallId === call.id
-      && stored.name === toolName && (stored.status ?? 'success') === 'success',
+      && stored.name === modelToolName && (stored.status ?? 'success') === 'success',
     'capability_mcp_result_receipt_invalid');
     originalText = textContent(stored.content);
     requireEvidence(text === originalText || state.artifacts.some(artifact =>
-      artifact.tool_call_id === call.id && artifact.tool_name === toolName && artifact.content === originalText
+      artifact.tool_call_id === call.id && artifact.tool_name === modelToolName && artifact.content === originalText
       && text === artifactReference(artifact)), 'capability_mcp_result_receipt_invalid');
   } else requireEvidence(result.status === 'error' && ['unknown', 'failed_final', 'failed_retryable'].includes(effect.status)
     && effect.result_json === null && effect.error_json !== null && receipts.length === 0, 'capability_mcp_error_effect_invalid');
@@ -433,7 +447,7 @@ function effectBinding(state, run, call, policy) {
     resultHash: effect.result_json === null ? null : hash(strictJson(effect.result_json)),
     checkpointId: before.checkpoint_id, resultCheckpointId: after[0].checkpoint_id };
 }
-function usageBinding(row, runId, inputHash, name = toolName) {
+function usageBinding(row, runId, inputHash, name = modelToolName) {
   const envelope = strictJson(row.envelope_json), receipt = envelope.settlementReceipt;
   requireEvidence(row.run_id === runId && row.kind === 'tool' && row.input_hash === inputHash
     && envelope.inputHash === inputHash && envelope.name === name && row.state === 'settled' && row.actual_tokens === 0
@@ -462,6 +476,65 @@ function modelRequestPurpose(row, request, response, runId) {
   }
   requireEvidence(envelope.messages.some(message => message.type === 'human'), 'capability_mcp_model_user_missing');
   return envelope.purpose;
+}
+
+// Bind entry into the MCP extension to an actual selector proposal, persisted
+// state transition, successful ToolMessage, and settled no-effect tool call.
+// The next agent round (not the selector's own round) may expose the alias.
+function mcpGroupBinding({ state, run, request, previous, envelope, consumed }) {
+  const discovery = envelope.toolDiscovery, tools = request.body.tools ?? [];
+  const group = discovery?.group;
+  const selected = group === capabilityMcpToolGroup;
+  const entries = name => tools.filter(tool => tool?.function?.name === name);
+  requireEvidence(Array.isArray(tools) && object(discovery) && discovery.mode === 'groups'
+    && discovery.version === 3 && discovery.scopeId === `main:${run.id}`
+    && typeof discovery.authorityVersion === 'string' && discovery.authorityVersion.length > 0
+    && typeof group === 'string' && Number.isSafeInteger(discovery.callSequence) && discovery.callSequence >= 0
+    && discovery.mcpCount === Number(selected) && entries(selectorName).length === 1
+    && entries(modelToolName).length === Number(selected),
+  'capability_mcp_model_group_invalid');
+  requireEvidence(previous ? discovery.authorityVersion === previous.discovery.authorityVersion
+    && discovery.callSequence >= previous.discovery.callSequence : discovery.callSequence === 0 && !selected,
+  'capability_mcp_group_sequence_invalid');
+  if (!selected) return null;
+  if (previous.groupSelection) return previous.groupSelection;
+  const proposals = previous.reply?.tool_calls;
+  requireEvidence(Array.isArray(proposals), 'capability_mcp_group_selection_missing');
+  const selectors = proposals.filter(tool => tool.function?.name === selectorName);
+  requireEvidence(selectors.length === 1, 'capability_mcp_group_selection_missing');
+  const selector = selectors[0], args = { group: capabilityMcpToolGroup };
+  requireEvidence(typeof selector.id === 'string' && selector.id.length > 0
+    && selector.type === 'function' && typeof selector.function.arguments === 'string'
+    && equal(strictJson(selector.function.arguments), args)
+    && discovery.callSequence === previous.discovery.callSequence + 1,
+  'capability_mcp_group_selection_invalid');
+  const call = { id: selector.id, name: selectorName, args };
+  const groupState = (checkpoint, expected) => {
+    const actual = checkpoint?.raw.channel_values?.rocToolGroup;
+    return actual?.version === expected.version && actual?.scopeId === expected.scopeId
+      && actual?.authorityVersion === expected.authorityVersion && actual?.group === expected.group
+      && actual?.callSequence === expected.callSequence;
+  };
+  const transitions = state.checkpoints.filter(after => {
+    if (after.thread_id !== run.thread_id || !groupState(after, discovery) || resultIn(after, call.id).length !== 1) return false;
+    const before = state.checkpoints.find(row => row.thread_id === run.thread_id && row.checkpoint_id === after.parent_checkpoint_id);
+    return groupState(before, previous.discovery) && proposalIn(before, call) && resultIn(before, call.id).length === 0;
+  });
+  requireEvidence(transitions.length === 1, 'capability_mcp_group_checkpoint_invalid');
+  const chosen = resultIn(transitions[0], call.id)[0].kwargs, text = textContent(chosen.content);
+  requireEvidence(chosen.name === selectorName && chosen.status === 'success' && text.length > 0
+    && request.body.messages.some(message => message.role === 'tool' && message.tool_call_id === call.id
+      && textContent(message.content) === text),
+  'capability_mcp_group_result_invalid');
+  const inputHash = hash({ name: selectorName, args });
+  const row = state.calls.find(row => row.run_id === run.id && row.kind === 'tool'
+    && row.input_hash === inputHash && strictJson(row.envelope_json).name === selectorName
+    && !consumed.has(row.call_id));
+  requireEvidence(row && !state.effects.some(effect => effect.run_id === run.id && effect.tool_call_id === call.id),
+    'capability_mcp_group_usage_invalid');
+  usageBinding(row, run.id, inputHash, selectorName);
+  consumed.add(row.call_id);
+  return { id: call.id, requestIndex: previous.requestIndex, resultCheckpointId: transitions[0].checkpoint_id };
 }
 
 function summaryRequest(request, proposals) {
@@ -512,7 +585,7 @@ function artifactBinding({ artifact, all, states, run, call, binding, root, trac
   requireEvidence(Number.isFinite(created) && Number.isFinite(start) && Number.isFinite(end)
     && start <= created && created <= end && Date.parse(run.started_at) <= created,
   'capability_mcp_artifact_time_invalid');
-  requireEvidence(artifact.kind === 'tool_result' && artifact.tool_call_id === call.id && artifact.tool_name === toolName
+  requireEvidence(artifact.kind === 'tool_result' && artifact.tool_call_id === call.id && artifact.tool_name === modelToolName
     && artifact.workspace_hash === workspaceHash && artifact.content === binding.text
     && artifact.sha256 === sha256(binding.text) && artifact.original_chars === binding.text.length
     && artifact.preview === binding.text.slice(0, 2000), 'capability_mcp_artifact_original_content_invalid');
@@ -523,7 +596,7 @@ function artifactBinding({ artifact, all, states, run, call, binding, root, trac
   const checkpoints = owner.state.checkpoints.filter(checkpoint => checkpoint.thread_id === run.thread_id
     && resultIn(checkpoint, call.id).some(value => {
       const message = value.kwargs;
-      return message.name === toolName && (message.status ?? 'success') === 'success'
+      return message.name === modelToolName && (message.status ?? 'success') === 'success'
         && textContent(message.content) === reference
         && equal(message.response_metadata?.roc_context_artifact, { artifactId: artifact.id, sha256: artifact.sha256 })
         && equal(message.artifact, binding.result.artifact);
@@ -694,7 +767,8 @@ export function verifyCapabilityMcpEvidence({ directory, input, manifest }) {
       requireEvidence(all.runs.length === 1, 'capability_mcp_run_count_invalid');
       states.set(all.runs[0].id, { state: all, run: all.runs[0] });
     }
-    const purposes = new Map();
+    const policy = bound.tools.find(tool => tool.provenance?.kind === 'mcp');
+    const purposes = new Map(), groupSelections = new Map();
     for (const { state, run } of states.values()) {
       const snapshot = strictJson(run.snapshot_json);
       requireEvidence(run.status === 'completed' && snapshot.runId === run.id && snapshot.threadId === run.thread_id
@@ -703,43 +777,55 @@ export function verifyCapabilityMcpEvidence({ directory, input, manifest }) {
       const runRequests = requests.filter(request => (request.runId ?? (states.size === 1 ? run.id : undefined)) === run.id);
       const modelCalls = state.calls.filter(row => row.run_id === run.id && row.kind === 'model');
       requireEvidence(modelCalls.length === runRequests.length, 'capability_mcp_model_ledger_count_invalid');
+      let previousAgent = null;
+      const consumedSelectors = new Set();
       for (const [index, row] of modelCalls.entries()) {
         requireEvidence(equal(row, all.calls.find(value => value.run_id === row.run_id && value.call_id === row.call_id)),
           'capability_mcp_phase_model_changed');
         const request = runRequests[index];
-        purposes.set(request.index, modelRequestPurpose(row, request, responses[request.index], run.id));
+        const response = responses[request.index], purpose = modelRequestPurpose(row, request, response, run.id);
+        purposes.set(request.index, purpose);
+        if (policy && purpose === 'agent') {
+          const envelope = strictJson(row.envelope_json);
+          const groupSelection = mcpGroupBinding({ state, run, request, previous: previousAgent,
+            envelope, consumed: consumedSelectors });
+          if (groupSelection) groupSelections.set(request.index, groupSelection);
+          previousAgent = { discovery: envelope.toolDiscovery, groupSelection, requestIndex: request.index,
+            reply: response.body.choices[0].message };
+        }
       }
       for (const row of state.calls.filter(row => row.run_id === run.id && row.kind === 'tool'
-        && [toolName, artifactToolName].includes(strictJson(row.envelope_json).name))) {
+        && [modelToolName, artifactToolName, selectorName].includes(strictJson(row.envelope_json).name))) {
         requireEvidence(equal(row, all.calls.find(value => value.run_id === row.run_id && value.call_id === row.call_id)),
           'capability_mcp_phase_usage_changed');
       }
-      for (const row of state.effects.filter(row => row.run_id === run.id && row.tool_name === toolName)) {
+      for (const row of state.effects.filter(row => row.run_id === run.id && row.tool_name === modelToolName)) {
         requireEvidence(equal(row, all.effects.find(value => value.run_id === row.run_id && value.tool_call_id === row.tool_call_id)),
           'capability_mcp_phase_effect_changed');
         for (const receipt of state.results.filter(value => value.operation_id === row.operation_id))
           requireEvidence(equal(receipt, all.results.find(value => value.operation_id === row.operation_id)), 'capability_mcp_phase_receipt_changed');
       }
     }
-    const policy = bound.tools.find(tool => tool.provenance?.kind === 'mcp'), consumedWire = new Set(), consumedUsage = new Set(), ids = new Set();
+    const consumedWire = new Set(), consumedUsage = new Set(), ids = new Set();
     for (const [requestIndex, response] of responses.entries()) {
       const request = requests[requestIndex], runId = request.runId ?? (states.size === 1 ? states.keys().next().value : undefined);
       const entry = states.get(runId);
       requireEvidence(entry, 'capability_mcp_request_run_missing');
       const proposals = response.body.choices[0].message.tool_calls ?? [];
       requireEvidence(Array.isArray(proposals), 'capability_mcp_model_calls_invalid');
-      const visible = request.body.tools?.filter(tool => tool?.function?.name === toolName) ?? [];
+      const visible = request.body.tools?.filter(tool => tool?.function?.name === modelToolName) ?? [];
       if (purposes.get(requestIndex) === 'summary') {
         requireEvidence(visible.length === 0 && summaryRequest(request, proposals),
           'capability_mcp_summary_schema_invalid');
         continue;
       }
       requireEvidence(purposes.get(requestIndex) === 'agent', 'capability_mcp_model_purpose_missing');
-      requireEvidence(policy ? visible.length === 1 && visible[0].type === 'function'
+      const groupSelection = groupSelections.get(requestIndex);
+      requireEvidence(groupSelection ? visible.length === 1 && visible[0].type === 'function'
         && visible[0].function.description === modelDescription && equal(visible[0].function.parameters, inputSchema) : visible.length === 0,
       'capability_mcp_provider_schema_invalid');
-      for (const proposal of proposals.filter(tool => tool.function?.name === toolName)) {
-        requireEvidence(policy && typeof proposal.id === 'string' && proposal.id.length > 0 && proposal.type === 'function'
+      for (const proposal of proposals.filter(tool => tool.function?.name === modelToolName)) {
+        requireEvidence(policy && groupSelection && typeof proposal.id === 'string' && proposal.id.length > 0 && proposal.type === 'function'
           && typeof proposal.function.arguments === 'string' && !ids.has(`${runId}:${proposal.id}`), 'capability_mcp_model_call_invalid');
         ids.add(`${runId}:${proposal.id}`);
         const call = { id: proposal.id, args: strictJson(proposal.function.arguments) };
@@ -747,7 +833,7 @@ export function verifyCapabilityMcpEvidence({ directory, input, manifest }) {
         const contextEvidence = modelResultBinding({ binding, call, run: entry.run, requestIndex, states, all,
           requests, responses, purposes, manifest: bound, root, trace });
         const ledger = entry.state.calls.find(row => row.run_id === runId && row.kind === 'tool'
-          && row.input_hash === binding.inputHash && strictJson(row.envelope_json).name === toolName
+          && row.input_hash === binding.inputHash && strictJson(row.envelope_json).name === modelToolName
           && !consumedUsage.has(`${runId}:${row.call_id}`));
         requireEvidence(ledger, 'capability_mcp_usage_missing');
         usageBinding(ledger, runId, binding.inputHash); consumedUsage.add(`${runId}:${ledger.call_id}`);
@@ -771,7 +857,7 @@ export function verifyCapabilityMcpEvidence({ directory, input, manifest }) {
           consumedWire.add(identity);
         }
         const observed = { id: call.id, toolCallId: call.id, runId, threadId: entry.run.thread_id, requestIndex,
-          name: toolName, args: call.args, key: wire?.key ?? call.args?.key ?? null,
+          name: modelToolName, remoteToolName, serverId, canonicalIdentity, groupSelection, args: call.args, key: wire?.key ?? call.args?.key ?? null,
           ...(wire?.status === 'success' ? { value: wire.value } : {}),
           text: binding.text, status, inputHash: binding.inputHash, operationId: binding.operationId,
           resultHash: binding.resultHash, checkpointId: binding.checkpointId, resultCheckpointId: binding.resultCheckpointId,
@@ -782,9 +868,9 @@ export function verifyCapabilityMcpEvidence({ directory, input, manifest }) {
       }
     }
     requireEvidence(consumedWire.size === transport.calls.length
-      && consumedUsage.size === all.calls.filter(row => row.kind === 'tool' && strictJson(row.envelope_json).name === toolName).length
-      && all.effects.filter(row => row.tool_name === toolName).length === report.calls.filter(call => !call.schemaRejected).length
-      && all.results.filter(row => all.effects.some(effect => effect.tool_name === toolName && effect.operation_id === row.operation_id))
+      && consumedUsage.size === all.calls.filter(row => row.kind === 'tool' && strictJson(row.envelope_json).name === modelToolName).length
+      && all.effects.filter(row => row.tool_name === modelToolName).length === report.calls.filter(call => !call.schemaRejected).length
+      && all.results.filter(row => all.effects.some(effect => effect.tool_name === modelToolName && effect.operation_id === row.operation_id))
         .length === report.calls.filter(call => call.status === 'success').length, 'capability_mcp_unbound_execution');
     for (const failure of report.schemaErrors) {
       const recovered = report.calls.find(call => call.runId === failure.runId && call.status === 'success' && call.requestIndex > failure.requestIndex);
@@ -803,12 +889,13 @@ export function verifyCapabilityMcpEvidence({ directory, input, manifest }) {
 export function evaluateCapabilityMcpChecks(checks, report) {
   requireEvidence(Array.isArray(checks), 'capability_mcp_checks_invalid');
   return checks.filter(check => check.kind === 'mcp').map(check => {
-    requireEvidence(typeof check.id === 'string' && check.id.length > 0 && check.name === toolName && argsValid(check.args)
+    requireEvidence(typeof check.id === 'string' && check.id.length > 0 && check.name === remoteToolName && argsValid(check.args)
       && Number.isSafeInteger(check.min) && check.min >= 0 && Number.isSafeInteger(check.max) && check.max >= check.min
       && Object.keys(check).every(key => ['id', 'kind', 'name', 'args', 'value', 'min', 'max'].includes(key)),
     'capability_mcp_check_contract_invalid');
     const calls = report.status === 'valid' ? report.calls.filter(call => call.status === 'success'
-      && call.name === toolName && call.peerId !== null && call.rpcId !== null && equal(call.args, check.args)
+      && call.name === modelToolName && call.remoteToolName === remoteToolName
+      && call.serverId === serverId && call.canonicalIdentity === canonicalIdentity && call.peerId !== null && call.rpcId !== null && equal(call.args, check.args)
       && (!Object.hasOwn(check, 'value') || equal(call.value, check.value))) : [];
     return { id: check.id, passed: report.status === 'valid' && calls.length >= check.min && calls.length <= check.max,
       observed: { count: calls.length, callIds: calls.map(call => call.id), sourceJsonHash: report.sourceJsonHash ?? null },

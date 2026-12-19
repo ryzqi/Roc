@@ -16,11 +16,19 @@ import { cancellation, executionPolicy, failure, inspectResumable, openExecution
   runStartedAt, storeGrade, validateVerifiedSeal, verifiedSeal, withinTrial } from './execution.mjs';
 import { discardUndispatched, durableJson, scheduleTrials, TrialLifecycle } from './lifecycle.mjs';
 
-async function prepareWorker(root) {
+export async function prepareHarnessWorker(root) {
   const path = join(root, 'harness-worker.mjs');
   const built = await build({ entryPoints: [join(EVAL_ROOT, 'runtime/harness-worker.ts')], outfile: path,
-    bundle: true, packages: 'external', platform: 'node', format: 'esm', metafile: true, loader: { '.md': 'text' }, logLevel: 'silent' });
+    bundle: true, packages: 'external', platform: 'node', format: 'esm', metafile: true, loader: { '.md': 'text' }, logLevel: 'silent',
+    plugins: [{ name: 'controlled-harness-projection', setup(builder) {
+      builder.onResolve({filter: /^\.\/model-tool-exposure$/}, request =>
+        request.importer.endsWith('/src/main/services/deep-agent/agent-builder.ts')
+          ? {path: join(EVAL_ROOT, 'runtime/harness-tool-projection.ts')} : undefined);
+    }}] });
   const inputs = Object.keys(built.metafile.inputs);
+  if (!inputs.some(input => input.endsWith('evaluation/runtime/harness-tool-projection.ts'))) {
+    fail('harness', 'harness_controlled_projection_not_bundled');
+  }
   if (inputs.some(p => /fixtures|evaluation\/(?:lib|adapters|graders|analysis|tests|tasks)\//.test(p))) fail('policy', 'harness_verifier_in_worker_graph');
   const artifact = { path, sha256: sha256(readFileSync(path)), inputs, nodeModulesPath: realpathSync(join(ROOT, 'node_modules')) };
   writeJson(join(root, 'worker.json'), artifact);
@@ -172,12 +180,6 @@ async function runPhase({ artifact, root, trial, scenario, phase, runId, signal,
         retain(`${phase}.decisions.jsonl`, JSON.stringify(decision) + '\n');
         record({ type: 'approval_released', phase, decision: scenario.decision });
         send(decision);
-      } else if (message.type === 'trusted-approval') {
-        if (phase !== 'start' || scenario.fault !== 'approval-expired') fail('environment', 'harness_unexpected_trusted_approval');
-        retain(`${phase}.trusted-decisions.jsonl`, JSON.stringify({
-          approved: true, runId: message.binding?.runId, toolCallId: message.binding?.toolCallId
-        }) + '\n');
-        send({ type: 'trusted-decision', approved: true });
       } else if (message.type === 'memory-fault') {
         if (phase !== 'start' || scenario.fault !== 'memory-db-error'
           || message.installed !== true || message.database !== 'memory.sqlite') {
@@ -188,7 +190,7 @@ async function runPhase({ artifact, root, trial, scenario, phase, runId, signal,
         await backup(join(root, 'memory.sqlite'), join(trial, 'seed-memory.sqlite'));
         record({ type: 'memory_seed_observed', phase, database: 'seed-memory.sqlite' });
       } else if (!['isolation', 'event', 'event-bus', 'task-event', 'started', 'boundary', 'reconciled', 'model-aborted',
-        'cancelled', 'result', 'bus-error', 'approval-clock', 'model-transport-error', 'memory-fault', 'mcp-commit-observed'].includes(message.type)) {
+        'cancelled', 'result', 'bus-error', 'model-transport-error', 'memory-fault', 'mcp-commit-observed'].includes(message.type)) {
         fail('infrastructure', 'harness_worker_protocol_invalid');
       }
     }
@@ -311,7 +313,7 @@ export async function runHarness(options = {}) {
       manifest.budget = budget; manifest.provider.budget = budget;
       manifest.executionPolicy = executionPolicy({ taskTimeoutMs: 120000, budget }, options.concurrency ?? 2);
       cancel.configure(manifest.executionPolicy);
-      artifact = await prepareWorker(root);
+      artifact = await prepareHarnessWorker(root);
       manifest.workerHash = artifact.sha256; manifest.environment.lockfileHash = manifest.source.lockfileHash;
       durableJson(join(root, 'manifest.json'), manifest);
     } else {

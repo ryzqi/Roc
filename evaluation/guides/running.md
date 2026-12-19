@@ -14,7 +14,11 @@ pnpm evaluation:ci --output-root /absolute/new-ci-directory
 
 `audit` 离线校验套件、轨道覆盖、来源定义与锁、QASPER 来源锁一致性，以及 acquisition verifier 支持的本地快照；不下载来源、不读模型配置、不运行 Agent。缺失/损坏快照、未注册 Task 和适配/审核缺口分别报告。退出 0 表示审计完成，定义损坏为 2；来源字节核验不授予质量资格。
 
-[工程工作流](../../.github/workflows/evaluation.yml) 顺序运行评测框架、生产组件回归、controlled-model Runtime smoke、S01/frozen-retrieval 合同检查及资格审计，不接受真实 provider 或正式质量 profile。完整工程通过为 0，工程失败为 3，证据/基础设施不完整为 2；数据资格 blocked 单列。CI 核验 sealed runs 后上传 `artifacts/`，保留 14 天，`scratch/` 不上传；Step Summary 不授予模型成绩或发布批准。`--output-root` 必须尚不存在。
+[工程工作流](../../.github/workflows/evaluation.yml) 顺序运行评测框架、生产组件回归、合成论文到写作依据的集成回归、controlled-model Runtime smoke、S01/frozen-retrieval 合同检查及资格审计，不接受真实 provider 或正式质量 profile。完整工程通过为 0，工程失败为 3，证据/基础设施不完整为 2；数据资格 blocked 单列。合成论文集成回归使用本机 PDF、向量索引、Wiki 和写作回执，不代表真实模型或科学质量。CI 核验 sealed runs 后上传 `artifacts/`，保留 14 天，`scratch/` 不上传；Step Summary 不授予模型成绩或发布批准。`--output-root` 必须尚不存在。
+
+工程、macOS PR 验证和数据库兼容工作流使用完整 Git 历史，并在安装前核验固定的 V1 源码对象。部分现行合同测试复用这些归档夹具，不会把历史工具注册到当前应用。本地浅克隆可先执行 `bash .github/scripts/check-frozen-research-history.sh`，按其提示补取固定提交；完整历史还可核验 pre-A 基线与原 Git blob。
+
+工程和 PR 原生检查需要能读取评测器固定的历史对象，完整 checkout 不会把历史代码设为运行时。若本地使用浅克隆，[源码预检](../../.github/scripts/check-frozen-research-history.sh)只检查所需 Git 对象，且在缺失时报告补齐方法；不要把固定版本替换为最新分支或跳过检查。Linux 可运行确定性 PDF 与合同回归，但不能把需要 Apple Silicon 沙箱的完整运行时结果标为通过。
 
 ## Capability v2、E2E 和安全
 
@@ -42,9 +46,9 @@ pnpm evaluate check --suite roc-e2e-research --dataset /absolute/prepared-datase
 pnpm evaluate run --suite roc-e2e-research --dataset /absolute/prepared-dataset --profile full --fixture
 ```
 
-Snapshot 由 [scientific-research adapter](../adapters/scientific-research.mjs) 的 `createScientificResearchSnapshot({pipelineRoot,scenario:'success'})` 派生。Loader 核验数据库、library、PDF/IR、索引和来源；每题复制独立数据，原 snapshot 与隐藏来源受保护。仅 E2E fixture prepare 接受此参数，替换六个调研任务，其余十八个定义保留。
+Snapshot 由 [scientific-research adapter](../adapters/scientific-research.mjs) 的 `createScientificResearchSnapshot({pipelineRoot,scenario:'success'})` 派生。Loader 核验数据库、library、PDF/IR、索引和来源；每题复制独立数据，原 snapshot 与隐藏来源受保护。仅 E2E fixture prepare 接受此参数：用冻结顺序中最多六个不同 PDF（按原始 SHA-256 去重）替换默认的双来源文本调研样例。显式提供 Python 环境锁才另加一个实验工程样例。不再生成无法执行的系统综述或写作投稿占位任务；四个工作流各需六个合格独立来源簇的 Holdout/Release 门槛不变。
 
-准备后可执行 `ROC_EVAL_SCIENTIFIC_DATASET=/absolute/prepared-dataset node --test evaluation/tests/scientific-application-runtime.test.mjs`；`ROC_EVAL_SCIENTIFIC_TEST_OUTPUT_ROOT` 可指定忽略路径或 checkout 外的父目录。六题各一次的工程回归检查工具、context/transcript 恢复、文件与篡改拒绝，不替代 full 全选择及三次重复，也不取得科学语义质量资格。
+准备后可执行 `ROC_EVAL_SCIENTIFIC_DATASET=/absolute/prepared-dataset node --test evaluation/tests/scientific-application-runtime.test.mjs`；`ROC_EVAL_SCIENTIFIC_TEST_OUTPUT_ROOT` 可指定忽略路径或 checkout 外的父目录。按不同原始 PDF 各执行一题的工程回归检查工具、context/transcript 恢复、文件与篡改拒绝，不替代 full 全选择及三次重复，也不取得科学语义质量资格。
 
 ## QASPER
 
@@ -109,6 +113,8 @@ pnpm evaluate run --suite scienceagentbench --dataset /absolute/path/from-prepar
 Environment 显式使用 uv 和 `uv pip sync --require-hashes --link-mode copy` 安装完整固定依赖；标准库任务可省略 requirements。Python/uv 按[应用运行时清单](../../resources/research-runtime/python-tools.lock.json)核验，不接受 `--python` 覆盖。共享解释器/缓存位于仓库 `.runtime/python/`，环境位于 `evaluation/environments/`；run 不临时安装。旧回执不改写，版本不符拒绝加载；清理环境前检查保留 run/recipe 的引用。
 
 Agent 经生产 ExecutionGrant 执行 `python solution.py`，grader 仅读 allowlist 产物和隐藏真值，不执行 agent 代码。每次先重跑五类校准：oracle/alternative 通过，incorrect/corrupt/shortcut 拒绝。科学错误记 0，grader/证据失败判 invalid，限制见 [Task](../tasks/scienceagentbench/Task.md)。本地 recipe 为 `engineering_fixture`，比较保持 `insufficient/science_quality_provenance_unverified`；真实模型、revision 或 verified 分区不认证上游资产。
+
+每轮工具菜单继续绑定真实供应商请求和 SQLite 用量账本。完整轨迹摘要会随轮数增加；它不是工具 schema 变化。固定 schema 的比较使用逐轮实际相同的 schema hash。若阶段切组而真实菜单不同，动态轨迹仍可核验，但不能用轨迹哈希伪装成固定 schema 比较通过。
 
 ## 模型、预算与隔离
 

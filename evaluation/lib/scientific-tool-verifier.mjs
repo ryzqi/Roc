@@ -21,10 +21,14 @@ const onlyKeys = (value, keys, code) => requireEvidence(plainObject(value)
 let tokenizer;
 const tokenCount = text => (tokenizer ??= new Tiktoken(ranks)).encode(text, [], []).length;
 export const scientificResearchKind = 'scientific-snapshot-v1';
-export const scientificToolContract = 'roc-scientific-tool-engineering/1';
+export const scientificToolContract = 'roc-scientific-tool-engineering/2';
+const historicalScientificToolContract = 'roc-scientific-tool-engineering/1';
+export const evidenceContextToolName = 'read_evidence_context';
+export const historicalTextContextToolName = 'research_read_knowledge_context';
+export const historicalScientificContextToolName = 'research_read_scientific_context';
 export const scientificToolNames = Object.freeze({
   'research.knowledge.scientificQuery': 'research_search_scientific_knowledge',
-  'research.knowledge.scientificContext': 'research_read_scientific_context',
+  'research.knowledge.scientificContext': evidenceContextToolName,
   'research.knowledge.scientificEvidence': 'research_validate_scientific_evidence'
 });
 export const controlledScientificEmbeddingSchema = z.object({
@@ -387,13 +391,24 @@ export function scientificResearchContract(value) {
     libraryInventoryHash: snapshot.library.inventoryHash, sourceIdentityHash: hash(snapshot.sources), provenance: snapshot.provenance };
 }
 
-const contractBody = Object.freeze({
-  id: scientificToolContract, scope: 'engineering-source-correspondence',
-  tools: Object.values(scientificToolNames), source: 'immutable-sqlite-pdf-ir-assets',
-  binding: 'proposal-native-request-raw-receipt-checkpoint-model-wire',
-  scientificQuality: 'unreviewed', claimSupport: 'insufficient_evidence'
-});
-export const scientificApplicationContract = Object.freeze({ ...contractBody, hash: hash(contractBody) });
+const historicalScientificToolNames = Object.freeze({ ...scientificToolNames,
+  'research.knowledge.scientificContext': historicalScientificContextToolName });
+function applicationContract(id, names) {
+  const body = { id, scope: 'engineering-source-correspondence',
+    tools: Object.freeze(Object.values(names)), source: 'immutable-sqlite-pdf-ir-assets',
+    binding: 'proposal-native-request-raw-receipt-checkpoint-model-wire',
+    scientificQuality: 'unreviewed', claimSupport: 'insufficient_evidence' };
+  return Object.freeze({ ...body, hash: hash(body) });
+}
+export const scientificApplicationContract = applicationContract(scientificToolContract, scientificToolNames);
+const historicalScientificApplicationContract = applicationContract(historicalScientificToolContract, historicalScientificToolNames);
+export const scientificApplicationContractForTools = tools => tools.includes(historicalScientificContextToolName)
+  ? historicalScientificApplicationContract : scientificApplicationContract;
+const toolNamesForScientificContract = contract => contract === historicalScientificApplicationContract
+  ? historicalScientificToolNames : scientificToolNames;
+export const isScientificOnlyTool = name => name !== evidenceContextToolName
+  && Object.values(historicalScientificToolNames).includes(name);
+
 export const scientificReportCheckSchema = z.object({
   id, kind: z.literal('scientific-report'), required: z.boolean().optional(),
   path: id.refine(value => {
@@ -402,7 +417,7 @@ export const scientificReportCheckSchema = z.object({
   title: z.string().min(1).max(200).refine(value => value.trim() === value && !/[\r\n]/u.test(value)),
   documentIds: z.array(id).min(1).max(1000).refine(values => new Set(values).size === values.length),
   minQuotes: z.number().int().min(1).max(100),
-  contract: z.literal(scientificApplicationContract.hash)
+  contract: z.enum([scientificApplicationContract.hash, historicalScientificApplicationContract.hash])
 }).strict();
 export const independentScientificContextBudgetSchema = z.object({
   maxObjects: z.number().int().min(1).max(50).default(12),
@@ -465,7 +480,7 @@ function retainHandle(map, key, value, maximum) {
 function sourceHandle(contextId, evidenceId, text, locator) {
   return `scientific-source:${digestJson([contextId, evidenceId, text, locator])}`;
 }
-export function scientificQueryView(result) {
+export function scientificQueryView(result, contract = scientificApplicationContract) {
   const rounds = result.rounds.map(round => ({
     searchId: `scientific-search:${digestJson(round)}`, plan: round.plan, snapshotId: round.snapshot.id,
     generationCount: round.snapshot.generations.length, channels: round.channels,
@@ -477,7 +492,7 @@ export function scientificQueryView(result) {
   }));
   return { ...rounds[0], rounds, retrievalReceiptId: result.retrievalReceiptId,
     sourceRefs: result.sourceRefs, degradation: result.degradation, stopReason: result.stopReason,
-    legacyHits: [], supportStatus: 'requires_validation', nextStep: scientificToolNames['research.knowledge.scientificContext'] };
+    legacyHits: [], supportStatus: 'requires_validation', nextStep: toolNamesForScientificContract(contract)['research.knowledge.scientificContext'] };
 }
 export function scientificContextView(result) {
   return { contextId: result.id, ...result, evidence: result.evidence.map(evidence => ({
@@ -486,6 +501,10 @@ export function scientificContextView(result) {
     })) })), passages: evidence.passages.map(passage => ({ ...passage,
       sourceId: sourceHandle(result.id, evidence.id, passage.text, passage.sourceLocator) }))
   })), supportStatus: 'requires_validation', nextStep: scientificToolNames['research.knowledge.scientificEvidence'] };
+}
+export function scientificContextProjection(result, contract = scientificApplicationContract) {
+  const data = scientificContextView(result);
+  return contract === historicalScientificApplicationContract ? data : { view: 'scientific', data };
 }
 function rememberScientificResult(bindings, name, request, result) {
   if (name === 'research.knowledge.scientificQuery') {
@@ -504,10 +523,12 @@ function rememberScientificResult(bindings, name, request, result) {
   }
 }
 /** Resolve only handles retained from prior verified native results. */
-export function normalizeScientificModelRequest(name, raw, projectId, bindings) {
+export function normalizeScientificModelRequest(name, raw, projectId, bindings, contract = scientificApplicationContract) {
   if (name === 'research.knowledge.scientificQuery') return { ...searchSelectionSchema.parse(raw), projectId };
   if (name === 'research.knowledge.scientificContext') {
-    const args = contextSelectionSchema.parse(raw), search = bindings.searches.get(args.searchId);
+    const args = (contract === historicalScientificApplicationContract ? contextSelectionSchema
+      : contextSelectionSchema.extend({ view: z.literal('scientific') })).parse(raw);
+    const search = bindings.searches.get(args.searchId);
     requireEvidence(search && search.plan.scope.projectId === projectId, 'scientific_model_search_handle_missing');
     requireEvidence(new Set(args.candidateIds).size === args.candidateIds.length, 'scientific_model_candidate_ids_duplicate');
     return { search, candidateIds: args.candidateIds, budget: args.budget };
@@ -819,8 +840,12 @@ export function verifyScientificEvidenceResult(value, state, request, research) 
  */
 export function verifyScientificReport({ check: rawCheck, output, artifactBytes, research, calls }) {
   const check = scientificReportCheckSchema.parse(rawCheck), citations = [];
+  const contract = check.contract === scientificApplicationContract.hash
+    ? scientificApplicationContract : historicalScientificApplicationContract;
+  const names = toolNamesForScientificContract(contract);
   requireEvidence(research?.kind === scientificResearchKind && Array.isArray(research.validatedQuotes)
-    && Array.isArray(research.observations) && Array.isArray(calls), 'scientific_report_verified_evidence_required');
+    && Array.isArray(research.observations) && Array.isArray(calls)
+    && research.contractHash === check.contract, 'scientific_report_verified_evidence_required');
   requireEvidence(equal(check.documentIds, research.documentIds), 'scientific_report_document_scope_changed');
   const items = plainObject(output) && Array.isArray(output.citations) ? output.citations : [];
   const citationKeys = ['statementId', 'sourceId', 'evidenceId', 'quote', 'sourceLocator', 'start', 'end'];
@@ -832,7 +857,7 @@ export function verifyScientificReport({ check: rawCheck, output, artifactBytes,
       && ['parseId', 'parseHash', 'sourceHash', 'parserFingerprint'].some(key =>
         item.sourceLocator[key] !== quote.sourceLocator[key]));
     const validationIndex = quote ? calls.findIndex(call => call.id === quote.providedBy
-      && call.name === scientificToolNames['research.knowledge.scientificEvidence'] && call.status === 'success') : -1;
+      && call.name === names['research.knowledge.scientificEvidence'] && call.status === 'success') : -1;
     const validation = quote && research.observations.find(observation =>
       observation.name === 'research.knowledge.scientificEvidence' && observation.status === 'completed'
       && observation.toolCallId === quote.providedBy && observation.fullModelDelivery === true);
@@ -840,7 +865,8 @@ export function verifyScientificReport({ check: rawCheck, output, artifactBytes,
       observation.name === 'research.knowledge.scientificContext' && observation.status === 'completed'
       && observation.result?.id === quote.contextId && observation.fullModelDelivery === true);
     const contextIndex = context ? calls.findIndex(call => call.id === context.toolCallId
-      && call.name === scientificToolNames['research.knowledge.scientificContext'] && call.status === 'success') : -1;
+      && call.name === names['research.knowledge.scientificContext'] && call.status === 'success'
+      && (contract === historicalScientificApplicationContract || call.args?.view === 'scientific')) : -1;
     const expected = quote ? { statementId: quote.statementId, sourceId: quote.sourceId, evidenceId: quote.evidenceId,
       quote: quote.text, sourceLocator: quote.sourceLocator, start: quote.start, end: quote.end } : null;
     const identity = expected ? hash(expected) : null;
@@ -1066,10 +1092,15 @@ export function verifyScientificApplication({ directory, research }) {
     const assets = validateScientificResearchAssets({ kind: research.kind, snapshot: research.snapshot,
       documentIds: research.documentIds, configuration: research.configuration }, { verifyFiles: false });
     const snapshot = assets.snapshot, input = jsonAt(directory, 'scientific-research-input.json');
-    requireEvidence(input.schemaVersion === 1 && input.contract === scientificToolContract
+    const contract = input.contract === scientificToolContract ? scientificApplicationContract
+      : input.contract === historicalScientificToolContract ? historicalScientificApplicationContract : null;
+    requireEvidence(input.schemaVersion === 1 && contract
+      && (research.contract === undefined || research.contract === contract.id)
       && equal(input.snapshot, snapshot) && equal(input.documentIds, assets.documentIds)
       && equal(input.configuration, assets.configuration) && equal(input.researchContract, scientificResearchContract(assets)),
     'scientific_application_frozen_input_changed');
+    report.contract = contract;
+    const names = toolNamesForScientificContract(contract);
     const scoped = { ...research, projectId: snapshot.projectId, documentIds: assets.documentIds,
       libraryRoot: join(directory, 'scientific-research/library') };
     const state = inspectScientificResearchState({ databasePath: join(directory, 'scientific-research/research.sqlite'),
@@ -1096,12 +1127,12 @@ export function verifyScientificApplication({ directory, research }) {
       && new Set(receipts.map(receipt => receipt.toolCallId)).size === receipts.length,
     'scientific_application_attempt_journal_invalid');
     const transport = modelEvidence(directory), checkpointEvidence = readScientificCheckpointEvidence(directory);
-    const native = transport.transcript.filter(entry => entry.type === 'research' && entry.name in scientificToolNames);
+    const native = transport.transcript.filter(entry => entry.type === 'research' && entry.name in names);
     requireEvidence(native.length === receipts.length, 'scientific_application_native_attempt_missing');
     const bindings = createScientificVerificationBindings(), origins = new Map(), observations = [], quotes = [];
     for (const [ordinal, receipt] of receipts.entries()) {
       requireEvidence(receipt.schemaVersion === 1 && receipt.sequence === ordinal + 1
-        && receipt.name in scientificToolNames && ['completed', 'failed'].includes(receipt.status)
+        && receipt.name in names && ['completed', 'failed'].includes(receipt.status)
         && receipt.stateHash === state.stateHash && Number.isFinite(receipt.elapsedMs) && receipt.elapsedMs >= 0
         && receipt.requestHash === hash({ name: receipt.name, request: receipt.request, toolCallId: receipt.toolCallId })
         && native.filter(entry => entry.toolCallId === receipt.toolCallId && entry.name === receipt.name
@@ -1115,9 +1146,9 @@ export function verifyScientificApplication({ directory, research }) {
         && equal(without(completed[0], ['type', 'sequence', 'at', 'attemptSequence']), without(receipt, ['sequence'])),
       'scientific_application_attempt_receipt_changed');
       const proposal = transport.proposed.find(tool => tool.id === receipt.toolCallId);
-      requireEvidence(proposal?.function.name === scientificToolNames[receipt.name], 'scientific_application_proposal_missing');
+      requireEvidence(proposal?.function.name === names[receipt.name], 'scientific_application_proposal_missing');
       const args = JSON.parse(proposal.function.arguments);
-      const request = normalizeScientificModelRequest(receipt.name, args, scoped.projectId, bindings);
+      const request = normalizeScientificModelRequest(receipt.name, args, scoped.projectId, bindings, contract);
       requireEvidence(equal(request, receipt.request), 'scientific_application_normalized_request_changed');
       for (const handle of [args.searchId, args.contextId].filter(Boolean)) {
         const origin = origins.get(handle);
@@ -1135,8 +1166,8 @@ export function verifyScientificApplication({ directory, research }) {
       if (receipt.name === 'research.knowledge.scientificQuery') verifyScientificQueryResult(result, state, request, scoped);
       else if (receipt.name === 'research.knowledge.scientificContext') verifyScientificContextResult(result, state, request, scoped);
       else verifyScientificEvidenceResult(result, state, request, scoped);
-      const view = receipt.name === 'research.knowledge.scientificQuery' ? scientificQueryView(result)
-        : receipt.name === 'research.knowledge.scientificContext' ? scientificContextView(result)
+      const view = receipt.name === 'research.knowledge.scientificQuery' ? scientificQueryView(result, contract)
+        : receipt.name === 'research.knowledge.scientificContext' ? scientificContextProjection(result, contract)
           : scientificEvidenceView(result, args, request);
       const delivery = verifyScientificProjectionDelivery({ proposal, view, transport, checkpointEvidence });
       rememberScientificResult(bindings, receipt.name, request, result);
@@ -1156,14 +1187,14 @@ export function verifyScientificApplication({ directory, research }) {
     requireEvidence(journal.filter(entry => entry.type === 'scientific_research_dispatched').length === receipts.length
       && journal.filter(entry => ['scientific_research_completed', 'scientific_research_failed'].includes(entry.type)).length === receipts.length,
     'scientific_application_unbound_journal_attempt');
-    for (const proposal of transport.proposed.filter(tool => Object.values(scientificToolNames).includes(tool.function.name)
+    for (const proposal of transport.proposed.filter(tool => Object.values(names).includes(tool.function.name)
       && !receipts.some(receipt => receipt.toolCallId === tool.id))) {
       const errors = checkpointEvidence.checkpoints.flatMap(checkpoint => (checkpoint.raw.channel_values?.messages ?? []))
         .filter(message => serializedMessage(message, 'ToolMessage') && message.kwargs.tool_call_id === proposal.id
           && message.kwargs.status === 'error');
       requireEvidence(errors.length > 0, 'scientific_application_missing_successful_attempt');
-      observations.push({ toolCallId: proposal.id, name: Object.keys(scientificToolNames)
-        .find(name => scientificToolNames[name] === proposal.function.name), status: 'rejected-before-dispatch',
+      observations.push({ toolCallId: proposal.id, name: Object.keys(names)
+        .find(name => names[name] === proposal.function.name), status: 'rejected-before-dispatch',
       error: { code: toolText(errors[0].kwargs.content) }, result: null, fullModelDelivery: false });
     }
     check('all-native-attempts-raw-results-failures-and-missing-handles-retained',

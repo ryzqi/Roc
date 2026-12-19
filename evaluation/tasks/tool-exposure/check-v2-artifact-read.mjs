@@ -12,7 +12,13 @@ await mkdir(outputDir, {recursive: true});
 await symlink(resolve('node_modules'), join(outputDir, 'node_modules'), 'dir').catch(error => {if (error.code !== 'EEXIST') throw error;});
 const outfile = join(outputDir, 'api.mjs');
 await build({stdin: {contents: `
-  export * from './tests/unit/fixtures/research-test-api';
+  export {ResearchRepository} from './src/main/plugins/research/repository';
+  export {ResearchTaskRepository} from './src/main/plugins/research/research-task-repository';
+  export {applyAgentDatabaseSchema, applyResearchDatabaseSchema} from './src/main/infrastructure/database-schemas';
+  export {withResearchWorker} from './src/main/plugins/research/execution/worker-context';
+  export {getResearchStageRoleProfile} from './src/main/plugins/research/role-profiles';
+  export {createResearchTools} from './src/main/plugins/agent/research-tools';
+  export {compileRunCapabilityManifest} from './src/main/plugins/agent/run-capability-manifest';
   export {z} from 'zod';
   export {readToolResultContract} from './src/main/services/deep-agent/tools/definitions/result-contract';
   export {createToolRolePolicy, TOOL_ROLE_IDS} from './src/main/services/deep-agent/tools/roles';
@@ -32,7 +38,9 @@ try {
   const evidence = f.repository.evidence.capture({projectId: f.project.id, chunkId: 'artifact-read-source:chunk:0'});
   const claim = f.repository.evidence.createClaim({projectId: f.project.id, artifactId: manuscript.id, subjectType: 'paragraph',
     content: 'A recorded statement, not a scientific approval.', status: 'supported', evidenceIds: [evidence.id], experiment: unknownExperiment});
-  f.repository.manuscripts.saveManuscript({artifactId: manuscript.id, sections: [{title: 'Draft', claimIds: [claim.id]}]});
+  const continuation = f.repository.evidence.createClaim({projectId: f.project.id, artifactId: manuscript.id, subjectType: 'paragraph',
+    content: 'A follow-up claim for the exact same manuscript revision.', status: 'supported', evidenceIds: [evidence.id], experiment: unknownExperiment});
+  f.repository.manuscripts.saveManuscript({artifactId: manuscript.id, sections: [{title: 'Draft', claimIds: [claim.id, continuation.id]}]});
   await f.idle();
   const before = f.db.prepare('SELECT total_changes() AS count').get().count;
   const controller = new AbortController();
@@ -67,13 +75,20 @@ try {
   const empty = await read({view: 'get', artifactId: original.id}); assert.equal(empty.hasContent, false);
   const saved = await read({view: 'get', artifactId: manuscript.id, claimsLimit: 1});
   assert.equal(saved.claims[0].content, claim.content); assert.equal(saved.claims[0].status, claim.status); assert.ok(saved.version);
+  assert.equal(saved.nextClaimsOffset, 1);
   assert.deepEqual(outcomes[0].handles, ['artifact.artifactId']); assert.ok(outcomes.at(-1).handles.includes('artifact.version'));
+  const nextPage = {view: 'get', artifactId: manuscript.id, claimsOffset: saved.nextClaimsOffset, claimsLimit: 1};
+  const next = await read({...nextPage, expectedVersion: saved.version});
+  assert.equal(next.claims[0].content, continuation.content);
+  assert.equal(next.nextClaimsOffset, null);
+  assert.equal(next.version, saved.version);
   const count = calls.length;
   for (const args of [{}, {view: 'get'}, {view: 'list', artifactId: original.id}, {view: 'get', artifactId: original.id, stage: 'writing'},
-    {view: 'list', projectId: foreign.id}, {view: 'list', limit: 61}, {view: 'get', artifactId: original.id, claimsLimit: 41}]) {
+    {view: 'list', projectId: foreign.id}, {view: 'list', limit: 61}, {view: 'get', artifactId: original.id, claimsLimit: 41}, nextPage]) {
     await assert.rejects(reader.invoke(args));
   }
-  assert.equal(calls.length, count, 'invalid branches and forged scope must not query');
+  assert.equal(calls.length, count, 'invalid branches, unpinned continuation and forged scope must not query');
+  await assert.rejects(reader.invoke({...nextPage, expectedVersion: '0'.repeat(64)}), /research_artifact_page_stale/u);
   await assert.rejects(reader.invoke({view: 'get', artifactId: other.id}), /research_artifact_project_mismatch/);
   await assert.rejects(reader.invoke({view: 'list', offset: 3}), /research_artifact_offset_out_of_range/);
   controller.abort(new Error('artifact-fixture-cancelled'));
@@ -90,11 +105,12 @@ try {
   f.db.exec(`VACUUM INTO '${databasePath.replaceAll("'", "''")}'`);
   const reopened = new Database(databasePath, {readonly: true});
   try {assert.equal(reopened.prepare('SELECT count(*) AS count FROM research_artifacts').get().count, 3); assert.deepEqual(reopened.pragma('foreign_key_check'), []);} finally {reopened.close();}
+  const checks = ['real project paging', 'saved manuscript and immutable version', 'empty content', 'strict branch/no-query errors',
+    'version-pinned manuscript continuation', 'stale version rejection', 'foreign artifact rejection', 'exact pagination error',
+    'pre-cancel no query', 'same role scopes', 'no writes', 'SQLite reopen'];
   await writeFile(join(outputDir, 'result.json'), JSON.stringify({status: 'passed', cwd: process.cwd(),
     modelTransport: 'none; real repository/ToolCall/manifest contracts only', calls, outcomes, roles, mainManifestCount: names.length,
     mainResearchCount: manifest.tools.filter(tool => tool.canonicalIdentity.startsWith('research:')).length,
-    mainFactoryCount: tools.length, inputSchemaBytes: Buffer.byteLength(JSON.stringify(schema)), persistedDatabase: databasePath,
-    checks: ['real project paging', 'saved manuscript and immutable version', 'empty content', 'strict branch/no-query errors',
-      'foreign artifact rejection', 'exact pagination error', 'pre-cancel no query', 'same role scopes', 'no writes', 'SQLite reopen']} , null, 2));
-  console.log(JSON.stringify({status: 'passed', checks: 10, mainManifestCount: names.length, mainFactoryCount: tools.length, artifact: join(outputDir, 'result.json')}));
+    mainFactoryCount: tools.length, inputSchemaBytes: Buffer.byteLength(JSON.stringify(schema)), persistedDatabase: databasePath, checks}, null, 2));
+  console.log(JSON.stringify({status: 'passed', checks: checks.length, mainManifestCount: names.length, mainFactoryCount: tools.length, artifact: join(outputDir, 'result.json')}));
 } finally {await f.close();}

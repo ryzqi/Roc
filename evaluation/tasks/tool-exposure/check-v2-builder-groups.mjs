@@ -9,7 +9,7 @@ import {HumanMessage, ToolMessage} from '@langchain/core/messages';
 import {MemorySaver, InMemoryStore} from '@langchain/langgraph';
 import {hash} from '../../lib/common.mjs';
 
-// Existing verification entry point, now exercising the V3 surface through the production builder.
+// Offline production builder check: current discovery, native child, real file and persisted wire receipts.
 const outputDir = resolve(process.argv[2] ?? '.runtime/tool-surface-v3/builder-run1');
 await mkdir(outputDir, {recursive: true});
 await symlink(resolve('node_modules'), join(outputDir, 'node_modules'), 'dir').catch(error => {if (error.code !== 'EEXIST') throw error;});
@@ -48,8 +48,17 @@ const model = new ChatOpenAI({model: 'groups-fixture', apiKey: 'fixture-only', s
     if (child) message = count === 0
       ? {tool_calls: [call('read_file', {file_path: '/workspace/source.txt'}, 'source-read')]}
       : {content: 'Source verified.'};
-    else if (count === 0) message = {tool_calls: [call('select_tools', {group: 'delegate'}, 'parent-select')]};
-    else if (count === 1) message = {tool_calls: [call('task', {subagent_type: 'general-purpose',
+    else if (count === 0) message = {tool_calls: [call('select_tools', {group: 'list', query: 'task'}, 'parent-list')]};
+    else if (count === 1) {
+      const reply = body.messages.find(item => item.role === 'tool' && item.tool_call_id === 'parent-list');
+      const list = JSON.parse(reply.content);
+      assert.equal(list.selectionChanged, false);
+      assert.equal(list.referenceOnly, true);
+      const group = list.groups.find(group => group.tools.some(tool => tool.name === 'task'));
+      assert.equal(group.group, 'delegate');
+      assert.ok(!body.tools.some(tool => tool.function.name === 'task'), 'listing alone does not expose task');
+      message = {tool_calls: [call('select_tools', {group: group.group}, 'parent-select')]};
+    } else if (count === 2) message = {tool_calls: [call('task', {subagent_type: 'general-purpose',
       description: 'child:read /workspace/source.txt and return the source.'}, 'delegate-read')]};
     else message = {content: 'Complete.'};
     const visible = body.tools.map(item => item.function.name);
@@ -93,13 +102,14 @@ try {
   assert.equal(typeof task.artifact.checkpoint_ns, 'string');
   assert.equal(reads, 1);
   assert.deepEqual(requests.filter(request => !request.child).map(request => request.visible), [
-    ['read_file', 'ls', 'glob', 'grep', 'select_tools'], ['read_file', 'ls', 'glob', 'grep', 'select_tools', 'task'], ['read_file', 'ls', 'glob', 'grep', 'select_tools', 'task']]);
+    ['read_file', 'ls', 'glob', 'grep', 'select_tools'], ['read_file', 'ls', 'glob', 'grep', 'select_tools'],
+    ['read_file', 'ls', 'glob', 'grep', 'select_tools', 'task'], ['read_file', 'ls', 'glob', 'grep', 'select_tools', 'task']]);
   assert.deepEqual(requests.filter(request => request.child).map(request => request.visible), [
     ['read_file', 'ls', 'glob', 'grep', 'select_tools'], ['read_file', 'ls', 'glob', 'grep', 'select_tools']]);
   const rows = db.prepare('SELECT kind,envelope_json FROM agent_calls ORDER BY created_at,call_id').all()
     .map(row => ({...row, envelope: JSON.parse(row.envelope_json)}));
   const modelRows = rows.filter(row => row.kind === 'model');
-  assert.equal(modelRows.length, 5);
+  assert.equal(modelRows.length, 6);
   assert.ok(modelRows.every(row => row.envelope.toolDiscovery.mode === 'groups'));
   assert.ok(modelRows.every(row => row.envelope.toolDiscovery.visibleCount === row.envelope.visibleTools.length));
   // Match all frames, including repeated schemas and the independently metered child.
@@ -117,7 +127,7 @@ try {
   assert.equal(children.length, 2);
   assert.ok(children.every(row => row.envelope.toolDiscovery.roleReceipt.role === 'general-purpose'));
   await writeFile(join(outputDir, 'result.json'), `${JSON.stringify({status: 'passed', reads, networkRequests: 0,
-    rootState: result.rocToolGroup, requests, rows, checks: ['production-builder', 'native-task-child', 'first-turn-child-read', 'actual-provider-declarations',
+    rootState: result.rocToolGroup, requests, rows, checks: ['production-builder', 'browse-before-activation', 'native-task-child', 'first-turn-child-read', 'actual-provider-declarations',
       'readonly-backend-source', 'parent-child-group-isolation', 'persisted-usage-and-role-receipts', 'provider-schema-fingerprints']}, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify({status: 'passed', outputDir, reads, modelCalls: modelRows.length})}\n`);
 } finally {

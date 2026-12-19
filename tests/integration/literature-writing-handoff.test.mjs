@@ -51,7 +51,7 @@ test('acquired papers reach vectors, cited Wiki sections and a source-bound manu
     assert.equal(new Set(cited).size, 3, 'distinct source sections must not all cite the same passage');
 
     const result = await fixture.invoke('fixture.writeFromPaper', {documentId});
-    const {observed, receipt, evidence, claims, manuscript, run, anchorId, grounding, impact, revision} = result;
+    const {observed, receipt, evidence, claims, manuscript, run, anchorId, grounding, priorImpact, impact, revision} = result;
     assert.equal(observed.artifactId, anchorId);
     assert.equal(observed.wikiNavigation.status, 'matched');
     assert.ok(observed.wikiNavigation.hints.some(hint => hint.excerpt.includes('777 ms')));
@@ -83,7 +83,13 @@ test('acquired papers reach vectors, cited Wiki sections and a source-bound manu
     assert.ok(claims[0].evidenceIds.length > 1 && claims[0].evidenceIds.every(id => observed.originalEvidenceIds.includes(id)));
     assert.deepEqual(grounding.checkedClaimIds, [claims[0].id]);
     assert.ok(grounding.issues.some(issue => issue.code === 'human_review_required'));
-    assert.ok(grounding.issues.every(issue => !['numeric_mismatch', 'unit_mismatch', 'source_stale', 'context_changed'].includes(issue.code)));
+    assert.ok(grounding.issues.every(issue => !['numeric_mismatch', 'unit_mismatch', 'source_stale'].includes(issue.code)),
+      JSON.stringify(grounding.issues));
+    for (const issue of grounding.issues.filter(issue => issue.code === 'context_changed')) {
+      assert.equal(issue.message, 'Wiki 来源或修订已改变。');
+      assert.ok(priorImpact.impacts.some(item => item.kind === 'wiki' && item.reason === issue.message
+        && receipt.wiki.some(stamp => stamp.pageId === item.id)));
+    }
     // Background compilation may append a new Wiki revision after the manuscript
     // saved. The durable receipt must match what the writer saw, not that later head.
     assert.ok(revision.before >= revision.consumed);

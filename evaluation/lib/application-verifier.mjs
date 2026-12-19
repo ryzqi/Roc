@@ -119,6 +119,23 @@ function usageReceipt(call, runId) {
     && hash(receipt) === envelope.settlementReceiptHash;
 }
 
+/** Only identical, actual round menus can qualify for fixed-schema comparison.
+ * A trajectory hash commits to the wire trace, not a comparable schema. */
+export function fixedApplicationToolSchemaHash(rounds) {
+  if (!Array.isArray(rounds) || rounds.length === 0) return null;
+  const first = rounds[0]?.schemaHash;
+  return typeof first === 'string' && /^[a-f0-9]{64}$/u.test(first)
+    && rounds.every(round => round?.schemaHash === first && Array.isArray(round.tools) && hash(round.tools) === first)
+    ? first : null;
+}
+function applicationToolSchemaBinding(schema, expected) {
+  if (schema?.schemaVersion !== 2 || !Array.isArray(schema.rounds) || schema.toolSchemaHash !== hash(schema.rounds)) return false;
+  if (!Object.hasOwn(schema, 'comparisonToolSchemaHash')) return schema.toolSchemaHash === expected;
+  const fixed = fixedApplicationToolSchemaHash(schema.rounds);
+  return schema.comparisonToolSchemaHash === expected && schema.comparisonToolSchemaHash === fixed
+    && (fixed === null ? schema.tools === undefined : hash(schema.tools) === fixed);
+}
+
 // Host-only and independent of production verification helpers. Serialized
 // LangChain constructor records are parsed as data; they are never revived.
 export function verifyApplicationEvidence({ artifact, input, directory, config, requests, toolSchemaHash }) {
@@ -164,7 +181,7 @@ export function verifyApplicationEvidence({ artifact, input, directory, config, 
       && snapshot.workspaceIdentity.dev === String(identity.dev) && snapshot.workspaceIdentity.ino === String(identity.ino)
       && snapshot.capabilityManifest?.manifestHash === manifest.manifestHash && snapshot.frozenInputs?.manifestHash === manifest.manifestHash
       && hash(snapshot.capabilityManifest) === hash(manifest)
-      && (!names.some(name => name.startsWith('research_')) || (state.threads[0].research_project_id === input.researchProjectId
+      && (!manifest.tools.some(tool => tool.canonicalIdentity.startsWith('research:')) || (state.threads[0].research_project_id === input.researchProjectId
         && snapshot.researchProjectId === input.researchProjectId && snapshot.runOrigin === 'chat'))
       && (input.kind !== 'qasper' || (snapshot.runOrigin === 'chat' && snapshot.mode === 'run' && snapshot.taskContract.kind === 'reply')),
     ['worker/agent.sqlite', 'worker/workspace'], { model: snapshot.model, limits: snapshot.modelConfig, manifestHash: manifest.manifestHash });
@@ -181,8 +198,8 @@ export function verifyApplicationEvidence({ artifact, input, directory, config, 
     ['transcript.jsonl', 'responses.jsonl', 'output.json'], { host: requests, worker: output.requests, responses: responses.length });
     const modelCalls = state.calls.filter(call => call.kind === 'model');
     const agentRequests = proposed.filter((_request, index) => JSON.parse(modelCalls[index]?.envelope_json ?? '{}').purpose === 'agent');
-    check('dynamic-tool-schemas-and-ledger', schema.toolSchemaHash === toolSchemaHash
-      && schema.toolSchemaHash === hash(schema.rounds) && schema.rounds?.length === agentRequests.length
+    check('dynamic-tool-schemas-and-ledger', applicationToolSchemaBinding(schema, toolSchemaHash)
+      && schema.rounds.length === agentRequests.length
       && schema.rounds.every((round, index) => round.requestIndex === agentRequests[index].index
         && round.schemaHash === hash(agentRequests[index].body.tools ?? []) && hash(round.tools) === round.schemaHash)
       && proposed.every((request, index) => {
@@ -371,8 +388,12 @@ function verifySessionEvidence({ artifact, input, directory, config, requests, t
         && responses[index].body?.model === model.modelId && responses[index].body.choices?.length === 1
         && responses[index].body.choices[0].message?.role === 'assistant'),
     ['transcript.jsonl', 'responses.jsonl', 'output.json']);
-    check('main-tool-schema', schema.toolSchemaHash === toolSchemaHash && hash(schema.tools) === toolSchemaHash
-      && hash(schema.tools.map(tool => tool.function.name).sort()) === hash(names), ['tool-schema.json']);
+    const dynamicMenus = schema.schemaVersion === 2;
+    const consumedMenus = new Set();
+    check('main-tool-schema', dynamicMenus ? applicationToolSchemaBinding(schema, toolSchemaHash)
+      && new Set(schema.rounds.map(round => round.requestIndex)).size === schema.rounds.length
+      : schema.toolSchemaHash === toolSchemaHash && Array.isArray(schema.tools) && hash(schema.tools) === toolSchemaHash
+        && hash(schema.tools.map(tool => tool.function.name).sort()) === hash(names), ['tool-schema.json']);
     const identity = statSync(workspace);
     let previous = null, previousMemory = null, requestEnd = 0;
     const runIds = new Set(), threadIds = new Set(), finalAnswers = [];
@@ -436,7 +457,7 @@ function verifySessionEvidence({ artifact, input, directory, config, requests, t
         && realpathSync(snapshot.workspaceIdentity?.path) === realpathSync(workspace)
         && snapshot.workspaceIdentity.dev === String(identity.dev) && snapshot.workspaceIdentity.ino === String(identity.ino)
         && hash(snapshot.capabilityManifest) === hash(manifest) && snapshot.frozenInputs?.manifestHash === manifest.manifestHash
-        && (!names.some(name => name.startsWith('research_')) || snapshot.researchProjectId === input.researchProjectId));
+        && (!manifest.tools.some(tool => tool.canonicalIdentity.startsWith('research:')) || snapshot.researchProjectId === input.researchProjectId));
       phaseCheck('phase-transport', proposed.length > 0 && phaseTrace[0]?.type === 'phase_begin'
         && phaseTrace.at(-1)?.type === 'phase_end' && phaseTrace.filter(row => row.type === 'phase_begin').length === 1
         && phaseTrace.filter(row => row.type === 'phase_end').length === 1
@@ -484,9 +505,15 @@ function verifySessionEvidence({ artifact, input, directory, config, requests, t
             && (replies[position].modelCallId === undefined || replies[position].modelCallId === call.call_id);
         }));
       phaseCheck('fixed-tool-schemas', proposed.every((request, position) => {
-        const purpose = JSON.parse(modelCalls[position]?.envelope_json ?? '{}').purpose;
-        if (purpose === 'summary') return summaryRequest(request);
-        return purpose === 'agent' && hash(request.body.tools ?? []) === schema.toolSchemaHash;
+        const envelope = JSON.parse(modelCalls[position]?.envelope_json ?? '{}');
+        if (envelope.purpose === 'summary') return summaryRequest(request);
+        const tools = request.body.tools ?? [];
+        if (!dynamicMenus) return envelope.purpose === 'agent' && hash(tools) === schema.toolSchemaHash;
+        const round = schema.rounds.find(round => round.requestIndex === request.index);
+        if (!round || consumedMenus.has(request.index) || envelope.purpose !== 'agent') return false;
+        consumedMenus.add(request.index);
+        return Array.isArray(tools) && hash(tools) === round.schemaHash && hash(round.tools) === round.schemaHash
+          && dynamicMenuMatchesLedger(tools, names, envelope.visibleTools);
       }));
       phaseCheck('context-artifact-bytes', after.artifacts.every(row => row.sha256 === sha256(row.content)
         && row.original_chars === row.content.length && row.preview === row.content.slice(0, 2000)
@@ -498,6 +525,7 @@ function verifySessionEvidence({ artifact, input, directory, config, requests, t
       previous = after; previousMemory = afterMemory; requestEnd = phase.requestEnd;
     }
     const last = finalAnswers.at(-1);
+    if (dynamicMenus) check('all-main-tool-menus-observed', consumedMenus.size === schema.rounds.length, ['tool-schema.json','transcript.jsonl']);
     check('final-state-and-answer', requestEnd === requests && hash(previous) === hash(all) && hash(previousMemory) === hash(memory)
       && output.runId === last.runId && output.threadId === last.threadId && output.phaseId === last.id
       && output.output === output.phases.at(-1).output,

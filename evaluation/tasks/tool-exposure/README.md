@@ -4,7 +4,7 @@
 
 The offline A–E benchmark and controlled scripted-round replay are historical V1 evaluations. `frozen-v1-source.mjs` loads their tool factories, inventories and selectors from Git commit `035a63a544e24b002be323d70481e0d257c4d2d9` into disposable bundles. A–E share that frozen candidate/manifest context; B additionally uses the earlier regex snapshot described below. These commands do not measure the working-tree application or restore retired execution modes to it. The archived inventory describes V1, while the working-tree task matrix replays only its Chat and Task scenarios. The original historical dataset and benchmark code remain unchanged in Git.
 
-The live production loop below evaluates the current core-and-extension `select_tools` policy only. It accepts D/E, not A/B/C; D/E are identical for these main-agent local tasks. A full paired frozen-V1/V2 model and recovery comparison is not supplied by these smoke tests. Do not compare different task/schema contracts as if they were paired trials.
+The live production loop below evaluates the current core-and-extension `select_tools` policy only. It runs the production policy once per selected repeat; the historical A–E labels are not live CLI options. A full paired frozen-V1/V2 model and recovery comparison is not supplied by these smoke tests. Do not compare different task/schema contracts as if they were paired trials.
 
 Run from the repository root:
 
@@ -204,8 +204,8 @@ The repository has reusable real-provider infrastructure in
 [`application-verifier.mjs`](../../lib/application-verifier.mjs) and task-specific
 execution grading in [`capability.mjs`](../../graders/capability.mjs).
 Those paths serve their own suite contracts; their existing outputs cannot be
-relabelled as benchmark model or task-success evidence. The live runner binds D/E
-to the appropriate versioned policy seam and checks each live V2 round's menu against the persisted
+relabelled as benchmark model or task-success evidence. The current live runner uses the application’s unmodified production tool policy
+and checks each round's menu against the persisted
 usage ledger, allowing menu changes without weakening registration or authority
 checks. Its local task verifiers establish complete synthetic file-task outcomes.
 The controlled replay instead binds fixed task/round/menu/protocol records and
@@ -265,11 +265,11 @@ to the capture; imported evidence files alone cannot mint a verified origin.
 
 ```sh
 node evaluation/lib/tool-exposure/live-cli.mjs --output evaluation/local/tool-exposure-live
-node evaluation/lib/tool-exposure/live-cli.mjs --output evaluation/local/tool-exposure-live-repeat --tasks local-read,local-write,local-atomic-edit,local-discovery-edit --strategies D --repeats 3
+node evaluation/lib/tool-exposure/live-cli.mjs --output evaluation/local/tool-exposure-live-repeat --tasks local-read,local-write,local-atomic-edit,local-discovery-edit --repeats 3
 node --test evaluation/tests/tool-exposure-live.test.mjs
 ```
 
-The live runner uses the existing isolated application worker, `AgentPluginRuntime`
+The live runner requires macOS isolation and uses the existing application worker, `AgentPluginRuntime`
 and `createAgentDeepAgentExecutor`. Model replies drive real tools; their actual
 results enter subsequent model requests until the production runtime completes.
 It uses the configured model directly and adds no execution deadline or budget.
@@ -279,8 +279,9 @@ provide one. Task IDs (`local-read`, `local-write`, `local-atomic-edit`,
 count and configured model can be selected with the same CLI flags as replay.
 
 These synthetic tasks verify reading, read/write/readback, an atomic two-part
-`edit_file(edits)` operation, and discovery followed by visible schema, actual
-execution and readback. The independent application verifier binds raw
+`edit_file(edits)` operation, and actual discovery. The discovery scenario first
+uses `select_tools(group=list)`, then selects the returned group on a separate
+turn, uses the revealed schema, and checks the saved bytes. The independent application verifier binds raw
 transport to the SQLite usage ledger, completed run, frozen manifest, persisted
 checkpoint and terminal answer. The task verifier checks actual tool results
 reappeared in later requests and compares full artifact bytes, including unchanged
@@ -288,7 +289,13 @@ text around edits. An injected test host is permanently labelled
 `engineering-fixture`, never real-model evidence. Model-origin receipts in real
 runs are captured by the controlling host and matched to archived response bytes.
 
-D/E use the current core-and-extension policy inside the real runtime. A/B/C are rejected before creating a trial or dispatching inference: they require a separately frozen V1 runtime, not a current factory with historical labels. The first request exposes the initial authorized group and `select_tools` when registered. A selector-only conversation group is omitted when executable groups exist; a selector-only fallback is preserved when no executable group is available. Each authorized group has a concise operation-purpose description. A selected group changes only the visible menu, never registered authority. These main-agent local tasks cannot distinguish D/E child-role behavior. Per-round menu schemas, group state and call sequence are independently matched to the persisted model ledger; authority expansion or schema drift invalidates evidence.
+The current core-and-extension policy runs once per task and repeat. The
+first request exposes the authorized entry group and `select_tools` when
+registered. Selecting an extension changes only the visible menu, never the
+frozen authority. Per-round menu schemas, group state, and call sequence are
+independently matched to the persisted model ledger; authority expansion or
+schema drift invalidates evidence. Historical A–E remain available only in
+their frozen evaluation, not as duplicate policies for the current app.
 
 This runtime smoke has its own `live-report.json`; it does not enter the scripted
 A–E acceptance matrix. Its release gate remains false because a complete holdout
@@ -321,14 +328,14 @@ hashes the executing Worker bundle inside the sandbox. V1 is evaluation-only,
 not a shipping execution compatibility path. Always use new output directories.
 
 ```sh
-ROC_WORKSPACE='/Users/Apple_501/Desktop/Roc/Roc'
+ROC_WORKSPACE="$(pwd)"
 cd "$ROC_WORKSPACE"
 node "$ROC_WORKSPACE/evaluation/tasks/tool-exposure/live-v1-cli.mjs" \
   --output "$ROC_WORKSPACE/evaluation/.artifacts/paired-v1" \
   --dataset paired-local --strategies D --repeats 3
 node "$ROC_WORKSPACE/evaluation/lib/tool-exposure/live-cli.mjs" \
   --output "$ROC_WORKSPACE/evaluation/.artifacts/paired-v2" \
-  --dataset paired-local --strategies D --repeats 3
+  --dataset paired-local --repeats 3
 ```
 
 Compare the same model, configured runtime limits, task matrix and fixture hash.

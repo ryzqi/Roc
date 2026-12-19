@@ -11,7 +11,7 @@ import { testArtifacts } from './test-artifacts.mjs';
 const root = testArtifacts('application-session');
 const toolsets = {
   'session-state': ['ls'],
-  'session-memory': ['remember', 'memory_search', 'session_search'],
+  'session-memory': ['remember', 'recall', 'select_tools'],
   'session-context': ['read_file', 'read_context_artifact'],
   'session-revision': ['remember', 'read_context_artifact'],
   'session-mode': ['ls']
@@ -73,7 +73,15 @@ test('a new session retrieves memory written by a real remember call rather than
     { id: 'recall', prompt: 'Search durable memory for calibration and return its value as JSON.', thread: 'new' }
   ];
   const trial = await run('cross-session', input('session-memory', turns), (body, binding) => {
-    const tools = body.messages.filter(message => message.role === 'tool');
+    const visible = new Set((body.tools ?? []).map(tool => tool.function.name));
+    const name = binding.phaseId === 'store' ? 'remember' : 'recall';
+    if (!visible.has(name)) {
+      assert.ok(visible.has('select_tools'));
+      return {role: 'assistant', content: null, tool_calls: [
+        wireTool(`select-${binding.phaseId}`, 'select_tools', {group: name === 'remember' ? 'memory_write' : 'recall'})
+      ]};
+    }
+    const tools = body.messages.filter(message => message.role === 'tool' && !message.tool_call_id.startsWith('select-'));
     if (binding.phaseId === 'store') {
       if (!tools.length) return { role: 'assistant', content: null, tool_calls: [wireTool('remember-calibration', 'remember', {
         status: 'active', counterexamples: [], type: 'workspace_fact', confidence: 'high',
@@ -84,7 +92,7 @@ test('a new session retrieves memory written by a real remember call rather than
     }
     assert.ok(!body.messages.some(message => message.role === 'user' && message.content === turns[0].prompt));
     if (!tools.length) return { role: 'assistant', content: null,
-      tool_calls: [wireTool('search-calibration', 'memory_search', { query: 'calibration', limit: 5 })] };
+      tool_calls: [wireTool('search-calibration', 'recall', { source: 'memory', query: 'calibration', limit: 5 })] };
     const hit = JSON.parse(tools.at(-1).content).hits.find(hit => hit.key === 'calibration');
     assert.ok(hit?.text.includes('cobalt-42'), JSON.stringify(tools));
     return { role: 'assistant', content: '{"calibration":"cobalt-42"}' };

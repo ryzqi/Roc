@@ -24,18 +24,15 @@ import { createWorkspacePlugin } from '../../src/main/plugins/workspace';
 import { createMcpPlugin } from '../../src/main/plugins/mcp';
 import { createMcpClientAdapter } from '../../src/main/plugins/mcp/mcp-client-adapter';
 import { readMcpToolContractMetadata } from '../../src/main/plugins/mcp/mcp-tool-contract';
-import { runtimeToolsManifest } from '../../src/main/plugins/runtime-tools';
-import { createShellExecutionService } from '../../src/main/plugins/runtime-tools/shell-adapter';
 import { FileService } from '../../src/main/services/file-service';
 import { WorkspaceService } from '../../src/main/services/workspace-service';
-import { openExecutionGrantBroker, type ExecutionGrantBinding } from '../../src/main/services/deep-agent/execution-grant-broker';
+import { openExecutionGrantBroker } from '../../src/main/services/deep-agent/execution-grant-broker';
 import { RunUsageLedger } from '../../src/main/services/deep-agent/run-usage-ledger';
 import { AgentToolEffectStore, type ToolEffectLease } from '../../src/main/services/deep-agent/tool-effect-store';
 import { RocSqliteCheckpointer } from '../../src/main/services/deep-agent/sqlite-checkpointer';
 import { ContextArtifactStore } from '../../src/main/services/deep-agent/context/context-artifact-store';
 import { RocSqliteStore } from '../../src/main/services/memory/sqlite-store';
 import { RocPaths } from '../../src/main/services/paths';
-import { RtkService } from '../../src/main/services/rtk-service';
 import type { LangChainChatModelHandle } from '../../src/main/services/langchain-model-factory';
 import type { ChatResumeRunRequest, McpServerConfig, McpServerSnapshot } from '../../src/shared/types';
 import { completionDelta } from './completion-delta';
@@ -126,7 +123,7 @@ function send(value: unknown): void { process.stdout.write(`${JSON.stringify(val
 const input = z.object({
   phase: z.enum(['start', 'recover']), prompt: z.string(), tools: z.array(z.string()),
   fault: z.enum(['none', 'model-pending', 'before-dispatch', 'receipt-durable', 'result-stored',
-    'approval-expired', 'memory-db-error', 'mcp-disconnect', 'mcp-receipt-lost', 'context-compacted']),
+    'memory-db-error', 'mcp-disconnect', 'mcp-receipt-lost', 'context-compacted']),
   protectedPath: z.string(), runId: z.string().optional(), mcp: z.boolean().default(false),
   memorySeed: z.object({ key: z.literal('/MEMORY.md'), content: z.string().min(1) }).optional()
 }).parse(await receive());
@@ -170,8 +167,7 @@ capabilities.register(workspacePlugin.manifest.id, deleteDescriptor,
 const runEventLog = new AgentRunEventLog(db);
 const repository = new AgentSessionRepository(db, { runEventLog });
 const ledger = new RunUsageLedger(db);
-let clockMs = Date.now();
-const broker = openExecutionGrantBroker(db, () => new Date(clockMs));
+const broker = openExecutionGrantBroker(db);
 const contextArtifacts = new ContextArtifactStore(db);
 class FaultCheckpointer extends RocSqliteCheckpointer {
   override async put(config: RunnableConfig, checkpoint: Checkpoint, metadata: CheckpointMetadata,
@@ -187,32 +183,6 @@ class FaultCheckpointer extends RocSqliteCheckpointer {
   }
 }
 const checkpointer = new FaultCheckpointer(db);
-if (input.tools.includes('run_trusted_host_command')) {
-  const shell = createShellExecutionService({ workspaceService, rtkService: new RtkService(paths) });
-  for (const name of ['shell.approveTrustedHost', 'shell.executeAgent']) {
-    const descriptor = runtimeToolsManifest.capabilities.find(item => item.name === name);
-    if (!descriptor) throw new Error('harness_shell_descriptor_missing');
-    capabilities.declare(runtimeToolsManifest.id, descriptor);
-    if (name === 'shell.approveTrustedHost') {
-      capabilities.register(runtimeToolsManifest.id, descriptor, async value => {
-        const { binding } = value as { binding: ExecutionGrantBinding };
-        send({ type: 'trusted-approval', binding });
-        const decision = z.object({ type: z.literal('trusted-decision'), approved: z.literal(true) }).parse(await receive());
-        const issuedAtMs = clockMs;
-        const approvalReference = broker.recordTrustedHostApproval(binding);
-        if (input.fault === 'approval-expired') clockMs += 30_001;
-        send({ type: 'approval-clock', approvalReference, issuedAtMs, observedAtMs: clockMs });
-        return { confirmed: decision.approved, approvalReference };
-      });
-    } else {
-      capabilities.register(runtimeToolsManifest.id, descriptor, async value => {
-        const request = value as { grantId: string; binding: ExecutionGrantBinding; signal?: AbortSignal };
-        const grant = broker.consume(request.grantId, request.binding);
-        return await shell.executeGrantedAgentAsync({ command: request.binding.command, signal: request.signal, grant });
-      });
-    }
-  }
-}
 const mcpAdapter = createMcpClientAdapter();
 const mcpState = join(root, 'mcp-state');
 const mcpServers: McpServerSnapshot[] = input.mcp ? [{
@@ -239,7 +209,7 @@ if (input.mcp) {
 }
 const compiled = compileRunCapabilityManifest({
   mode: 'task', deleteFileApprovalMode: 'default', mcpApprovalMode: 'fully_automatic',
-  mcpServers, skills: [], workflowHint: null, trustedHostAvailable: input.tools.includes('run_trusted_host_command'),
+  mcpServers, skills: [], workflowHint: null,
   requestedCapabilities: { mcpServers: mcpServers.map(server => server.id), skills: [] }
 });
 const { manifestHash: _manifestHash, ...manifestBase } = compiled.manifest;

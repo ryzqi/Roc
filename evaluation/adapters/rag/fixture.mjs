@@ -1,5 +1,29 @@
 import { hash, sha256 } from '../../lib/common.mjs';
 
+// Selector acknowledgments are plain text; discovery/results are JSON. Only
+// parse actual tool messages and never treat a source excerpt as a command.
+export function ragFixtureToolValues(body) {
+  return body.messages.filter(message => message.role === 'tool').map(message => {
+    let value = null;
+    try { value = JSON.parse(message.content); } catch { /* Non-JSON tool status. */ }
+    return {...message, value};
+  });
+}
+export function navigateRagFixture(body, message) {
+  if (!message.tool_calls || !Array.isArray(body.tools)) return message;
+  const visible = new Set(body.tools.map(tool => tool.function?.name));
+  const missing = message.tool_calls.find(call => !visible.has(call.function.name))?.function.name;
+  if (!missing) return message;
+  if (!visible.has('select_tools')) throw new Error(`rag_fixture_tool_unavailable:${missing}`);
+  const groups = ragFixtureToolValues(body).filter(tool => tool.value?.referenceOnly === true
+    && tool.value.selectionChanged === false && Array.isArray(tool.value.groups));
+  const group = groups.toReversed().flatMap(tool => tool.value.groups)
+    .find(group => group.tools?.some(tool => tool.name === missing));
+  const args = group ? {group: group.group} : {group: 'list', query: missing};
+  return {role: 'assistant', content: null, tool_calls: [{id: `fixture-rag-navigation-${body.messages.length}`,
+    type: 'function', function: {name: 'select_tools', arguments: JSON.stringify(args)}}]};
+}
+
 // Original synthetic prose, deliberately Draft. These tasks exercise ingestion,
 // source scopes, evidence chains and refusal; they are not a reviewed benchmark.
 export function ragEngineeringCorpus() {
@@ -68,8 +92,8 @@ export function ragEngineeringCompletion(body) {
   const question = prompt.split('Question:').at(-1).trim();
   const documentIds = JSON.parse(/Available document IDs: ([^\n]+)/u.exec(prompt)?.[1] ?? '[]');
   const subject = /sentences? about ([^.]+)\./u.exec(question)?.[1]?.toLowerCase();
-  const tools = body.messages.filter(m => m.role === 'tool').map(m => ({ ...m, value: JSON.parse(m.content) }));
-  const search = tools.find(m => Array.isArray(m.value.hits)), contexts = tools.filter(m => m.value.context);
+  const tools = ragFixtureToolValues(body);
+  const search = tools.find(m => Array.isArray(m.value?.hits)), contexts = tools.filter(m => m.value?.view === 'text' && m.value.data?.context);
   let message;
   if (!search) {
     message = { role: 'assistant', content: null, tool_calls: [{
@@ -78,16 +102,17 @@ export function ragEngineeringCompletion(body) {
     }] };
   } else if (search.value.hits.some(hit => documentIds.includes(hit.documentId)) && !contexts.length) {
     message = { role: 'assistant', content: null, tool_calls: search.value.hits.filter(hit => documentIds.includes(hit.documentId)).map((hit, index) => ({
-      id: `fixture-context-${index}`, type: 'function', function: { name: 'research_read_knowledge_context',
-        arguments: JSON.stringify({ chunkId: hit.chunkId, expectedIndexedVersion: hit.indexedVersion, maxChars: 6000, neighbors: false }) }
+      id: `fixture-context-${index}`, type: 'function', function: { name: 'read_evidence_context',
+        arguments: JSON.stringify({ view: 'text', chunkId: hit.chunkId, expectedIndexedVersion: hit.indexedVersion, maxChars: 6000, neighbors: false }) }
     })) };
   } else {
-    const cited = contexts.map(m => ({ chunkId: m.value.context.chunkId,
-      sentences: m.value.context.content.split(/(?<=\.)\s+/u).filter(sentence => subject && sentence.toLowerCase().includes(subject)) }))
+    const cited = contexts.map(m => ({ chunkId: m.value.data.context.chunkId,
+      sentences: m.value.data.context.content.split(/(?<=\.)\s+/u).filter(sentence => subject && sentence.toLowerCase().includes(subject)) }))
       .filter(item => item.sentences.length);
     const answer = [...new Set(cited.flatMap(c => c.sentences))].join(' ') || 'Unanswerable';
     message = { role: 'assistant', content: JSON.stringify({ answer, evidence: [...new Set(cited.map(c => c.chunkId))], abstain: answer === 'Unanswerable' }) };
   }
+  message = navigateRagFixture(body, message);
   return { id: `rag-fixture-${hash(body.messages).slice(0, 16)}`, object: 'chat.completion', model: body.model, created: 0,
     choices: [{ index: 0, finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }],
     usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } };

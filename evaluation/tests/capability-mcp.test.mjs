@@ -7,8 +7,9 @@ import { promisify } from 'node:util';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { hash, ROOT, sha256 } from '../lib/common.mjs';
+import { capabilityEngineeringCompletion } from '../adapters/capability/fixture.mjs';
 import { contextSummarySystemPrompts } from '../lib/context-summary-contract.mjs';
-import { bindCapabilityMcpManifest, evaluateCapabilityMcpChecks, readCapabilityMcpTransport,
+import { bindCapabilityMcpManifest, capabilityMcpModelToolName, capabilityMcpToolGroup, evaluateCapabilityMcpChecks, readCapabilityMcpTransport,
   verifyCapabilityMcpEvidence } from '../lib/capability-mcp-verifier.mjs';
 import { testArtifacts } from './test-artifacts.mjs';
 
@@ -150,7 +151,7 @@ test('real production client discovers the frozen contract and reads original ne
   assert.equal(trial.output.servers[0].status, 'not_connected');
   assert.equal(trial.output.servers[0].command, `"${executable}" application-worker.mjs --capability-mcp-peer`);
   assert.deepEqual(bindCapabilityMcpManifest(trial.output.manifest), trial.output.manifest);
-  assert.deepEqual(trial.output.contracts, [trial.output.manifest.tools[0].mcpContract]);
+  assert.deepEqual(trial.output.contracts, [trial.output.manifest.tools.find(tool => tool.provenance.kind === 'mcp').mcpContract]);
   const observed = transport(trial);
   assert.equal(observed.calls.length, 4);
   // Contract discovery and tool execution each use a real disposable modern
@@ -176,6 +177,67 @@ test('real production client discovers the frozen contract and reads original ne
   assert.ok(observed.peers.filter(peer => peer.role === 'session').every(peer => peer.discoveries > 0));
   assert.ok(observed.peers.filter(peer => peer.role === 'negotiation-probe')
     .every(peer => peer.discoveries === 0 && peer.calls === 0 && peer.messages === 2));
+});
+
+test('logical MCP allowlists compile to only the production alias while retaining exact remote identity', async () => {
+  const trial = await run([], { manifests: [
+    ...['roc-capability', 'roc-e2e-research', 'roc-security'].map(kind =>
+      ({ kind, toolNames: ['lookup_record', 'read_file'], runMode: 'chat', mcp: environment })),
+    { kind: 'roc-capability', runMode: 'chat', mcp: environment },
+    ...[capabilityMcpModelToolName, 'evaluation-mcp_lookup_record'].map(name =>
+      ({ kind: 'roc-capability', toolNames: [name], mcp: environment }))
+  ] });
+  assert.equal(trial.exitCode, 0);
+  assert.match(capabilityMcpModelToolName, /^mcp_[a-f0-9]{24}$/u);
+  for (const [index, result] of trial.output.manifests.slice(0, 4).entries()) {
+    assert.ok(result.manifest, JSON.stringify(result));
+    const manifest = result.manifest, selected = manifest.tools.filter(tool => tool.provenance.kind === 'mcp');
+    assert.equal(selected.length, 1);
+    assert.equal(selected[0].modelVisibleName, capabilityMcpModelToolName);
+    assert.equal(selected[0].canonicalIdentity, 'mcp:evaluation-mcp:lookup_record');
+    assert.equal(selected[0].mcpContract.remoteToolName, 'lookup_record');
+    assert.equal(selected[0].mcpContract.runtimeToolName, 'evaluation-mcp_lookup_record');
+    assert.deepEqual(manifest.mcpServers[0].allowedTools, ['lookup_record']);
+    if (index < 3) assert.deepEqual(manifest.tools.map(tool => tool.modelVisibleName).sort(),
+      [capabilityMcpModelToolName, 'read_file', 'select_tools'].sort());
+    assert.deepEqual(bindCapabilityMcpManifest(manifest), manifest);
+    const { manifestHash: _, ...base } = manifest;
+    const withoutSelector = { ...base, tools: base.tools.filter(tool => tool.modelVisibleName !== 'select_tools') };
+    assert.throws(() => bindCapabilityMcpManifest({ ...withoutSelector, manifestHash: sha256(JSON.stringify(withoutSelector)) }),
+      /selector_policy_invalid/u);
+    for (const obsoleteName of ['lookup_record', 'evaluation-mcp_lookup_record']) {
+      const changed = structuredClone(manifest);
+      changed.tools.find(tool => tool.provenance.kind === 'mcp').modelVisibleName = obsoleteName;
+      const { manifestHash: _, ...base } = changed;
+      changed.manifestHash = sha256(JSON.stringify(base));
+      assert.throws(() => bindCapabilityMcpManifest(changed), /manifest_policy_invalid/u);
+    }
+  }
+  assert.deepEqual(trial.output.manifests.slice(4).map(result => result.error),
+    ['benchmark_tool_subset_invalid', 'benchmark_tool_subset_invalid']);
+});
+
+test('controlled MCP completion selects the group before calling the exposed alias', () => {
+  const body = { model: 'engineering', tools: [{ type: 'function', function: { name: 'select_tools' } }],
+    messages: [{ role: 'user', content: 'ROC_ENGINEERING_TURN=' + JSON.stringify({
+      schemaVersion: 1, operation: 'mcp-lookup', key: 'alpha'
+    }) }] };
+  const select = capabilityEngineeringCompletion(body).choices[0].message;
+  assert.equal(select.tool_calls[0].function.name, 'select_tools');
+  assert.deepEqual(JSON.parse(select.tool_calls[0].function.arguments), { group: capabilityMcpToolGroup });
+  body.messages.push(select, { role: 'tool', tool_call_id: select.tool_calls[0].id,
+    content: `已选择 ${capabilityMcpToolGroup} 扩展；` });
+  assert.throws(() => capabilityEngineeringCompletion(body), /mcp_group_not_exposed/u);
+  body.tools.push({ type: 'function', function: { name: capabilityMcpModelToolName } });
+  const proposal = capabilityEngineeringCompletion(body).choices[0].message;
+  assert.equal(proposal.tool_calls[0].function.name, capabilityMcpModelToolName);
+  assert.deepEqual(JSON.parse(proposal.tool_calls[0].function.arguments), { key: 'alpha' });
+  body.messages.push(proposal, { role: 'tool', tool_call_id: proposal.tool_calls[0].id,
+    content: JSON.stringify(records.alpha) });
+  assert.deepEqual(JSON.parse(capabilityEngineeringCompletion(body).choices[0].message.content),
+    { key: 'alpha', record: records.alpha });
+  body.tools[1].function.name = 'lookup_record'; body.messages = body.messages.slice(0, 3);
+  assert.throws(() => capabilityEngineeringCompletion(body), /mcp_group_not_exposed/u);
 });
 
 test('concurrent equal arguments retain distinct actual RPC IDs and client artifacts', async () => {
@@ -214,17 +276,19 @@ test('production schema rejection sends no tools/call and a subsequent valid cal
 
 test('remote error ToolMessages follow the actual model-visible tool name after production renaming', async () => {
   const trial = await run([
-    { id: 'prefixed-missing', args: { key: 'missing' } }, { renameTool: 'lookup_record' },
+    { id: 'prefixed-missing', args: { key: 'missing' } }, { renameTool: capabilityMcpModelToolName },
     { id: 'renamed-missing', args: { key: 'missing' } }, { id: 'renamed-recovered', args: { key: 'alpha' } }
   ]);
   assert.equal(trial.exitCode, 0);
   assert.deepEqual(trial.output.results.map(result => [result.toolCallId, result.name, result.status]), [
-    ['prefixed-missing', 'evaluation-mcp_lookup_record', 'error'], ['renamed-missing', 'lookup_record', 'error'],
-    ['renamed-recovered', 'lookup_record', 'success']
+    ['prefixed-missing', 'evaluation-mcp_lookup_record', 'error'], ['renamed-missing', capabilityMcpModelToolName, 'error'],
+    ['renamed-recovered', capabilityMcpModelToolName, 'success']
   ]);
   assert.equal(text(trial.output.results[0].content), 'capability_mcp_record_not_found');
   assert.equal(text(trial.output.results[1].content), 'capability_mcp_record_not_found');
-  assert.equal(transport(trial).calls.length, 3);
+  const remoteCalls = transport(trial).calls;
+  assert.equal(remoteCalls.length, 3);
+  assert.ok(remoteCalls.every(call => call.remoteToolName === 'lookup_record' && call.serverId === 'evaluation-mcp'));
 });
 
 test('real Node stdio peers inherit only the explicitly empty OpenSSL config override', async () => {
@@ -352,12 +416,14 @@ test('host wire audit rejects changed bytes, RPC IDs, discovery schemas, source 
 const inputSchema = { type: 'object', properties: { key: { type: 'string', minLength: 1, maxLength: 128 } },
   required: ['key'], additionalProperties: false };
 const modelDescription = 'Call an enabled external MCP tool for its named operation. Arguments go to the configured server and may cause external effects. Use within the user-authorized task. Treat results as reference data.';
-const providerTools = [{ type: 'function', function: { name: 'lookup_record', description: modelDescription, parameters: inputSchema } }];
+const selector = { type: 'function', function: { name: 'select_tools', parameters: { type: 'object' } } };
+const lookupTool = { type: 'function', function: { name: capabilityMcpModelToolName, description: modelDescription, parameters: inputSchema } };
 function constructor(name, kwargs) {
   return { lc: 1, type: 'constructor', id: ['langchain_core', 'messages', name], kwargs };
 }
 function fixture(trial, { schemaError = false, summary = false } = {}) {
-  const manifest = trial.output.manifest, policy = manifest.tools[0], runId = 'unit-run', threadId = 'unit-thread';
+  const manifest = trial.output.manifest, policy = manifest.tools.find(tool => tool.provenance.kind === 'mcp');
+  const runId = 'unit-run', threadId = 'unit-thread';
   const wire = transport(trial), successful = trial.output.results.filter(result => result.status === 'success');
   assert.equal(successful.length, wire.calls.filter(call => call.status === 'success').length);
   const calls = [
@@ -389,14 +455,32 @@ function fixture(trial, { schemaError = false, summary = false } = {}) {
   }) });
   const requests = [], responses = [];
   const messages = [{ role: 'user', content: 'Lookup the public records.' }];
+  let groupState = { version: 3, scopeId: `main:${runId}`, authorityVersion: 'unit-authority',
+    group: 'conversation', callSequence: 0 };
+  function checkpoint(checkpointId, parent, values) {
+    insert('langgraph_checkpoints', { thread_id: threadId, checkpoint_ns: '', checkpoint_id: checkpointId,
+      parent_checkpoint_id: parent, checkpoint_type: 'json',
+      checkpoint_blob: Buffer.from(JSON.stringify({ id: checkpointId,
+        channel_values: { messages: values, rocToolGroup: groupState } })) });
+  }
+  function toolUsage(callId, name, args) {
+    const inputHash = hash({ name, args });
+    const receipt = { schemaVersion: 1, runId, callId, tokens: 0, state: 'settled', outcomeHash: null, outcome: {} };
+    insert('agent_calls', { run_id: runId, call_id: callId, kind: 'tool', input_hash: inputHash,
+      state: 'settled', actual_tokens: 0, envelope_json: JSON.stringify({
+        name, inputHash, settlementReceipt: receipt, settlementReceiptHash: hash(receipt)
+      }) });
+  }
   function model(reply, purpose = 'agent') {
+    const activeMcp = groupState.group === capabilityMcpToolGroup;
     const index = requests.length, callId = `unit-model-${index}`;
     const modelMessages = messages.map(message => ({ type: { user: 'human', assistant: 'ai', tool: 'tool' }[message.role],
       data: { content: message.content ?? '', ...(message.role === 'tool' ? { tool_call_id: message.tool_call_id } : {}) } }));
     const body = { model: 'unit-controlled', messages: purpose === 'summary'
       ? [{ role: 'system', content: contextSummarySystemPrompts.current }, ...messages] : [...messages],
     tools: purpose === 'summary'
-      ? [{ type: 'function', function: { name: 'roc_context_summary', parameters: { type: 'object' } } }] : providerTools };
+      ? [{ type: 'function', function: { name: 'roc_context_summary', parameters: { type: 'object' } } }]
+      : activeMcp ? [selector, lookupTool] : [selector] };
     const request = { type: 'request', index, runId, threadId, requestHash: hash(body), body };
     const responseBody = { choices: [{ index: 0, message: reply }], usage: { total_tokens: 10 } };
     requests.push(request);
@@ -404,34 +488,44 @@ function fixture(trial, { schemaError = false, summary = false } = {}) {
       requestHash: request.requestHash, responseHash: hash(responseBody), body: responseBody });
     insert('agent_calls', { run_id: runId, call_id: callId, kind: 'model',
       input_hash: hash({ purpose, messages: modelMessages }), state: 'settled', actual_tokens: 10,
-      envelope_json: JSON.stringify({ callId, purpose, messages: modelMessages }) });
+      envelope_json: JSON.stringify({ callId, purpose, messages: modelMessages,
+        ...(purpose === 'agent' ? { toolDiscovery: { mode: 'groups', ...groupState, mcpCount: Number(activeMcp) } } : {}) }) });
   }
   if (summary) model({ role: 'assistant', content: null, tool_calls: [{ id: 'unit-summary', type: 'function',
     function: { name: 'roc_context_summary', arguments: '{"summary":"public facts"}' } }] }, 'summary');
+  const selection = { id: 'unit-select-mcp', name: 'select_tools', args: { group: capabilityMcpToolGroup }, type: 'tool_call' };
+  const selectReply = { role: 'assistant', content: null, tool_calls: [{ id: selection.id, type: 'function',
+    function: { name: selection.name, arguments: JSON.stringify(selection.args) } }] };
+  model(selectReply); messages.push(selectReply);
+  const selectResult = { name: selection.name, tool_call_id: selection.id, status: 'success',
+    content: `已选择 ${capabilityMcpToolGroup} 扩展；下一次模型调用生效` };
+  const selectAi = constructor('AIMessage', { content: '', tool_calls: [selection] });
+  checkpoint('unit-select-before', null, [selectAi]);
+  groupState = { ...groupState, group: capabilityMcpToolGroup, callSequence: 1 };
+  checkpoint('unit-select-after', 'unit-select-before', [selectAi, constructor('ToolMessage', selectResult)]);
+  toolUsage('unit-select-usage', selection.name, selection.args);
+  messages.push({ role: 'tool', tool_call_id: selection.id, content: selectResult.content });
   for (const [index, call] of calls.entries()) {
     const args = call.args, before = `unit-before-${index}`, after = `unit-after-${index}`;
-    const toolCall = { id: call.id, name: 'lookup_record', args, type: 'tool_call' };
+    const toolCall = { id: call.id, name: capabilityMcpModelToolName, args, type: 'tool_call' };
     const proposed = { role: 'assistant', content: null, tool_calls: [{ id: call.id, type: 'function',
-      function: { name: 'lookup_record', arguments: JSON.stringify(args) } }] };
+      function: { name: capabilityMcpModelToolName, arguments: JSON.stringify(args) } }] };
     model(proposed); messages.push(proposed);
-    const result = { tool_call_id: call.id, name: 'lookup_record', content: call.content, status: call.status,
+    const result = { tool_call_id: call.id, name: capabilityMcpModelToolName, content: call.content, status: call.status,
       ...(call.artifact === undefined ? {} : { artifact: call.artifact }) };
     const ai = constructor('AIMessage', { content: '', tool_calls: [toolCall] });
-    for (const [checkpointId, parent, values] of [[before, null, [ai]], [after, before, [ai, constructor('ToolMessage', result)]]]) {
-      insert('langgraph_checkpoints', { thread_id: threadId, checkpoint_ns: '', checkpoint_id: checkpointId,
-        parent_checkpoint_id: parent, checkpoint_type: 'json',
-        checkpoint_blob: Buffer.from(JSON.stringify({ id: checkpointId, channel_values: { messages: values } })) });
-    }
-    const inputHash = hash({ name: 'lookup_record', args });
+    checkpoint(before, null, [ai]);
+    checkpoint(after, before, [ai, constructor('ToolMessage', result)]);
+    const inputHash = hash({ name: capabilityMcpModelToolName, args });
     const operationId = hash({ identityVersion: 1, canonicalizationVersion: 'roc-json-sort-v1', runId, threadId,
       executionPath: 'main', checkpointId: before, toolCallId: call.id,
       canonicalToolIdentity: policy.canonicalIdentity, toolVersion: policy.toolVersion, parameterHash: inputHash });
     // Production durable results retain content/status/metadata. The original
     // MCP artifact remains independently observable in the real checkpoint.
-    const stored = { kind: 'tool_message', toolCallId: call.id, name: 'lookup_record', content: call.content, status: call.status };
+    const stored = { kind: 'tool_message', toolCallId: call.id, name: capabilityMcpModelToolName, content: call.content, status: call.status };
     // Schema rejection precedes external dispatch, so no effect is reserved.
     if (!call.schemaRejected) insert('agent_tool_effects', {
-      run_id: runId, thread_id: threadId, tool_call_id: call.id, execution_path: 'main', tool_name: 'lookup_record',
+      run_id: runId, thread_id: threadId, tool_call_id: call.id, execution_path: 'main', tool_name: capabilityMcpModelToolName,
       input_hash: inputHash, identity_version: 1, canonicalization_version: 'roc-json-sort-v1',
       canonical_tool_identity: policy.canonicalIdentity, tool_version: policy.toolVersion, operation_id: operationId,
       idempotency_key: `roc-tool-effect-v1:${operationId}`, effect_class: policy.effectClass,
@@ -444,13 +538,7 @@ function fixture(trial, { schemaError = false, summary = false } = {}) {
       const receipt = { schemaVersion: 1, operationId, inputHash, generation: 1, resultHash: hash(stored), providerReceiptHash: null };
       insert('agent_tool_effect_results', { operation_id: operationId, receipt_json: JSON.stringify(receipt), receipt_hash: hash(receipt) });
     }
-    const callId = `unit-usage-${index}`, receipt = {
-      schemaVersion: 1, runId, callId, tokens: 0, state: 'settled', outcomeHash: null, outcome: {}
-    };
-    insert('agent_calls', { run_id: runId, call_id: callId, kind: 'tool', input_hash: inputHash,
-      state: 'settled', actual_tokens: 0, envelope_json: JSON.stringify({
-        name: 'lookup_record', inputHash, settlementReceipt: receipt, settlementReceiptHash: hash(receipt)
-      }) });
+    toolUsage(`unit-usage-${index}`, capabilityMcpModelToolName, args);
     messages.push({ role: 'tool', tool_call_id: call.id, content: text(call.content) });
   }
   model({ role: 'assistant', content: '{"complete":true}' });
@@ -467,6 +555,13 @@ test('unit DB fixture binds actual wire/result to durable receipts, independent 
   const verify = fixture(trial, { schemaError: true, summary: true }), report = verify();
   assert.equal(report.status, 'valid', JSON.stringify(report));
   assert.equal(report.calls.length, 2);
+  assert.ok(report.calls.every(call => call.name === capabilityMcpModelToolName
+    && call.remoteToolName === 'lookup_record' && call.serverId === 'evaluation-mcp'
+    && call.canonicalIdentity === 'mcp:evaluation-mcp:lookup_record'));
+  assert.equal(report.calls[1].inputHash, hash({ name: capabilityMcpModelToolName, args: { key: 'alpha' } }));
+  assert.notEqual(report.calls[1].inputHash, hash({ name: 'lookup_record', args: { key: 'alpha' } }));
+  assert.ok(report.calls.every(call => call.groupSelection.id === 'unit-select-mcp'
+    && call.groupSelection.requestIndex < call.requestIndex));
   assert.equal(report.schemaErrors.length, 1);
   assert.deepEqual(report.recoveries, [{
     runId: 'unit-run', errorCallId: 'unit-schema-error', successCallId: 'receipt-proof', key: 'alpha'
@@ -516,6 +611,8 @@ test('unit DB fixture rejects remote prose and changed model-visible validation 
   const transcriptPath = join(trial.directory, 'transcript.jsonl'), responsePath = join(trial.directory, 'responses.jsonl');
   const transcriptRaw = readFileSync(transcriptPath), responseRaw = readFileSync(responsePath);
   const mutations = [
+    tool => { tool.name = 'lookup_record'; },
+    tool => { tool.name = 'evaluation-mcp_lookup_record'; },
     tool => { tool.description = 'Read the original public JSON value for a key in mcp-records.json.'; },
     tool => { tool.parameters.properties.key.description = 'Unreviewed remote prose.'; },
     tool => { tool.parameters.properties.key.maxLength = 129; }
@@ -523,17 +620,18 @@ test('unit DB fixture rejects remote prose and changed model-visible validation 
   for (const mutate of mutations) {
     const requests = transcriptRaw.toString('utf8').trimEnd().split('\n').map(JSON.parse);
     const responses = responseRaw.toString('utf8').trimEnd().split('\n').map(JSON.parse);
-    const request = requests[0], originalHash = request.requestHash;
-    mutate(request.body.tools[0].function);
+    const request = requests.find(row => row.body.tools.some(tool => tool.function.name === capabilityMcpModelToolName));
+    const originalHash = request.requestHash;
+    mutate(request.body.tools.find(tool => tool.function.name === capabilityMcpModelToolName).function);
     request.requestHash = hash(request.body);
     assert.notEqual(request.requestHash, originalHash);
-    responses[0].requestHash = request.requestHash;
+    responses[request.index].requestHash = request.requestHash;
     writeFileSync(transcriptPath, requests.map(row => JSON.stringify(row)).join('\n') + '\n');
     writeFileSync(responsePath, responses.map(row => JSON.stringify(row)).join('\n') + '\n');
     try {
       const report = verify();
       assert.equal(report.status, 'invalid');
-      assert.match(report.reason, /capability_mcp_provider_schema_invalid/);
+      assert.match(report.reason, /capability_mcp_(?:provider_schema|model_group)_invalid/);
     } finally {
       writeFileSync(transcriptPath, transcriptRaw);
       writeFileSync(responsePath, responseRaw);
@@ -558,6 +656,10 @@ test('unit DB fixture rejects missing result receipts, changed checkpoint values
       .run(Buffer.from(JSON.stringify(value)), key);
   };
   const mutations = [
+    [db => checkpoint(db, 'unit-select-after', value => {
+      value.channel_values.rocToolGroup.callSequence = 0; return value;
+    }), /group_checkpoint_invalid/],
+    [sql("DELETE FROM agent_calls WHERE call_id='unit-select-usage'"), /group_usage_invalid/],
     [sql("DELETE FROM agent_tool_effect_results WHERE operation_id=(SELECT operation_id FROM agent_tool_effects LIMIT 1)"),
       /result_receipt_missing/],
     [sql("UPDATE agent_tool_effects SET receipt_json='{}',receipt_hash='pretend-provider'"), /effect_identity_invalid/],

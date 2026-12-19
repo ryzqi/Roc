@@ -46,6 +46,16 @@ Harness 的 smoke 为关键恢复子集各一次，fast 为全部案例各一次
 
 科学组件由 `pnpm evaluate component list` 索引；完整 scientific-* Task 的输入、参考和可用脚本见[科学评测](../docs/scientific-rag/evaluation.md)。工程 fixture、公开来源及组件观测均不替代人工 gold 或完整科学基线。工具暴露 benchmark 使用独立的[离线 CLI](tasks/tool-exposure/README.md)，未注册为上述 suite。
 
+## 怎样读评测结果
+
+| 证据 | 当前用途 | 不能据此宣称 |
+| --- | --- | --- |
+| 工程 CI | 评测框架、生产组件、运行恢复与人工审批，及 PDF → 向量索引 → Wiki → 原文支撑的写作贯通 | 线上模型质量达标、已发布、覆盖所有科研课题 |
+| S01、冻结向量与历史对照 | 校验原合同、来源与可复现性；锁定向量基线用来发现排名回归 | 历史菜单或 fixture 仍是当前产品行为 |
+| 合格语料上的真实模型评测 | 在明确批准的模型、预算、分区和协议下衡量任务质量 | 低覆盖诊断、旧成绩或无原始证据的运行可替代正式质量评测 |
+
+遇到失效的工具名或入参，要把现行场景改成生产合同；能力本身已删除的场景不再执行。仍能检测撤权、来源漂移、原文回读、故障恢复和重复效果的断言继续保留。历史源和封存结果只用于可复现的旧对照，不拿来填充当前样本数。工作区验收是独立证据，不用模型自述或指标摘要替代。
+
 ## 实验比较与采用
 
 完整操作与统计合同集中在[实验指南](guides/experiments.md)：[普通比较](guides/experiments.md#比较)、[预登记流程](guides/experiments.md#预登记流程)、[工具与检索消融](guides/experiments.md#工具与检索消融)、[fresh arms 与采用](guides/experiments.md#两个-fresh-arms-与采用)。
@@ -96,6 +106,7 @@ pnpm evaluate clean --apply --plan /absolute/preview/plan.json
 | MCP 消费者 | `node --test tests/unit/mcp-session-lifetime.test.mjs tests/unit/run-capability-manifest.test.mjs` |
 | Context offload/summary/recovery | `node --test evaluation/tests/application-context.test.mjs` |
 | 比较协议离线反例 | `node --test --test-concurrency=1 evaluation/tests/model-comparison.test.mjs evaluation/tests/comparison-protocol.test.mjs evaluation/tests/comparison-eligibility.test.mjs` |
+| PDF、索引、Wiki 和写作贯通 | `node --test tests/integration/literature-auto-ingestion.test.mjs tests/integration/literature-writing-handoff.test.mjs` |
 | 工具 inventory 基线 | `node scripts/generate-tool-inventory.mjs --check` |
 | TypeScript | `pnpm typecheck` |
 | CLI 可用性（需已安装锁定运行时） | `pnpm evaluate --help`、`pnpm evaluate list` |

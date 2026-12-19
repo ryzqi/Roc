@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import type { RunCapabilityManifestV1 } from '../../src/shared/types';
 import { bindMcpToolContracts, compileRunCapabilityManifest, createRunCapabilityManifestHash } from '../../src/main/plugins/agent/run-capability-manifest';
-import { capabilityMcpToolName, createCapabilityMcpServer, createCapabilityMcpToolContract } from './capability-mcp';
+import { modelVisibleMcpToolName } from '../../src/main/plugins/mcp/mcp-tool-contract';
+import { capabilityMcpServerId, capabilityMcpToolName, createCapabilityMcpServer, createCapabilityMcpToolContract } from './capability-mcp';
 import type { CapabilityMcpEnvironment } from './capability-mcp';
 
 // Agent-visible runtime contract only. No dataset, references or verifier imports.
@@ -28,7 +29,7 @@ export function benchmarkManifest(kind: BenchmarkKind, toolNames?: readonly stri
     mcpApprovalMode: mcp === undefined ? 'default' : 'fully_automatic', mcpServers, skills: [], workflowHint: null,
     shellAllowedCommands: mode === 'task' ? ['python solution.py'] : undefined,
     requestedCapabilities: { mcpServers: mcpServers.map(server => server.id), skills: [] },
-    researchProjectId: kind === 'rag-paper-qa' || capability && toolNames?.some(name => name.startsWith('research_')) === true ? 'evaluation-project' : null });
+    researchProjectId: kind === 'rag-paper-qa' || capability && toolNames?.some(name => name.startsWith('research_') || name === 'read_evidence_context') === true ? 'evaluation-project' : null });
   const available = new Set(capability ? [
     'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'select_tools',
     'recall', 'remember', 'read_context_artifact',
@@ -38,15 +39,26 @@ export function benchmarkManifest(kind: BenchmarkKind, toolNames?: readonly stri
     ...(mcp === undefined ? [] : [capabilityMcpToolName]),
     ...(mode === 'task' ? ['execute'] : [])
   ] : kind === 'qasper' ? ['ls', 'read_file'] : kind === 'rag-paper-qa'
-    ? ['research_search_knowledge', 'read_evidence_context']
+    ? ['select_tools', 'research_search_knowledge', 'read_evidence_context']
     : ['ls', 'read_file', 'write_file', 'edit_file', 'execute']);
   if (toolNames && (!capability && !toolNames.length || new Set(toolNames).size !== toolNames.length || toolNames.some(name => !available.has(name)))) {
     throw new Error('benchmark_tool_subset_invalid');
   }
-  const names = toolNames ? new Set(toolNames) : available;
+  // Dataset allowlists name the remote operation. Only the production-derived
+  // provider alias belongs in the compiled model-facing manifest.
+  const providerName = (name: string): string => name === capabilityMcpToolName
+    ? modelVisibleMcpToolName(capabilityMcpServerId, capabilityMcpToolName) : name;
+  const names = new Set([...(toolNames ?? available)].map(providerName));
+  // A selected MCP operation is only reachable through the production group
+  // selector. Supply that side-effect-free control tool without changing seals
+  // or granting any additional remote operation.
+  const selectsMcp = names.has(providerName(capabilityMcpToolName));
+  if (selectsMcp) names.add('select_tools');
   const { manifestHash: _hash, ...base } = compiled.manifest;
   const manifest = { ...base, tools: base.tools.filter(tool => names.has(tool.modelVisibleName)) };
-  if (toolNames && toolNames.some(name => !manifest.tools.some(tool => tool.modelVisibleName === name))) {
+  if (toolNames?.some(name => !manifest.tools.some(tool => tool.modelVisibleName === providerName(name)))
+    || selectsMcp && !manifest.tools.some(tool => tool.modelVisibleName === 'select_tools'
+      && tool.canonicalIdentity === 'builtin:select_tools' && tool.effectClass === 'none')) {
     throw new Error('benchmark_tool_not_compiled');
   }
   const preview = { ...manifest, manifestHash: createRunCapabilityManifestHash(manifest) };

@@ -31,7 +31,14 @@ const componentTests = [
   'tests/unit/scientific-retrieval.test.mjs',
   'tests/unit/scientific-context.test.mjs',
   'tests/unit/scientific-extraction-service.test.mjs',
-  'tests/unit/wiki-scientific-synthesis.test.mjs'
+  'tests/unit/wiki-scientific-synthesis.test.mjs',
+  'tests/unit/research-paper-index-context.test.mjs',
+  'tests/unit/research-stage-handoff-dag.test.mjs',
+  'tests/unit/writing-context.test.mjs'
+];
+const literatureEvidenceTests = [
+  'tests/integration/literature-auto-ingestion.test.mjs',
+  'tests/integration/literature-writing-handoff.test.mjs'
 ];
 
 // Fixed local engineering commands. This entry point never selects a configured
@@ -41,6 +48,7 @@ export function engineeringChecks(scratch) {
   return [
     { id: 'framework-tests', args: ['--test', '--test-concurrency=2', 'evaluation/tests/'], timeoutMs: 1200000 },
     { id: 'component-tests', args: ['--test', '--test-concurrency=2', ...componentTests], timeoutMs: 300000 },
+    { id: 'literature-evidence-integration', args: ['--test', '--test-concurrency=1', ...literatureEvidenceTests], timeoutMs: 300000 },
     { id: 'runtime-smoke', suite: 'roc-harness', args: [...cli, 'run', '--suite', 'roc-harness', '--profile', 'smoke'], timeoutMs: 300000 },
     { id: 's01-contract', suite: 'roc-s01', args: [...cli, 'check', '--suite', 'roc-s01'], timeoutMs: 120000 },
     { id: 'frozen-retrieval-contract', suite: 'frozen-retrieval', args: [...cli, 'check', '--suite', 'frozen-retrieval',
@@ -143,7 +151,7 @@ export function renderCISummary(report) {
   const failures = checks.filter(check => check.error).map(check =>
     `- ${summaryCell(check.id)}: ${summaryCell(check.error)}`).join('\n');
   const qualification = report.qualification ?? {};
-  return `# Roc engineering evaluation\n\nEngineering assessment: ${summaryCell(report.assessment)}. Execution status: ${summaryCell(report.status)}.\n\nScope: deterministic production regressions, controlled Runtime smoke and offline data contracts. Model quality and release approval remain unassessed.\n\n| Check | Status | Process exit | Duration ms |\n| --- | --- | --- | --- |\n${rows}\n\nDataset qualification: ${summaryCell(qualification.status)}; audited suites: ${summaryCell(qualification.suites)}; registered sources: ${summaryCell(qualification.sources)}.\n\n${failures ? `Failures:\n\n${failures}\n\n` : ''}Controller JSON, logs and validated sealed runs are in the uploaded engineering artifact. The readiness audit retains missing data, review and baseline requirements.\n`;
+  return `# Roc engineering evaluation\n\nEngineering assessment: ${summaryCell(report.assessment)}. Execution status: ${summaryCell(report.status)}.\n\nScope: deterministic production regressions (including the paper-to-writing evidence chain), controlled Runtime smoke and offline data contracts. Model quality and release approval remain unassessed.\n\n| Check | Status | Process exit | Duration ms |\n| --- | --- | --- | --- |\n${rows}\n\nDataset qualification: ${summaryCell(qualification.status)}; audited suites: ${summaryCell(qualification.suites)}; registered sources: ${summaryCell(qualification.sources)}.\n\n${failures ? `Failures:\n\n${failures}\n\n` : ''}Controller JSON, logs and validated sealed runs are in the uploaded engineering artifact. The readiness audit retains missing data, review and baseline requirements.\n`;
 }
 export function appendCISummary(path, report) {
   // GitHub creates this file. Do not create arbitrary paths or follow a link.

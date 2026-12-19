@@ -23,7 +23,10 @@ test('stage inventory binds every production role and capability to actual ToolN
       assert.equal(entry.scope, 'research-stage');
     }
   }
-  assert.equal(report.counts.implementations, 43);
+  // Count distinct registered implementations, not retired aliases from a
+  // previous inventory. Exact role/schema parity is checked above.
+  assert.equal(report.counts.implementations, new Set(report.catalog.map(tool => tool.name)).size);
+  assert.equal(report.counts.schemaVariants, report.catalog.length);
   const writing = report.roles.find(role => role.stage === 'writing');
   assert.deepEqual(writing.tools.find(tool => tool.name === 'inspect_writing').capabilities,
     ['research.writing.checkGrounding', 'research.writing.reviewImpact']);

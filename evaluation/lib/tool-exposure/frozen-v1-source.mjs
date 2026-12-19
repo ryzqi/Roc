@@ -1,4 +1,5 @@
 import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, rm, symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
@@ -55,7 +56,7 @@ export function frozenV1SourcePlugin({root = process.cwd(), allSource = false, e
         contents = contents.replaceAll('import.meta.url', JSON.stringify(pathToFileURL(args.path).href))
           .replaceAll('import.meta.dirname', JSON.stringify(dirname(args.path)));
       }
-      if (evaluation) contents = frozenLiveDataset(contents, args.path, root);
+      if (evaluation) contents = frozenLiveDataset(contents, args.path, root, source);
       if (strategy && args.path === resolve(root, 'src/main/services/deep-agent/model-tool-exposure.ts')) {
         const signature = 'export function createEffectiveToolPolicy(';
         if (contents.split(signature).length !== 2) throw new Error('frozen_v1_policy_seam_changed');
@@ -95,12 +96,22 @@ export function frozenV1SourcePlugin({root = process.cwd(), allSource = false, e
 }
 
 // 只改评价任务接线；旧工厂、结果验证和工具合同仍由冻结代码负责。
-function frozenLiveDataset(contents, path, root) {
+function frozenLiveDataset(contents, path, root, readFrozenSource) {
   if (path === resolve(root, 'evaluation/lib/tool-exposure/live-runner.mjs')) {
+    const sourcePaths = ['./live-runner.mjs', '../application.mjs', '../application-verifier.mjs', '../roc-model.mjs',
+      '../../runtime/configured-model.ts', '../../runtime/tool-exposure-policy.ts'];
+    const frozenHashes = Object.fromEntries(sourcePaths.map(relativePath => {
+      const value = readFrozenSource(resolve(dirname(path), relativePath));
+      if (value === undefined) throw new Error('frozen_v1_live_source_missing:' + relativePath);
+      return [relativePath, createHash('sha256').update(value).digest('hex')];
+    }));
+    const sourceHash = 'sha256(await readFile(new URL(path, ' + JSON.stringify(pathToFileURL(path).href) + ')))';
+    if (contents.split(sourceHash).length !== 2) throw new Error('frozen_v1_live_source_hash_seam_changed');
     return contents.replace('signal = new AbortController().signal, modelHost})',
       'signal = new AbortController().signal, modelHost, taskSet = liveToolTasks})')
       .replace('const tasks = liveToolTasks.filter(', 'const tasks = taskSet.filter(')
-      .replace("'../../runtime/tool-exposure-policy.ts'];", "'../../runtime/tool-exposure-policy.ts', ...(taskSet === liveToolTasks ? [] : ['./paired-local-tasks.mjs'])];");
+      .replace("'../../runtime/tool-exposure-policy.ts'];", "'../../runtime/tool-exposure-policy.ts', ...(taskSet === liveToolTasks ? [] : ['./paired-local-tasks.mjs'])];")
+      .replace(sourceHash, `path === './paired-local-tasks.mjs' ? ${sourceHash} : ${JSON.stringify(frozenHashes)}[path]`);
   }
   if (path === resolve(root, 'evaluation/lib/tool-exposure/live-cli.mjs')) {
     return contents.replace("import {runLiveToolEvaluation} from './live-runner.mjs';",

@@ -1,6 +1,7 @@
 import { basename, dirname, join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import Database from 'better-sqlite3';
+import { z } from 'zod';
 import { hash, readJson, sha256 } from '../../lib/common.mjs';
 import { readEvents } from '../../lib/lifecycle.mjs';
 import { artifactValue, ragContract, ragRetrievalContract, readRagState, verifyRagContext, verifyRagSearch } from './evidence.mjs';
@@ -9,7 +10,42 @@ const parseContent = value => {
   if (typeof value !== 'string') throw new Error('rag_tool_content_invalid');
   return JSON.parse(value);
 };
-const researchToolNames = new Set(['research_search_knowledge', 'research_read_knowledge_context']);
+const contextTool = 'read_evidence_context', historicalContextTool = 'research_read_knowledge_context';
+const researchToolNames = new Set(['research_search_knowledge', contextTool, historicalContextTool]);
+// Independent protocol projection. Do not strip fields from the other view:
+// accepting scientific handles as a text read would sever the receipt binding.
+const searchArguments = z.strictObject({query: z.string().trim().min(1), documentId: z.string().optional(),
+  limit: z.number().int().min(1).max(20).optional()});
+const historicalContextArguments = z.strictObject({chunkId: z.string().min(1),
+  expectedIndexedVersion: z.string().regex(/^[a-f0-9]{64}$/u),
+  maxChars: z.number().int().min(200).max(8000).default(6000), neighbors: z.boolean().default(true)});
+const contextArguments = historicalContextArguments.extend({view: z.literal('text')});
+function protocolArguments(tool, selectedContextTool) {
+  if (tool.function?.name !== 'research_search_knowledge' && tool.function?.name !== selectedContextTool) {
+    throw new Error('rag_context_tool_contract_invalid');
+  }
+  try {
+    return (tool.function.name === 'research_search_knowledge' ? searchArguments
+      : selectedContextTool === contextTool ? contextArguments : historicalContextArguments)
+      .parse(JSON.parse(tool.function.arguments));
+  } catch { throw new Error('rag_tool_arguments_invalid'); }
+}
+function assertContextToolContract(selectedContextTool, toolManifest) {
+  if (![contextTool, historicalContextTool].includes(selectedContextTool)) throw new Error('rag_context_tool_contract_invalid');
+  if (selectedContextTool !== historicalContextTool && toolManifest === undefined) return;
+  // Historical raw context is a regrading path only. The caller must already
+  // bind this exact manifest to sealed input/runtime evidence, never infer it
+  // from a received proposal or silently accept either envelope.
+  const {manifestHash, ...manifestContent} = toolManifest ?? {};
+  const names = toolManifest?.tools?.filter(tool => tool.executionScopes?.includes('main')).map(tool => tool.modelVisibleName);
+  if (!Array.isArray(names) || new Set(names).size !== names.length
+    || manifestHash !== sha256(JSON.stringify(manifestContent))
+    || (selectedContextTool === historicalContextTool
+      && (!names.includes('research_search_knowledge') || !names.includes(selectedContextTool)))
+    || names.includes(selectedContextTool === contextTool ? historicalContextTool : contextTool)
+    || names.includes('research_read_scientific_context')) throw new Error('rag_context_tool_manifest_invalid');
+  return names;
+}
 // Reconstruct rerank inputs from independently verified source spans, then bind
 // the original provider response to the final ranking and durable host budget.
 // Neither provider text nor score arrays need to be copied into the journal.
@@ -158,15 +194,21 @@ function modelTools(directory) {
   return { proposed, delivered: requests.flatMap(r => r.body.messages.filter(m => m.role === 'tool')),
     requests, replies };
 }
-export function verifyRagApplication({ directory, research }) {
+export function verifyRagApplication({ directory, research, contextToolName = contextTool, toolManifest }) {
   const report = { schemaVersion: 1, contract: ragContract, status: 'invalid', checks: [] };
   const check = (id, passed, observed) => report.checks.push({ id, passed: Boolean(passed), observed });
   try {
+    const allowedTools = assertContextToolContract(contextToolName, toolManifest);
     const state = readRagState(research.databasePath, research.sources), index = readJson(join(directory, 'rag-index.json'));
     const receipts = readJson(join(directory, 'rag-receipts.json'));
+    const final = readJson(join(directory, 'rag-final-index.json'));
     check('unchanged-source-index', hash(state) === index.indexHash && hash(index.state) === index.indexHash
-      && readJson(join(directory, 'rag-final-index.json')).unchanged === true);
+      && final.unchanged === true && final.indexHash === index.indexHash);
     const transport = modelTools(directory);
+    if (allowedTools && transport.proposed.some(tool => !allowedTools.includes(tool.function.name))) {
+      throw new Error('rag_context_tool_manifest_invalid');
+    }
+    const argumentsById = new Map(transport.proposed.map(tool => [tool.id, protocolArguments(tool, contextToolName)]));
     const db = new Database(join(directory, 'worker/agent.sqlite'), { readonly: true, fileMustExist: true });
     let toolMessages;
     try {
@@ -179,8 +221,11 @@ export function verifyRagApplication({ directory, research }) {
     const observations = [], visibleSpans = [];
     const byId = new Map(state.chunks.map(c => [c.chunkId, c]));
     for (const receipt of receipts) {
-      const tool = transport.proposed.find(t => t.id === receipt.toolCallId), args = tool ? JSON.parse(tool.function.arguments) : null;
-      const expectedName = receipt.name === 'research.knowledge.search' ? 'research_search_knowledge' : 'research_read_knowledge_context';
+      if (receipt.schemaVersion !== 1 || !['research.knowledge.search', 'research.knowledge.context'].includes(receipt.name)) {
+        throw new Error('rag_receipt_capability_invalid');
+      }
+      const tool = transport.proposed.find(t => t.id === receipt.toolCallId), args = argumentsById.get(receipt.toolCallId);
+      const expectedName = receipt.name === 'research.knowledge.search' ? 'research_search_knowledge' : contextToolName;
       if (!args || tool.function.name !== expectedName) throw new Error('rag_receipt_proposal_missing');
       const expectedRequest = receipt.name === 'research.knowledge.search'
         ? { query: args.query.trim(), projectId: research.projectId, limit: args.limit ?? 6,
@@ -192,9 +237,12 @@ export function verifyRagApplication({ directory, research }) {
         request: receipt.request, toolCallId: receipt.toolCallId }) || receipt.indexHash !== index.indexHash) throw new Error('rag_receipt_request_invalid');
       const messages = toolMessages.filter(m => m.tool_call_id === receipt.toolCallId);
       const delivered = transport.delivered.filter(m => m.tool_call_id === receipt.toolCallId);
-      const view = receipt.name === 'research.knowledge.search' ? searchView(value) : value;
+      const view = receipt.name === 'research.knowledge.search' ? searchView(value)
+        : contextToolName === contextTool ? {view: 'text', data: value} : value;
       if (messages.length !== 1 || !delivered.length || hash(parseContent(messages[0].content)) !== hash(view)
+        || messages[0].name !== expectedName || messages[0].status === 'error'
         || delivered.some(m => hash(parseContent(m.content)) !== hash(view))
+        || delivered.some(m => m.name !== undefined && m.name !== expectedName)
         || (receipt.name === 'research.knowledge.search' && hash(messages[0].artifact) !== hash(value.ranking))) throw new Error('rag_tool_checkpoint_transport_mismatch');
       if (receipt.name === 'research.knowledge.search') {
         verifyRagSearch(value, state, receipt.request, research.projectId);

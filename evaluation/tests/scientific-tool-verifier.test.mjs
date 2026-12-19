@@ -6,7 +6,8 @@ import test from 'node:test';
 import { hash, sha256 } from '../lib/common.mjs';
 import {
   controlledScientificResearchConfiguration, createScientificVerificationBindings,
-  normalizeScientificModelRequest, scientificApplicationContract, scientificContextView,
+  normalizeScientificModelRequest, scientificApplicationContract, scientificApplicationContractForTools,
+  scientificContextProjection, scientificContextView,
   scientificEvidenceView, scientificRelativePath, scientificResearchContract, scientificResearchKind,
   scientificSourceTextMatches, scientificToolNames, validateScientificResearchAssets,
   validateScientificResearchSnapshot, verifyScientificApplication, verifyScientificCandidate,
@@ -274,7 +275,7 @@ test('independent normalization rejects missing handles and ambiguous excerpts, 
   assert.throws(() => normalizeScientificModelRequest(native, args, fixture.projectId, bindings),
     /scientific_model_quote_missing_or_ambiguous/u);
   assert.throws(() => normalizeScientificModelRequest('research.knowledge.scientificContext',
-    { searchId, candidateIds: [round.hits[0].id, round.hits[0].id] }, fixture.projectId, bindings),
+    { view: 'scientific', searchId, candidateIds: [round.hits[0].id, round.hits[0].id] }, fixture.projectId, bindings),
   /scientific_model_candidate_ids_duplicate/u);
 });
 
@@ -286,6 +287,27 @@ test('missing saved application evidence returns an explicit unreviewed invalid 
   assert(checked.report.reason.includes('ENOENT'));
   assert.equal(readFileSync(fixture.databasePath).length, fixture.snapshot.database.bytes);
   assert.deepEqual(Object.values(scientificToolNames).sort(), [
-    'research_read_scientific_context', 'research_search_scientific_knowledge', 'research_validate_scientific_evidence'
+    'read_evidence_context', 'research_search_scientific_knowledge', 'research_validate_scientific_evidence'
   ]);
+});
+
+test('current scientific request and wire projection bind the view, while the distinct historical contract remains auditable', t => {
+  const fixture = handwrittenScientificState(temporary(t)), { round } = handwrittenSearch(fixture.state);
+  const searchId = `scientific-search:${plainHash(round)}`, context = handwrittenContext(round);
+  const bindings = createScientificVerificationBindings();
+  bindings.searches.set(searchId, round);
+  const name = 'research.knowledge.scientificContext';
+  const args = { searchId, candidateIds: [round.hits[0].id], budget: context.budget };
+  const request = normalizeScientificModelRequest(name, { view: 'scientific', ...args }, fixture.projectId, bindings);
+  assert.deepEqual(request, { search: round, candidateIds: args.candidateIds, budget: context.budget });
+  for (const invalid of [args, { ...args, view: 'text' }, { ...args, view: 'scientific', chunkId: 'foreign' }]) {
+    assert.throws(() => normalizeScientificModelRequest(name, invalid, fixture.projectId, bindings));
+  }
+  assert.deepEqual(scientificContextProjection(context), { view: 'scientific', data: scientificContextView(context) });
+  const historical = scientificApplicationContractForTools(['research_read_scientific_context']);
+  assert.equal(historical.id, 'roc-scientific-tool-engineering/1');
+  assert.notEqual(historical.hash, scientificApplicationContract.hash);
+  assert.deepEqual(normalizeScientificModelRequest(name, args, fixture.projectId, bindings, historical), request);
+  assert.throws(() => normalizeScientificModelRequest(name, { view: 'scientific', ...args }, fixture.projectId, bindings, historical));
+  assert.deepEqual(scientificContextProjection(context, historical), scientificContextView(context));
 });

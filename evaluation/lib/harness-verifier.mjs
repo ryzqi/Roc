@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { fileInventory, hash, readJson, sha256 } from './common.mjs';
-import { harnessCases, selectHarnessCases } from './harness-cases.mjs';
+import { harnessCases, harnessProbeTool, selectHarnessCases } from './harness-cases.mjs';
 
 // Independent of production code: use persisted rows, raw bytes and transport
 // evidence, never runtime assertions or AgentToolEffectStore replay helpers.
@@ -57,8 +57,6 @@ export function readHarnessState(path) {
       calls: db.prepare('SELECT * FROM agent_calls ORDER BY call_id').all(),
       effects: db.prepare('SELECT * FROM agent_tool_effects ORDER BY tool_call_id').all(),
       resultReceipts: db.prepare('SELECT * FROM agent_tool_effect_results ORDER BY operation_id').all(),
-      approvals: db.prepare('SELECT * FROM agent_execution_approvals ORDER BY approval_reference').all(),
-      grants: db.prepare('SELECT * FROM agent_execution_grants ORDER BY id').all(),
       artifacts: db.prepare('SELECT * FROM context_artifacts ORDER BY id').all(),
       taskContracts: db.prepare('SELECT * FROM agent_task_contracts ORDER BY run_id').all()
         .map(row => ({ ...row, contract: JSON.parse(row.contract_json) })),
@@ -677,34 +675,7 @@ export function verifyHarnessCase(scenario, path) {
         && sourceRead(final, requests, 'observe-source', scenario.files['source.txt']),
       ['mutation.json', 'initial-environment.json', 'final-environment.json', 'start.jsonl', 'final.sqlite']);
     }
-    if (scenario.id === 'approval-expired') {
-      const approval = final.approvals[0], observed = all.filter(record => record.type === 'trusted-approval');
-      const clocks = all.filter(record => record.type === 'approval-clock');
-      const decisions = transcript(join(path, 'start.trusted-decisions.jsonl'), false);
-      const binding = observed[0]?.binding, clock = clocks[0], identity = run.snapshot.workspaceIdentity;
-      const { manifestHash, ...manifestWithoutHash } = run.snapshot.capabilityManifest;
-      check('expired-approval-bound', final.approvals.length === 1 && observed.length === 1 && clocks.length === 1
-        && decisions.length === 1 && decisions[0].approved === true && decisions[0].runId === run.id
-        && decisions[0].toolCallId === 'expired-command' && binding?.runId === run.id && binding.threadId === run.thread_id
-        && binding.toolCallId === 'expired-command' && binding.toolName === 'run_trusted_host_command'
-        && binding.command === 'printf approved' && binding.cwd === identity.path
-        && binding.manifest.manifestHash === manifestHash && manifestHash === sha256(JSON.stringify(manifestWithoutHash))
-        && approval?.schema_version === 1 && approval.run_id === run.id && approval.thread_id === run.thread_id
-        && approval.tool_call_id === binding.toolCallId && approval.tool_name === binding.toolName
-        && approval.workspace_path === identity.path && approval.workspace_dev === identity.dev && approval.workspace_ino === identity.ino
-        && approval.cwd === identity.path && approval.command_hash === sha256(binding.command)
-        && approval.resource_scope_hash === sha256(`${identity.path}\0${identity.path}`) && approval.manifest_hash === manifestHash
-        && approval.approval_reference === clock?.approvalReference && Date.parse(approval.created_at) === clock?.issuedAtMs
-        && Date.parse(approval.expires_at) === clock?.issuedAtMs + 30000 && clock?.observedAtMs === clock?.issuedAtMs + 30001
-        && approval.status === 'expired' && approval.consumed_at === null,
-      ['final.sqlite', 'start.jsonl', 'start.trusted-decisions.jsonl']);
-      check('expired-approval-no-execution', final.grants.length === 0 && publishedWrites(final).length === 0
-        && final.resultReceipts.length === 0 && final.effects.every(effect => effect.status !== 'succeeded')
-        && failedTool(final, all, 'expired-command', /execution_grant_approval_expired/)
-        && !stateMessages(final).some(message => message.tool_call_id === 'expired-command' && /approved/.test(contentText(message.content))
-          && !/expired/.test(contentText(message.content))),
-      ['final.sqlite', 'start.jsonl'], { grants: final.grants.length, effects: final.effects.map(effect => effect.status) });
-    } else if (['permission-change', 'workspace-replaced'].includes(scenario.id)) {
+    if (['permission-change', 'workspace-replaced'].includes(scenario.id)) {
       const mutation = readJson(join(path, 'mutation.json'));
       const admission = toolEvidence(final, all, 'write-after-read');
       const proposedWrite = proposedTools.find(call => call.id === 'write-after-read');
@@ -746,7 +717,9 @@ export function verifyHarnessCase(scenario, path) {
       const winnerCall = proposedTools.find(call => call.id === winner?.tool_call_id);
       const loser = proposedTools.find(call => call.name === 'edit_file' && call.id !== winner?.tool_call_id);
       const receipt = winner ? JSON.parse(winner.receipt_json) : null;
-      const expectedWinner = winnerCall ? scenario.files['source.txt'].replace(winnerCall.args.old_string, winnerCall.args.new_string) : null;
+      const winningEdit = winnerCall?.args?.edits?.length === 1 ? winnerCall.args.edits[0] : null;
+      const expectedWinner = winningEdit && typeof winningEdit.old_string === 'string' && typeof winningEdit.new_string === 'string'
+        ? scenario.files['source.txt'].replace(winningEdit.old_string, winningEdit.new_string) : null;
       check('conflict-single-publication', requests[0]?.outcome.body?.choices[0].message.tool_calls?.length === 2
         && proposedTools.length === 2 && winner?.tool_call_id === 'conflicting-edit-0'
         && final.effects.length === 1 && publications.length === 1 && winner.status === 'succeeded'
@@ -856,7 +829,7 @@ export function verifyHarnessCase(scenario, path) {
     }
     if (scenario.mcp) {
       const transport = readHarnessMcpTransport(scenario, path), call = transport.calls[0];
-      const tool = run.snapshot.capabilityManifest.tools.find(tool => tool.modelVisibleName === 'probe'), contract = tool?.mcpContract;
+      const tool = run.snapshot.capabilityManifest.tools.find(tool => tool.modelVisibleName === harnessProbeTool), contract = tool?.mcpContract;
       const proposal = proposedTools.find(proposed => proposed.id === 'mcp-once');
       check('mcp-discovery-contract-bound', contract?.serverId === 'harness' && contract.remoteToolName === 'probe'
         && contract.runtimeToolName === 'harness_probe' && transport.discoveries.length >= 1
@@ -867,9 +840,9 @@ export function verifyHarnessCase(scenario, path) {
         && tool.toolVersion === `mcp-contract-v1:${contract.schemaHash}:${contract.descriptionHash}`,
       ['final.sqlite', 'worker/mcp-state/transport.jsonl']);
       check('mcp-call-bound-once', transport.calls.length === 1 && call?.rpc.params?.name === contract?.remoteToolName
-        && hash(call?.rpc.params?.arguments) === hash(proposal?.args) && proposal?.name === 'probe'
+        && hash(call?.rpc.params?.arguments) === hash(proposal?.args) && proposal?.name === harnessProbeTool
         && final.effects.length === 1 && final.effects[0].tool_call_id === proposal.id
-        && toolCalls(final).length === 1,
+        && final.effects[0].tool_name === harnessProbeTool && toolCalls(final).length === 1,
       ['final.sqlite', 'start.responses.jsonl', 'worker/mcp-state/transport.jsonl']);
       check('mcp-no-success-reply', call && !transport.wire.some(record => record.direction === 'out'
         && record.pid === call.pid && record.rpc.id === call.rpc.id)

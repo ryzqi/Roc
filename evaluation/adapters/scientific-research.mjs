@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { ROOT, fail, hash, journal, readJson, sha256, writeJson } from '../lib/common.mjs';
 import {
   controlledScientificResearchConfiguration, inspectScientificResearchState, scientificResearchContract,
-  scientificResearchKind, scientificRelativePath, scientificToolContract, scientificToolNames,
+  scientificApplicationContractForTools, scientificResearchKind, scientificRelativePath, scientificToolContract, scientificToolNames,
   validateScientificResearchAssets, validateScientificResearchSnapshot
 } from '../lib/scientific-tool-verifier.mjs';
 
@@ -53,7 +53,7 @@ export function scientificResearchReference(task, directory) {
     databasePath: join(directory, 'scientific-research', 'research.sqlite'),
     libraryRoot: join(directory, 'scientific-research', 'library'), sources: snapshot.sources,
     documentIds: research.documentIds, configuration: research.configuration, snapshot,
-    contract: scientificToolContract, researchContract: scientificResearchContract(research),
+    contract: scientificApplicationContractForTools(task.environment.tools).id, researchContract: scientificResearchContract(research),
     retrievalProvider: { embedding: { kind: 'controlled-offline', ...research.configuration.embedding }, reranker: null,
       planner: 'production-fallback' }, protectedPaths: protectedResearchPaths(snapshot, directory) };
 }
@@ -120,6 +120,7 @@ export async function openScientificResearchEnvironment({ task, directory, signa
   const research = validateScientificResearchAssets(task.environment.research), snapshot = research.snapshot;
   signal.throwIfAborted();
   const reference = scientificResearchReference(task, directory);
+  if (reference.contract !== scientificToolContract) fail('unsupported', 'scientific_context_contract_retired_reprepare');
   mkdirSync(join(directory, 'scientific-research-artifacts'), { mode: 0o700 });
   const local = copySnapshot(snapshot, directory);
   const ledger = journal(join(directory, 'scientific-research-journal.jsonl'));

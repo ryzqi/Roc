@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
 import {sha256} from '../lib/common.mjs';
+import {scientificContextProjection, scientificQueryView} from '../lib/scientific-tool-verifier.mjs';
 import {handwrittenContext, handwrittenScientificState, handwrittenSearch} from './scientific-research-fixture.mjs';
 import {testArtifacts} from './test-artifacts.mjs';
 
@@ -16,15 +17,15 @@ const {clearScientificToolBindings, createScientificToolBindings, retainScientif
 const projectId = 'correlation-project';
 const proposal = (id, name, args) => ({id, function: {name, arguments: JSON.stringify(args)}});
 const contextArgs = (chunkId, overrides = {}) => ({
-  chunkId, expectedIndexedVersion: 'a'.repeat(64), ...overrides
+  view: 'text', chunkId, expectedIndexedVersion: 'a'.repeat(64), ...overrides
 });
 const contextRequest = (chunkId, overrides = {}) => ({
-  projectId, ...contextArgs(chunkId), maxChars: 6000, neighbors: true, ...overrides
+  projectId, chunkId, expectedIndexedVersion: 'a'.repeat(64), maxChars: 6000, neighbors: true, ...overrides
 });
 
 test('reversed same-name context execution keeps each request attached to its proposal', () => {
-  const first = proposal('context-a', 'research_read_knowledge_context', contextArgs('paper-a:chunk:0'));
-  const second = proposal('context-b', 'research_read_knowledge_context', contextArgs('paper-b:chunk:0'));
+  const first = proposal('context-a', 'read_evidence_context', contextArgs('paper-a:chunk:0'));
+  const second = proposal('context-b', 'read_evidence_context', contextArgs('paper-b:chunk:0'));
   const pending = [first, second];
   assert.equal(takeProposedResearchTool(pending, {
     name: 'research.knowledge.context', request: contextRequest('paper-b:chunk:0'), projectId
@@ -48,8 +49,8 @@ test('production search normalization binds trimmed queries and default limits',
 });
 
 test('an explicit operation ID must also match its normalized request without consuming evidence', () => {
-  const first = proposal('context-a', 'research_read_knowledge_context', contextArgs('paper-a:chunk:0'));
-  const second = proposal('context-b', 'research_read_knowledge_context', contextArgs('paper-b:chunk:0'));
+  const first = proposal('context-a', 'read_evidence_context', contextArgs('paper-a:chunk:0'));
+  const second = proposal('context-b', 'read_evidence_context', contextArgs('paper-b:chunk:0'));
   const pending = [first, second];
   assert.throws(() => takeProposedResearchTool(pending, {
     name: 'research.knowledge.context', projectId, toolCallId: 'context-a',
@@ -64,8 +65,8 @@ test('an explicit operation ID must also match its normalized request without co
 
 test('missing, malformed and version-mismatched proposals cannot receive capability receipts', () => {
   const pending = [
-    {id: 'malformed', function: {name: 'research_read_knowledge_context', arguments: 'not JSON'}},
-    proposal('different-version', 'research_read_knowledge_context', contextArgs('paper-a:chunk:0', {
+    {id: 'malformed', function: {name: 'read_evidence_context', arguments: 'not JSON'}},
+    proposal('different-version', 'read_evidence_context', contextArgs('paper-a:chunk:0', {
       expectedIndexedVersion: 'b'.repeat(64)
     }))
   ];
@@ -119,8 +120,9 @@ test('identical scientific requests without an operation ID fail closed and reta
 
 test('scientific context receipts require retained project-bound search and exact selected candidates', t => {
   const fixture = scientificFixture(t);
-  const args = {searchId: fixture.searchId, candidateIds: fixture.context.selectedCandidateIds, budget: fixture.context.budget};
-  const first = proposal('scientific-context', 'research_read_scientific_context', args), pending = [first];
+  const args = {view: 'scientific', searchId: fixture.searchId,
+    candidateIds: fixture.context.selectedCandidateIds, budget: fixture.context.budget};
+  const first = proposal('scientific-context', 'read_evidence_context', args), pending = [first];
   assert.throws(() => takeProposedResearchTool(pending, {name: 'research.knowledge.scientificContext',
     projectId: fixture.projectId, request: {search: fixture.search, candidateIds: ['different'], budget: fixture.context.budget}},
   fixture.scientific), /benchmark_research_tool_binding_missing/u);
@@ -128,12 +130,80 @@ test('scientific context receipts require retained project-bound search and exac
   assert.equal(takeProposedResearchTool(pending, {name: 'research.knowledge.scientificContext',
     projectId: fixture.projectId, request: {search: fixture.search, candidateIds: args.candidateIds, budget: args.budget}},
   fixture.scientific).id, first.id);
-  const future = proposal('future-context', 'research_read_scientific_context', {...args, searchId: 'future-search'});
+  const future = proposal('future-context', 'read_evidence_context', {...args, searchId: 'future-search'});
   const futurePending = [future];
   assert.throws(() => takeProposedResearchTool(futurePending, {name: 'research.knowledge.scientificContext',
     projectId: fixture.projectId, request: {search: fixture.search, candidateIds: args.candidateIds, budget: args.budget}},
   fixture.scientific), /benchmark_research_tool_binding_missing/u);
   assert.deepEqual(futurePending, [future]);
+});
+
+test('the consolidated name cannot route a missing, wrong, or mixed view to either native receipt', t => {
+  const fixture = scientificFixture(t);
+  const text = contextArgs('paper-a:chunk:0');
+  const scientific = {view: 'scientific', searchId: fixture.searchId, candidateIds: fixture.context.selectedCandidateIds};
+  const requests = [
+    {name: 'research.knowledge.context', projectId, request: contextRequest(text.chunkId)},
+    {name: 'research.knowledge.scientificContext', projectId: fixture.projectId,
+      request: {search: fixture.search, candidateIds: scientific.candidateIds,
+        budget: {maxObjects: 12, maxParagraphs: 24, maxTokens: 8000, maxImages: 2,
+          maxImageDimension: 2048, maxEvidencePerPaper: 4}}}
+  ];
+  for (const [index, request] of requests.entries()) {
+    const args = [text, scientific][index], other = [scientific, text][index];
+    for (const invalid of [{...args, view: undefined}, {...args, view: other.view},
+      {...args, [index === 0 ? 'searchId' : 'chunkId']: 'cross-branch'}, {...other}]) {
+      const pending = [proposal('mismatched', 'read_evidence_context', invalid)];
+      assert.throws(() => takeProposedResearchTool(pending, request, fixture.scientific),
+        /benchmark_research_tool_binding_missing/u);
+      assert.equal(pending.length, 1);
+    }
+    const valid = proposal('matched', 'read_evidence_context', args);
+    const obsolete = proposal('obsolete', index === 0 ? 'research_read_knowledge_context'
+      : 'research_read_scientific_context', {...args, view: undefined});
+    const pending = [obsolete, valid];
+    assert.equal(takeProposedResearchTool(pending, request, fixture.scientific).id, 'matched');
+    assert.deepEqual(pending, [obsolete]);
+  }
+});
+
+test('actual production evidence tool publishes the exact branch envelopes matched by the evaluator', async t => {
+  const fixture = scientificFixture(t);
+  const {createScientificTools} = await importTypeScriptModule('src/main/plugins/agent/scientific-tools.ts', {
+    platform: 'node', external: ['@langchain/core/tools', 'zod'], tempDir: join(root, 'imports')
+  });
+  // The production host returns schema-normalized values. Use the same
+  // normalized fixture retained by the worker rather than a raw object with
+  // different JSON field order (which would produce a different searchId).
+  const nativeQuery = {...fixture.query, rounds: [...fixture.scientific.searches.values()]};
+  const nativeContext = fixture.scientific.contexts.get(fixture.context.id).context;
+  const textValue = {derived: false, context: {chunkId: 'one', parentChunkId: 'one', content: 'original text',
+    locator: null, start: 0, end: 13, totalChars: 13, indexedVersion: 'a'.repeat(64)}, neighbors: []};
+  const calls = [];
+  const tools = createScientificTools({projectId: fixture.projectId, signal: AbortSignal.timeout(5000),
+    capabilities: {invoke: async (name, request) => {
+      calls.push({name, request});
+      if (name === 'research.knowledge.search') throw new Error('wrong native route');
+      if (name === 'research.knowledge.scientificQuery') return nativeQuery;
+      if (name === 'research.knowledge.scientificContext') return nativeContext;
+      assert.equal(name, 'research.knowledge.context');
+      return textValue;
+    }}});
+  const queryTool = tools.find(tool => tool.name === 'research_search_scientific_knowledge');
+  const reader = tools.find(tool => tool.name === 'read_evidence_context');
+  const search = await queryTool.invoke({query: 'method overview', documentIds: ['document-1']});
+  assert.deepEqual(search, scientificQueryView(nativeQuery));
+  const scientificArgs = {view: 'scientific', searchId: search.searchId,
+    candidateIds: fixture.context.selectedCandidateIds, budget: fixture.context.budget};
+  const textArgs = contextArgs('one');
+  assert.deepEqual(await reader.invoke(scientificArgs), scientificContextProjection(nativeContext));
+  assert.deepEqual(await reader.invoke(textArgs), {view: 'text', data: textValue});
+  assert.equal(takeProposedResearchTool([proposal('text', reader.name, textArgs)],
+    {...calls[2], projectId: fixture.projectId}, fixture.scientific).id, 'text');
+  assert.equal(takeProposedResearchTool([proposal('science', reader.name, scientificArgs)],
+    {...calls[1], projectId: fixture.projectId}, fixture.scientific).id, 'science');
+  await assert.rejects(() => reader.invoke({...textArgs, searchId: search.searchId}));
+  assert.equal(calls.length, 3);
 });
 
 test('scientific quote correlation resolves original UTF-16 source offsets and rejects ambiguous excerpts', t => {

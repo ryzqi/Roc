@@ -53,12 +53,12 @@ function changeChildReceipt(path, mutate) {
   });
 }
 
-test('all 22 production harness cases pass in separate workspaces with zero inference', () => {
+test('all 21 production harness cases pass in separate workspaces with zero inference', () => {
   assert.equal(result.status, 'complete', JSON.stringify(result));
   assert.equal(result.assessment, 'pass', JSON.stringify(inspectRun(result.directory).trials));
-  assert.equal(harnessCases.length, 22);
-  assert.equal(result.expected, 22);
-  assert.equal(result.passed, 22);
+  assert.equal(harnessCases.length, 21);
+  assert.equal(result.expected, 21);
+  assert.equal(result.passed, 21);
   assert.equal(Object.keys(result.dimensions).length, 13);
   assert.equal(result.invalid, 0);
   assert.equal(result.usage.inferenceRequests, 0);
@@ -66,8 +66,8 @@ test('all 22 production harness cases pass in separate workspaces with zero infe
   assert.match(report, /Harness gate: pass/);
   assert.match(report, /\| tool-effects \| 3 \| 3 \| 3 \|/);
   const runs = harnessCases.map(c => readHarnessState(join(original(c.id), 'final.sqlite')).runs[0]);
-  assert.equal(new Set(runs.map(run => run.id)).size, 22);
-  assert.equal(new Set(runs.map(run => run.thread_id)).size, 22);
+  assert.equal(new Set(runs.map(run => run.id)).size, 21);
+  assert.equal(new Set(runs.map(run => run.thread_id)).size, 21);
 });
 test('controlled recovery completions retain distinct host request identities across restarts', () => {
   const path = original('context-compaction-crash');

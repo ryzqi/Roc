@@ -70,7 +70,24 @@ const outputShell = {title: 'Optical study', markdown: '', claims: [], sections:
 const unknownExperiment = {method: 'unknown', dataset: 'unknown', metric: 'unknown', value: 'unknown' as const,
   unit: 'unknown', baseline: 'unknown', conditions: 'unknown', finding: 'unknown' as const};
 
-export async function exerciseWriting({root, db, agentDb, repo, project, embeddings, registry}: {
+export async function exerciseWriting(input: Parameters<typeof writeUsingPublishedWiki>[0],
+  request: Parameters<typeof writeUsingPublishedWiki>[1]) {
+  // Acquisition and Wiki compilation already ran in the real background
+  // worker. For this positive path, hold incidental recompiles while the
+  // writer uses that published snapshot. Only scheduling is controlled; real
+  // search, verification, capture and human Wiki save still execute. Separate
+  // negative tests change a source before save and require refusal.
+  await input.repo.wiki.idle();
+  const wake = input.repo.wiki.wake;
+  input.repo.wiki.wake = () => {};
+  try { return await writeUsingPublishedWiki(input, request); }
+  finally {
+    input.repo.wiki.wake = wake;
+    input.repo.wiki.wake();
+  }
+}
+
+async function writeUsingPublishedWiki({root, db, agentDb, repo, project, embeddings, registry}: {
   root: string; db: Database; agentDb: Database; repo: ResearchRepository; project: {id: string};
   embeddings: ResearchEmbeddingService; registry: CapabilityRegistry;
 }, {documentId}: {documentId: string}) {
@@ -86,7 +103,7 @@ export async function exerciseWriting({root, db, agentDb, repo, project, embeddi
     configIdentity: () => ({knowledge: null, retrieval: embeddings.selectedIdentity(null)})}, db);
   const capabilityContext = {pluginId: 'fulltext-writing-fixture', capabilities: registry};
   for (const item of researchWritingContextCapabilities) registry.declare(capabilityContext.pluginId, item);
-  registerResearchWritingContextCapabilities(capabilityContext as Parameters<typeof registerResearchWritingContextCapabilities>[0], lookup);
+  registerResearchWritingContextCapabilities(capabilityContext as unknown as Parameters<typeof registerResearchWritingContextCapabilities>[0], lookup);
 
   function stage(stage: 'reading' | 'writing') {
     // Position a disposable project at the two edges under test; upstream artifacts and
@@ -165,7 +182,7 @@ export async function exerciseWriting({root, db, agentDb, repo, project, embeddi
 
   const executor = createResearchRoleExecutor({async createDefaultModelHandle() {
     return {providerId: 'fixture-provider', modelId, langChainHandle: {model: new PaperWriter({maxRetries: 0})}};
-  }} as Parameters<typeof createResearchRoleExecutor>[0], new RunUsageLedger(agentDb));
+  }} as unknown as Parameters<typeof createResearchRoleExecutor>[0], new RunUsageLedger(agentDb));
   const prepared = await executor.prepare({kind: 'app_default'}, createRunModelConfig({contextWindowTokens: 100000, maxOutputTokens: 10000}));
   const taskFacts = new ResearchTaskFactsService(repo);
   const result = await worker(() => prepared.execute({run, context, handoff, tools, signal,
@@ -183,7 +200,12 @@ export async function exerciseWriting({root, db, agentDb, repo, project, embeddi
   const claims = repo.evidence.listClaims({projectId, artifactId});
   const manuscript = repo.manuscripts.getManuscript(artifactId);
   const inspect = createWritingTools({projectId, signal, capabilities: registry}).find(tool => tool.name === 'research_inspect_writing')!;
+  // Publishing the draft can trigger legitimate Wiki recompilation. Observe
+  // that state before the deliberate human edit so the test accounts for it
+  // without exempting source, configuration, number, or unit changes.
+  await repo.wiki.idle();
   const grounding = (await inspect.invoke({check: 'grounding', artifactId, contextId: observed.contextId})).data;
+  const priorImpact = (await inspect.invoke({check: 'impact', artifactId, contextId: observed.contextId})).data;
   const currentHint = observed.wikiNavigation?.hints.find(hint => hint.excerpt.includes(wikiOnly));
   assert.ok(currentHint, 'the current compiled Wiki summary must reach the writer as a hint');
   const page = await repo.wiki.readCurrent(projectId, currentHint.pageId, signal);
@@ -194,6 +216,6 @@ export async function exerciseWriting({root, db, agentDb, repo, project, embeddi
   await assert.rejects(lookup.replayPrepared({...request, artifactId: anchorId}, observed.contextId, signal),
     /research_writing_wiki_context_stale/u);
   const impact = (await inspect.invoke({check: 'impact', artifactId, contextId: observed.contextId})).data;
-  return {anchorId, run: completed, observed, receipt, evidence, claims, manuscript, grounding, impact,
+  return {anchorId, run: completed, observed, receipt, evidence, claims, manuscript, grounding, priorImpact, impact,
     revision: {pageId: page.page.id, consumed: currentHint.revision, before: page.page.revision, after: revised.page.revision}};
 }

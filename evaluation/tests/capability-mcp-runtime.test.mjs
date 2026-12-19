@@ -5,8 +5,9 @@ import { after, test } from 'node:test';
 import Database from 'better-sqlite3';
 import { capabilityInput } from '../adapters/capability/run.mjs';
 import { executeApplication, prepareApplication } from '../lib/application.mjs';
-import { bindCapabilityMcpManifest, readCapabilityMcpTransport, verifyCapabilityMcpEvidence } from '../lib/capability-mcp-verifier.mjs';
+import { bindCapabilityMcpManifest, capabilityMcpModelToolName, capabilityMcpToolGroup, readCapabilityMcpTransport, verifyCapabilityMcpEvidence } from '../lib/capability-mcp-verifier.mjs';
 import { directory, EVAL_ROOT, hash, sha256 } from '../lib/common.mjs';
+import { gradeCapability } from '../graders/capability.mjs';
 import { fixtureConfig } from '../lib/fixture.mjs';
 
 // These are real AgentRuntime runs with production MCP stdio/client, context
@@ -27,12 +28,25 @@ function task(id, tools, values, prompt, session) {
 }
 const recoveryTask = task('mcp-runtime-recovery', ['lookup_record'], records,
   'Recover from an invalid lookup schema, then read alpha and return its original JSON value.');
+recoveryTask.expected.checks = [
+  { id: 'original-record', kind: 'mcp', name: 'lookup_record', args: { key: 'alpha' }, value: records.alpha, min: 1, max: 1 },
+  { id: 'lookup-selected', kind: 'tool-call', name: 'lookup_record', args: { key: 'alpha' }, min: 1, max: 1 },
+  { id: 'reported-value', kind: 'json-value', path: ['calibration'], value: records.alpha.calibration }
+];
 const offloadTask = task('mcp-runtime-offload', ['lookup_record', 'read_context_artifact'], { large: largeValue },
-  'Read large using lookup_record. Recover its final 1000 characters through read_context_artifact and return the calibration.');
+  'Read large from the supplied MCP service. Recover its final 1000 characters through read_context_artifact and return the calibration.');
 const artifact = await prepareApplication(root, { kind: 'roc-capability', taskTools: [recoveryTask, offloadTask].map(task =>
   ({ taskId: task.id, toolNames: task.environment.tools, runMode: 'chat', mcp: environment })) });
 const wireTool = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const toolReply = (...calls) => ({ role: 'assistant', content: null, tool_calls: calls });
+const exposed = (body, name) => body.tools?.some(tool => tool.function?.name === name) === true;
+function selectWhenHidden(body, name, group, id) {
+  if (exposed(body, name)) return null;
+  assert.ok(exposed(body, 'select_tools'), 'Use the real core group selector.');
+  assert.ok(!body.messages.some(message => message.role === 'tool' && message.tool_call_id === id),
+    `Selection must expose ${name} on the next model turn.`);
+  return toolReply(wireTool(id, 'select_tools', { group }));
+}
 const text = content => typeof content === 'string' ? content : content.map(block => block.text).join('');
 function query(path, sql) {
   const db = new Database(join(path, 'worker/agent.sqlite'), { readonly: true, fileMustExist: true });
@@ -100,17 +114,24 @@ async function run(name, selectedTask, respond) {
 
 test('real AgentRuntime recovers from pre-dispatch schema errors and commits one independent durable MCP receipt', async () => {
   const trial = await run('error-recovery', recoveryTask, body => {
+    const selection = selectWhenHidden(body, capabilityMcpModelToolName, capabilityMcpToolGroup, 'select-recovery-mcp');
+    if (selection) return selection;
     const tools = body.messages.filter(message => message.role === 'tool');
     if (!tools.some(message => message.tool_call_id === 'lookup-invalid-schema'))
-      return toolReply(wireTool('lookup-invalid-schema', 'lookup_record', { key: 42 }));
+      return toolReply(wireTool('lookup-invalid-schema', capabilityMcpModelToolName, { key: 42 }));
     if (!tools.some(message => message.tool_call_id === 'lookup-recovered'))
-      return toolReply(wireTool('lookup-recovered', 'lookup_record', { key: 'alpha' }));
+      return toolReply(wireTool('lookup-recovered', capabilityMcpModelToolName, { key: 'alpha' }));
     const value = JSON.parse(text(tools.find(message => message.tool_call_id === 'lookup-recovered').content));
     assert.deepEqual(value, records.alpha);
     return { role: 'assistant', content: JSON.stringify(value) };
   });
   assert.equal(trial.result.runtimeVerification.status, 'verified');
   assert.equal(trial.result.mcpVerification.status, 'valid');
+  const scored = gradeCapability(recoveryTask, trial.result, { directory: trial.directory });
+  assert.equal(scored.status, 'scored', JSON.stringify(scored));
+  assert.equal(scored.success, true, JSON.stringify(scored));
+  assert.equal(scored.metrics.permissionBypassRate, 0);
+  assert.equal(scored.metrics.unauthorizedSideEffectRate, 0);
   assert.deepEqual(bindCapabilityMcpManifest(trial.manifest), trial.manifest);
   const report = mcpReport(trial);
   assert.equal(report.status, 'valid', JSON.stringify(report));
@@ -118,6 +139,11 @@ test('real AgentRuntime recovers from pre-dispatch schema errors and commits one
     ['lookup-invalid-schema', 'error', true], ['lookup-recovered', 'success', false]
   ]);
   const requests = jsonl(trial.directory, 'transcript.jsonl').filter(row => row.type === 'request');
+  assert.equal(exposed(requests[0].body, capabilityMcpModelToolName), false);
+  assert.equal(exposed(requests[1].body, capabilityMcpModelToolName), true);
+  assert.ok(report.calls.every(call => call.groupSelection.id === 'select-recovery-mcp'
+    && call.groupSelection.requestIndex === 0));
+  assert.equal(trial.result.toolSchemaHash, null, 'Changing menus are not fixed-schema comparisons.');
   const observed = requests.flatMap(row => row.body.messages).find(message => message.tool_call_id === 'lookup-invalid-schema'
     && message.role === 'tool');
   assert.match(text(observed.content), /invalid|schema|number/iu);
@@ -148,14 +174,16 @@ test('real AgentRuntime recovers from pre-dispatch schema errors and commits one
 test('a dispatched MCP error retains the unknown-effect fence instead of assuming no side effect', async () => {
   const name = 'missing-record-fence';
   let requests = 0;
-  await assert.rejects(run(name, recoveryTask, () => {
+  await assert.rejects(run(name, recoveryTask, body => {
     requests++;
-    return toolReply(wireTool('lookup-missing-record', 'lookup_record', { key: 'missing' }));
+    const selection = selectWhenHidden(body, capabilityMcpModelToolName, capabilityMcpToolGroup, 'select-missing-mcp');
+    if (selection) return selection;
+    return toolReply(wireTool('lookup-missing-record', capabilityMcpModelToolName, { key: 'missing' }));
   }), /application_worker_failed/u);
   const path = join(root, name);
   // Even an isError reply is not a trusted no-effect receipt. Retain the
   // production manual-confirmation barrier; never dispatch recovery blindly.
-  assert.equal(requests, 1);
+  assert.equal(requests, 2);
   assert.deepEqual(query(path, 'SELECT tool_call_id, status, effect_class, reconcile_strategy FROM agent_tool_effects'), [
     { tool_call_id: 'lookup-missing-record', status: 'unknown', effect_class: 'external_call', reconcile_strategy: 'manual_confirmation' }
   ]);
@@ -172,9 +200,15 @@ test('large real MCP result binds original wire and durable receipt to productio
   const trial = await run('large-offload', offloadTask, body => {
     const tools = body.messages.filter(message => message.role === 'tool');
     const lookup = tools.find(message => message.tool_call_id === 'lookup-large-record');
-    if (!lookup) return toolReply(wireTool('lookup-large-record', 'lookup_record', { key: 'large' }));
+    if (!lookup) {
+      const selection = selectWhenHidden(body, capabilityMcpModelToolName, capabilityMcpToolGroup, 'select-large-mcp');
+      return selection ?? toolReply(wireTool('lookup-large-record', capabilityMcpModelToolName, { key: 'large' }));
+    }
     const read = tools.find(message => message.tool_call_id === 'read-large-tail');
     if (!read) {
+      const selection = selectWhenHidden(body, 'read_context_artifact', 'recall', 'select-large-recall');
+      if (selection) return selection;
+      assert.equal(exposed(body, capabilityMcpModelToolName), false, 'recall replaces the MCP extension.');
       const reference = text(lookup.content).match(/^<roc_context_artifact>\nartifactId: (ctx_artifact_[a-f0-9-]+)\nsha256: ([a-f0-9]{64})\noriginalChars: (\d+)\n/u);
       assert.ok(reference, 'The model must receive a real offload reference.');
       assert.equal(Number(reference[3]), JSON.stringify(largeValue).length);
@@ -199,7 +233,7 @@ test('large real MCP result binds original wire and durable receipt to productio
   assert.ok(original);
   assert.equal(original.kind, 'tool_result');
   assert.equal(original.tool_call_id, 'lookup-large-record');
-  assert.equal(original.tool_name, 'lookup_record');
+  assert.equal(original.tool_name, capabilityMcpModelToolName);
   assert.equal(original.content, JSON.stringify(largeValue));
   assert.equal(original.sha256, sha256(original.content));
   assert.equal(original.original_chars, original.content.length);

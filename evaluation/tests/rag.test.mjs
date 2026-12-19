@@ -13,6 +13,7 @@ import { readRagState } from '../adapters/rag/evidence.mjs';
 import { verifyRagApplication } from '../adapters/rag/verification.mjs';
 import { gradeRag, gradeRetrieval } from '../graders/rag.mjs';
 import { ragFixture, ragFixtureCompletion } from './rag-fixture.mjs';
+import { ragFixtureToolValues } from '../adapters/rag/fixture.mjs';
 import { testArtifacts } from './test-artifacts.mjs';
 
 const root = testArtifacts('rag');
@@ -149,11 +150,11 @@ test('real multi-paper context calls preserve proposal IDs and reject swapped re
   const research = await openRagEnvironment({dataset: multiDataset, task: multiTask, directory: path, config, signal});
   const complete = body => {
     const response = ragFixtureCompletion(body);
-    if (!body.messages.some(message => message.role === 'tool')) {
+    if (response.choices[0].message.tool_calls?.[0]?.function.name === 'research_search_knowledge') {
       response.choices[0].message.tool_calls[0].function.arguments = JSON.stringify({query: 'Orion yield', limit: 20});
     }
-    const contexts = body.messages.filter(message => message.role === 'tool')
-      .map(message => JSON.parse(message.content)).filter(value => value.context);
+    const contexts = ragFixtureToolValues(body).map(message => message.value)
+      .filter(value => value?.view === 'text' && value.data?.context).map(value => value.data);
     if (contexts.length > 0) {
       response.choices[0].message.content = JSON.stringify({
         answer: contexts.flatMap(value => value.context.content.match(/The measured Orion(?: control)? yield was [^.]+\./gu) ?? []).join(' '),
@@ -173,13 +174,14 @@ test('real multi-paper context calls preserve proposal IDs and reject swapped re
   assert.equal(grade.metrics.evidenceReadCoverage, 1);
   const calls = readFileSync(join(path, 'responses.jsonl'), 'utf8').trim().split('\n')
     .flatMap(line => JSON.parse(line).body.choices[0].message.tool_calls ?? [])
-    .filter(call => call.function.name === 'research_read_knowledge_context');
+    .filter(call => call.function.name === 'read_evidence_context');
   assert.equal(calls.length, 2);
   const receipts = readJson(join(path, 'rag-receipts.json'));
   const contexts = receipts.filter(receipt => receipt.name === 'research.knowledge.context');
   assert.equal(contexts.length, 2);
   for (const call of calls) {
     const args = JSON.parse(call.function.arguments);
+    assert.equal(args.view, 'text');
     const receipt = contexts.find(value => value.toolCallId === call.id);
     assert.ok(receipt);
     assert.equal(receipt.request.chunkId, args.chunkId);

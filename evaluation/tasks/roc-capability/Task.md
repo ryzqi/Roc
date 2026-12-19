@@ -137,7 +137,7 @@ that sees only public model messages and tool results. They do not establish
 model quality. The engineering definitions include actual cross-session memory,
 two-turn clarification, production MCP record lookup, context summary recovery
 and tool-result offload recovery. The executed subset and independently passed
-checks are reported separately. Subagent planning, lifecycle capability tasks,
+checks are reported separately. Drafts do not include always-unsupported placeholders, and the Python control is selected only when a verified environment lock is provided. Subagent orchestration, lifecycle capability tasks,
 complete MCP recovery and scientific workflows still require their corresponding
 production evidence. File reports do not establish publication or PDF quality.
 

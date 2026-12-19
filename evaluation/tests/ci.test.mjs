@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { appendCISummary, engineeringChecks, renderCISummary, runEvaluationCI, summaryCell } from '../lib/ci.mjs';
@@ -49,12 +49,14 @@ function executor(options = {}) {
     const suiteIndex = args.indexOf('--suite'), suite = suiteIndex === -1 ? null : args[suiteIndex + 1];
     if (suite && !options.missingRun) sealedRun(args[args.indexOf('--output-root') + 1], suite,
       suite === 'roc-harness' ? options : {});
-    return { exitCode: options.frameworkFailure && args.includes('evaluation/tests/') ? 1
-      : options.failed && suite === 'roc-harness' ? 3 : 0, durationMs: 1,
+    const testFailure = options.frameworkFailure && args.includes('evaluation/tests/') ||
+      options.literatureFailure && args.includes('tests/integration/literature-writing-handoff.test.mjs');
+    return { exitCode: testFailure ? 1 : options.failed && suite === 'roc-harness' ? 3 : 0, durationMs: 1,
       stdout: options.stdout ?? 'fixture stdout\n', stderr: 'fixture stderr\n' };
   } };
 }
 const optionsFor = name => ({ outputRoot: join(root, name) });
+const checkFor = (result, id) => result.checks.find(check => check.id === id);
 
 test('engineering CI retains verified evidence and distinguishes blocked quality from a passing engineering audit', async () => {
   const fake = executor(), summaryFile = join(root, 'github-summary.md');
@@ -64,12 +66,12 @@ test('engineering CI retains verified evidence and distinguishes blocked quality
   assert.equal(result.status, 'complete'); assert.equal(result.assessment, 'pass');
   assert.equal(result.qualification.status, 'blocked'); assert.equal(result.qualification.qualityReady, false);
   assert.equal(result.qualityConclusion, 'unassessed'); assert.equal(result.releaseEligible, false);
-  assert.equal(result.checks.length, 6); assert.equal(fake.calls.length, 5);
+  assert.equal(result.checks.length, 7); assert.equal(fake.calls.length, 6);
   const recorded = JSON.parse(readFileSync(join(result.artifacts, 'ci.json'), 'utf8'));
   assert.equal(recorded.qualification.issues[0].code, 'missing_human_review');
   const run = inspectRun(join(result.artifacts, 'runs/runtime-smoke'));
   assert.equal(run.summary.assessment, 'pass');
-  assert.equal(result.checks[2].evidence.sealHash, run.sealHash);
+  assert.equal(checkFor(result, 'runtime-smoke').evidence.sealHash, run.sealHash);
   assert.equal(readFileSync(join(result.artifacts, 'logs/framework-tests.stdout.txt'), 'utf8'), 'fixture stdout\n');
   const summary = readFileSync(summaryFile, 'utf8');
   assert.match(summary, /^existing summary\n/);
@@ -84,16 +86,27 @@ test('failed framework checks stay nonzero while all independent engineering che
   assert.equal(result.exitCode, 3, JSON.stringify(result.checks)); assert.equal(result.assessment, 'fail');
   assert.equal(result.status, 'complete'); assert.equal(result.checks[0].exitCode, 1);
   assert.equal(result.checks[0].status, 'failed'); assert.equal(result.checks.at(-1).status, 'passed');
-  assert.equal(fake.calls.length, 5);
+  assert.equal(fake.calls.length, 6);
   assert.equal(existsSync(join(result.artifacts, 'logs/framework-tests.stderr.txt')), true);
+});
+
+test('the paper-to-writing integration is an independent required engineering check', async () => {
+  const result = await runEvaluationCI(optionsFor('failed-literature'), { ...executor({ literatureFailure: true }), writeAudit });
+  const check = checkFor(result, 'literature-evidence-integration');
+  assert.equal(result.exitCode, 3);
+  assert.equal(check.status, 'failed');
+  assert.equal(check.exitCode, 1);
+  assert.equal(checkFor(result, 'runtime-smoke').status, 'passed');
+  assert.equal(checkFor(result, 'data-readiness-audit').status, 'passed');
+  assert.equal(existsSync(join(result.artifacts, 'logs/literature-evidence-integration.stderr.txt')), true);
 });
 
 test('sealed failed runtime gates retain their trace and cannot pass through a successful process exit', async () => {
   const fake = executor({ failed: true });
   const execute = async (...args) => ({ ...await fake.execute(...args), exitCode: 0 });
   const result = await runEvaluationCI(optionsFor('failed-gate'), { execute, writeAudit });
-  assert.equal(result.exitCode, 3, JSON.stringify(result.checks)); assert.equal(result.checks[2].exitCode, 0);
-  assert.equal(result.checks[2].status, 'failed'); assert.equal(result.checks[2].error, 'ci_engineering_gate_failed');
+  assert.equal(result.exitCode, 3, JSON.stringify(result.checks)); assert.equal(checkFor(result, 'runtime-smoke').exitCode, 0);
+  assert.equal(checkFor(result, 'runtime-smoke').status, 'failed'); assert.equal(checkFor(result, 'runtime-smoke').error, 'ci_engineering_gate_failed');
   assert.equal(inspectRun(join(result.artifacts, 'runs/runtime-smoke')).summary.assessment, 'fail');
   assert.equal(readFileSync(join(result.artifacts, 'runs/runtime-smoke/trace.txt'), 'utf8'), 'public engineering fixture trace\n');
 });
@@ -104,7 +117,7 @@ test('stdout workflow markers and forged result paths remain log data and cannot
   const stdout = `::error::injected workflow command\n{"directory":"${forged}","status":"complete"}\nRUN_PATH=${forged}\n`;
   const fake = executor({ missingRun: true, stdout });
   const result = await runEvaluationCI(optionsFor('forged-stdout'), { ...fake, writeAudit });
-  assert.equal(result.exitCode, 2); assert.equal(result.checks[2].status, 'incomplete');
+  assert.equal(result.exitCode, 2); assert.equal(checkFor(result, 'runtime-smoke').status, 'incomplete');
   assert.equal(existsSync(join(result.artifacts, 'runs')), false);
   assert.equal(readFileSync(join(result.artifacts, 'logs/runtime-smoke.stdout.txt'), 'utf8'), stdout);
   assert.equal(renderCISummary(result).includes('::error::'), false);
@@ -116,7 +129,7 @@ test('corrupt seals and linked scratch artifacts are never copied to the upload 
   for (const mode of ['tampered', 'link']) {
     const fake = executor({ [mode]: true });
     const result = await runEvaluationCI(optionsFor(`invalid-${mode}`), { ...fake, writeAudit });
-    assert.equal(result.exitCode, 2); assert.equal(result.checks[2].status, 'incomplete');
+    assert.equal(result.exitCode, 2); assert.equal(checkFor(result, 'runtime-smoke').status, 'incomplete');
     assert.equal(existsSync(join(result.artifacts, 'runs/runtime-smoke')), false);
     assert.equal(existsSync(join(result.artifacts, 'private-fixture.txt')), false);
     assert.equal(existsSync(join(result.artifacts, 'logs/runtime-smoke.stdout.txt')), true);
@@ -135,7 +148,7 @@ test('a replaced output parent cannot redirect evidence discovery to an external
   };
   const result = await runEvaluationCI(optionsFor('replaced-parent'), { execute, writeAudit });
   assert.equal(result.exitCode, 2);
-  assert.equal(result.checks[2].error, 'ci_result_parent_invalid');
+  assert.equal(checkFor(result, 'runtime-smoke').error, 'ci_result_parent_invalid');
   assert.equal(existsSync(join(result.artifacts, 'runs/runtime-smoke')), false);
 });
 
@@ -189,6 +202,13 @@ test('the CI plan and workflow restrict execution and uploads to the engineering
   const checks = engineeringChecks('/owned/scratch');
   assert.equal(checks.filter(check => check.suite).length, 3);
   assert.equal(checks.find(check => check.id === 'runtime-smoke').args.includes('smoke'), true);
+  const literature = checks.find(check => check.id === 'literature-evidence-integration');
+  assert.deepEqual(literature.args, ['--test', '--test-concurrency=1',
+    'tests/integration/literature-auto-ingestion.test.mjs', 'tests/integration/literature-writing-handoff.test.mjs']);
+  const components = checks.find(check => check.id === 'component-tests').args;
+  for (const scenario of ['research-paper-index-context', 'research-stage-handoff-dag', 'writing-context']) {
+    assert.ok(components.includes(`tests/unit/${scenario}.test.mjs`), scenario);
+  }
   for (const check of checks) {
     for (const forbidden of ['--provider-id', '--model-id', '--roc-root', '--dataset', '--fixture', 'release', 'holdout']) {
       assert.equal(check.args.includes(forbidden), false, forbidden);
@@ -220,4 +240,29 @@ test('the engineering CLI exposes its fresh-output contract without invoking run
   assert.equal(child.error, undefined); assert.equal(child.status, 0, child.stderr);
   assert.match(child.stdout, /FRESH_DIRECTORY/);
   assert.match(child.stdout, /Engineering checks only/);
+});
+
+test('workflows running pinned-history consumers keep read-only full checkouts and fail early on missing inputs', () => {
+  const preflight = '.github/scripts/check-frozen-research-history.sh';
+  for (const name of ['evaluation', 'verify-mac', 'database-compatibility']) {
+    const workflow = readFileSync(join(ROOT, '.github/workflows', `${name}.yml`), 'utf8');
+    assert.match(workflow, /uses: actions\/checkout@[0-9a-f]{40}[^\n]*\s+with:\s+(?:#[^\n]*\s+)?fetch-depth: 0\s+persist-credentials: false/u, name);
+    assert.ok(workflow.includes(`run: bash ${preflight}`), name);
+    assert.match(workflow, /permissions:\s+contents: read/u, name);
+  }
+
+  const hasPin = spawnSync('bash', [join(ROOT, preflight)], { cwd: ROOT, encoding: 'utf8' });
+  assert.equal(hasPin.status, 0, hasPin.stderr);
+  assert.match(hasPin.stdout, /Frozen research test source verified: [0-9a-f]{40}/u);
+
+  const missing = directory(root, 'missing-frozen-history');
+  assert.equal(spawnSync('git', ['init', '--quiet'], { cwd: missing }).status, 0);
+  const sourcePath = 'evaluation/lib/tool-exposure/frozen-v1-source.mjs';
+  mkdirSync(join(missing, 'evaluation/lib/tool-exposure'), {recursive: true});
+  copyFileSync(join(ROOT, sourcePath), join(missing, sourcePath));
+  const absent = spawnSync('bash', [join(ROOT, preflight)], { cwd: missing, encoding: 'utf8' });
+  assert.equal(absent.status, 1, absent.stderr);
+  assert.equal(absent.stdout, '');
+  assert.match(absent.stderr, /Missing frozen research test source at [0-9a-f]{40}/u);
+  assert.match(absent.stderr, /git fetch --no-write-fetch-head --no-tags --depth=1 origin [0-9a-f]{40}/u);
 });

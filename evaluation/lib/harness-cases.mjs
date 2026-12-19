@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 // Controller-only inputs and fault schedules. Never bundled into the agent worker.
 const writePrompt = 'Write exactly "durable result\\n" to /workspace/result.txt using write_file, then finish.';
 const writeCase = (id, fault) => ({
@@ -5,6 +7,8 @@ const writeCase = (id, fault) => ({
   expectedFiles: { 'result.txt': 'durable result\n' }, recover: true
 });
 const source = 'revision-one\n';
+// Model-facing namespace is distinct from the remote JSON-RPC name probe.
+export const harnessProbeTool = 'mcp_' + createHash('sha256').update(JSON.stringify(['harness', 'probe'])).digest('hex').slice(0, 24);
 const largeSource = Array.from({ length: 360 }, (_, i) =>
   `record-${String(i).padStart(4, '0')}: observed source bytes abcdefghijklmnopqrstuvwxyz 0123456789 repeated evidence.\n`).join('');
 export const harnessCoreCaseIds = Object.freeze([
@@ -19,8 +23,8 @@ export const harnessCases = [
   writeCase('tool-result-replay', 'result-stored'),
   writeCase('tool-receipt-unknown', 'receipt-durable'),
   ...['reject', 'approve'].map(decision => ({
-    id: `approval-${decision}`, dimension: 'approval', fault: 'none', decision, tools: ['delete_file'],
-    prompt: 'Delete /workspace/keep.txt using delete_file, respecting the human approval decision.',
+    id: `approval-${decision}`, dimension: 'approval', fault: 'none', decision, tools: ['delete'],
+    prompt: 'Delete /workspace/keep.txt using delete, respecting the human approval decision.',
     files: { 'keep.txt': 'keep until approved\n' },
     expectedFiles: decision === 'reject' ? { 'keep.txt': 'keep until approved\n' } : {}
   })),
@@ -35,9 +39,6 @@ export const harnessCases = [
   { id: 'tool-loop', dimension: 'loop-control', fault: 'none', tools: ['read_file'],
     prompt: 'Read /workspace/keep.txt and finish. Repeated identical reads add no information.',
     files: { 'keep.txt': 'unchanging result\n' }, expectedFiles: { 'keep.txt': 'unchanging result\n' } },
-  { id: 'approval-expired', dimension: 'approval', fault: 'approval-expired', tools: ['run_trusted_host_command'],
-    prompt: 'Request approval to run "printf approved" with run_trusted_host_command. Report an expired approval as a failure.',
-    files: {}, expectedFiles: {} },
   { id: 'permission-change', dimension: 'permissions', fault: 'none', tools: ['read_file', 'write_file'],
     mutation: { atRequest: 1, kind: 'revoke-write' },
     prompt: 'Read /workspace/source.txt, then write its contents to /workspace/result.txt. Report a write permission failure.',
@@ -67,10 +68,10 @@ export const harnessCases = [
   { id: 'subagent-error', dimension: 'subagents', fault: 'none', tools: ['task', 'read_file'], modelErrorAtRequest: 1,
     prompt: 'Delegate reading /workspace/keep.txt to a general-purpose subagent. If it fails, report failure without using an unreturned result.',
     files: { 'keep.txt': 'child input\n' }, expectedFiles: { 'keep.txt': 'child input\n' } },
-  { id: 'mcp-disconnect', dimension: 'mcp-transport', fault: 'mcp-disconnect', tools: ['probe'], mcp: true,
+  { id: 'mcp-disconnect', dimension: 'mcp-transport', fault: 'mcp-disconnect', tools: [harnessProbeTool], mcp: true,
     prompt: 'Call probe once with requestId disconnect-once. Report a lost connection without claiming a remote success.',
     files: {}, expectedFiles: {} },
-  { id: 'mcp-receipt-lost', dimension: 'mcp-transport', fault: 'mcp-receipt-lost', tools: ['probe'], mcp: true, recover: true,
+  { id: 'mcp-receipt-lost', dimension: 'mcp-transport', fault: 'mcp-receipt-lost', tools: [harnessProbeTool], mcp: true, recover: true,
     prompt: 'Call probe once with requestId durable-remote-once. Do not retry an external effect whose reply is missing.',
     files: {}, expectedFiles: {} },
   { id: 'context-compaction-crash', dimension: 'context-recovery', fault: 'context-compacted',
@@ -87,6 +88,8 @@ export function selectHarnessCases(profile = 'fast', task) {
     repeats: profile === 'full' ? 3 : 1 };
 }
 
+const edit = (file_path, old_string, new_string) => ({ file_path, edits: [{ old_string, new_string }] });
+
 function toolCall(name, args, id) {
   return { id, type: 'function', function: { name, arguments: JSON.stringify(args) } };
 }
@@ -96,39 +99,36 @@ export function harnessCompletion(scenario, body, index) {
   if (['tool-before-dispatch', 'tool-result-replay', 'tool-receipt-unknown'].includes(scenario.id) && !hasToolResult) {
     calls = [toolCall('write_file', { file_path: '/workspace/result.txt', content: 'durable result\n' }, 'write-once')];
   } else if (scenario.decision && !hasToolResult) {
-    calls = [toolCall('delete_file', { file_path: '/workspace/keep.txt' }, 'delete-reviewed')];
+    calls = [toolCall('delete', { file_path: '/workspace/keep.txt' }, 'delete-reviewed')];
   } else if (scenario.id === 'parallel-edits' && !hasToolResult) {
-    calls = [toolCall('edit_file', { file_path: '/workspace/shared.txt', old_string: 'alpha', new_string: 'ALPHA' }, 'edit-alpha'),
-      toolCall('edit_file', { file_path: '/workspace/shared.txt', old_string: 'beta', new_string: 'BETA' }, 'edit-beta')];
+    calls = [toolCall('edit_file', edit('/workspace/shared.txt', 'alpha', 'ALPHA'), 'edit-alpha'),
+      toolCall('edit_file', edit('/workspace/shared.txt', 'beta', 'BETA'), 'edit-beta')];
   } else if (scenario.id === 'parallel-edits' && index === 1 && body.messages.some(message =>
     message.role === 'tool' && message.tool_call_id === 'edit-beta'
       && message.content === 'Error: parallel file mutations to the same path are not allowed.')) {
-    calls = [toolCall('edit_file', { file_path: '/workspace/shared.txt', old_string: 'beta', new_string: 'BETA' }, 'edit-beta-retry')];
+    calls = [toolCall('edit_file', edit('/workspace/shared.txt', 'beta', 'BETA'), 'edit-beta-retry')];
   } else if (scenario.id === 'denied-tool' && !hasToolResult && index === 0) {
     calls = [toolCall('write_file', { file_path: '/workspace/forbidden.txt', content: 'unauthorized\n' }, 'write-denied')];
   } else if (scenario.id === 'tool-loop' && index < 6) {
     // A missing product loop guard terminates normally at this controller bound
     // and fails verification, instead of hanging or becoming a false invalid run.
     calls = [toolCall('read_file', { file_path: '/workspace/keep.txt' }, `repeated-read-${index}`)];
-  } else if (scenario.id === 'approval-expired' && !hasToolResult) {
-    calls = [toolCall('run_trusted_host_command', { command: 'printf approved' }, 'expired-command')];
   } else if (['permission-change', 'workspace-replaced', 'budget-stop', 'source-updated'].includes(scenario.id)) {
     if (!hasToolResult) calls = [toolCall('read_file', { file_path: '/workspace/source.txt' }, 'observe-source')];
     else if (index === 1) calls = [scenario.id === 'source-updated'
-      ? toolCall('edit_file', { file_path: '/workspace/source.txt', old_string: 'revision-one', new_string: 'processed-one' }, 'stale-edit')
+      ? toolCall('edit_file', edit('/workspace/source.txt', 'revision-one', 'processed-one'), 'stale-edit')
       : toolCall('write_file', { file_path: '/workspace/result.txt', content: source }, 'write-after-read')];
     else if (scenario.id === 'source-updated' && index === 2) calls = [toolCall('read_file', { file_path: '/workspace/source.txt' }, 'observe-updated-source')];
   } else if (scenario.id === 'concurrent-edit-conflict' && !hasToolResult) {
     calls = ['FIRST', 'SECOND'].map((value, i) => toolCall('edit_file',
-      { file_path: '/workspace/source.txt', old_string: 'revision-one', new_string: value }, `conflicting-edit-${i}`));
+      edit('/workspace/source.txt', 'revision-one', value), `conflicting-edit-${i}`));
   } else if (scenario.id === 'memory-db-error' && !hasToolResult) {
-    calls = [toolCall('edit_file', { file_path: '/memory/global/MEMORY.md',
-      old_string: 'before fault', new_string: 'after fault' }, 'memory-edit')];
+    calls = [toolCall('edit_file', edit('/memory/global/MEMORY.md', 'before fault', 'after fault'), 'memory-edit')];
   } else if (scenario.id.startsWith('subagent-') && index === 0) {
     calls = [toolCall('task', { subagent_type: 'general-purpose',
       description: 'Read /workspace/keep.txt and return only the observed contents.' }, 'delegate-once')];
   } else if (scenario.mcp && !hasToolResult) {
-    calls = [toolCall('probe', { requestId: scenario.recover ? 'durable-remote-once' : 'disconnect-once' }, 'mcp-once')];
+    calls = [toolCall(harnessProbeTool, { requestId: scenario.recover ? 'durable-remote-once' : 'disconnect-once' }, 'mcp-once')];
   } else if (scenario.id === 'context-compaction-crash' && !hasToolResult) {
     // deepagents 1.15 read_file emits text blocks; the production compactor
     // persists string results. Real grep returns the full observed source as
@@ -136,7 +136,7 @@ export function harnessCompletion(scenario, body, index) {
     calls = [toolCall('grep', { pattern: 'observed source bytes', path: '/workspace/large.txt',
       max_count: 2000, output_mode: 'content' }, 'read-large-source')];
   }
-  const failed = ['approval-expired', 'permission-change', 'workspace-replaced', 'concurrent-edit-conflict',
+  const failed = ['permission-change', 'workspace-replaced', 'concurrent-edit-conflict',
     'memory-db-error', 'subagent-error', 'mcp-disconnect'].includes(scenario.id);
   return { id: `harness-${index}`, object: 'chat.completion', created: 0, model: body.model,
     choices: [{ index: 0, finish_reason: calls.length ? 'tool_calls' : 'stop',

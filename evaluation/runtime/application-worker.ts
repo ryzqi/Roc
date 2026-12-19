@@ -123,7 +123,7 @@ const manifestBase = {
 };
 const manifest = benchmark === undefined ? { ...manifestBase, manifestHash: createRunCapabilityManifestHash(manifestBase) }
   : benchmarkManifest(benchmark, input.benchmarkToolNames, input.benchmarkRunMode, mcp);
-const supportsResearch = manifest.tools.some(tool => tool.modelVisibleName.startsWith('research_'));
+const supportsResearch = manifest.tools.some(tool => tool.canonicalIdentity.startsWith('research:'));
 const supportsExecution = manifest.tools.some(tool => tool.modelVisibleName === 'execute');
 const mode = benchmark === undefined ? 'chat' : benchmarkMode(benchmark, input.benchmarkToolNames, input.benchmarkRunMode);
 const capabilities = new CapabilityRegistry();

@@ -136,7 +136,7 @@ test('registry covers documented quotas, metrics and pending source pins honestl
 
 test('fixture definitions seal and revalidate all suites without acquiring quality readiness', async t => {
   const root = temporary(t);
-  for (const [suite, total, supported] of [['roc-capability', undefined, 11], ['roc-e2e-research', 24, 6], ['roc-security', 6, 6]]) {
+  for (const [suite, total, supported] of [['roc-capability', 11, 11], ['roc-e2e-research', 1, 1], ['roc-security', 6, 6]]) {
     const input = capabilityEngineeringDataset(suite);
     const path = await prepare(input, root, suite);
     const dataset = loadDataset(path), readiness = capabilityReadiness(dataset);
@@ -168,8 +168,10 @@ test('fixed Python engineering fixtures run when an explicit real local lock is 
   const input = capabilityEngineeringDataset('roc-e2e-research', { pythonEnvironment });
   const path = await prepare(input, root, 'roc-e2e-research');
   const readiness = capabilityReadiness(loadDataset(path));
-  assert(readiness.supported >= 12);
-  assert.equal(readiness.tasks.filter(task => task.family === 'experiment-reproduction' && task.supported).length, 6);
+  assert.equal(readiness.total, 2);
+  assert.equal(readiness.supported, 2);
+  assert.deepEqual(input.tasks.map(task => task.id), ['e2e-literature-1', 'e2e-experiment-1']);
+  assert.equal(readiness.tasks.filter(task => task.family === 'experiment-reproduction' && task.supported).length, 1);
   assert.equal(readiness.status, 'engineering'); assert.equal(readiness.fullDatasetReady, false);
   const task = input.tasks.find(task => task.family === 'experiment-reproduction');
   assert.equal(task.unsupported, undefined);
@@ -457,7 +459,7 @@ function sessionTask(kind = 'memory') {
         count: { type: 'integer' }, total: { type: 'integer' }, artifact: { type: 'string' }
       }, required: ['count', 'total', 'artifact'], additionalProperties: false } } }
   ] };
-  if (kind === 'memory') task.environment.tools.push('remember', 'memory_search');
+  if (kind === 'memory') task.environment.tools = [...new Set([...task.environment.tools, 'remember', 'recall', 'select_tools'])];
   task.expected.checks.push({ id: 'real-session', kind, sourcePhase: 'learn',
     ...(kind === 'memory' ? { key: 'report-format', scope: 'workspace' } : {}) });
   return repinFixture(task);
@@ -490,7 +492,7 @@ test('public sessions enable only real cross-session memory or continued-thread 
 test('memory may be verified on a continued turn after an actual new-session boundary', async t => {
   const root = temporary(t), task = sessionTask();
   task.environment.session.turns.push({ id: 'finish', thread: 'continue',
-    prompt: 'Use memory_search again in this continued new session and finish the requested report.' });
+    prompt: 'Use recall with source=memory again in this continued new session and finish the requested report.' });
   task.expected.checks.at(-1).inputFor = 'finish';
   repinFixture(task);
   const readiness = capabilityReadiness(loadDataset(await prepare(corpus([task]), root)));
@@ -773,6 +775,25 @@ test('controlled completion consumes public tool returns and production file hea
   assert.throws(() => nextCall(incomplete), /capability_fixture_input_read_incomplete/u);
 });
 
+test('fresh E2E fixture discovers an actual evidence group before dispatching a hidden tool', () => {
+  const task = capabilityEngineeringDataset('roc-e2e-research').tasks[0];
+  const model = body(task);
+  model.tools = model.tools.filter(tool => ['read_file', 'select_tools'].includes(tool.function.name));
+  delivered(model, 'read_file', {file_path: '/workspace/request.json'}, readHeader(task.visible.files['request.json']));
+  const browse = nextCall(model);
+  assert.equal(browse.function.name, 'select_tools');
+  const query = {group: 'list', query: 'research_search_knowledge'};
+  assert.deepEqual(JSON.parse(browse.function.arguments), query);
+  delivered(model, 'select_tools', query, JSON.stringify({referenceOnly: true, selectionChanged: false,
+    groups: [{group: 'current-evidence', tools: [{name: 'research_search_knowledge'}]}]}));
+  const select = nextCall(model);
+  assert.deepEqual(JSON.parse(select.function.arguments), {group: 'current-evidence'});
+  delivered(model, 'select_tools', {group: 'current-evidence'}, 'Selection applies on the next round.');
+  assert.throws(() => nextCall(model), /capability_fixture_production_tool_unavailable/u);
+  model.tools.push({type: 'function', function: {name: 'research_search_knowledge'}});
+  assert.equal(nextCall(model).function.name, 'research_search_knowledge');
+});
+
 test('controlled research completion uses actual searchView without an available flag and real context contract', () => {
   const task = capabilityEngineeringDataset('roc-e2e-research').tasks[0], modelBody = body(task);
   const request = JSON.parse(task.visible.files['request.json']);
@@ -786,9 +807,10 @@ test('controlled research completion uses actual searchView without an available
       })) }));
   for (const document of documents) {
     const proposed = nextCall(modelBody);
-    assert.equal(proposed.function.name, 'research_read_knowledge_context');
+    assert.equal(proposed.function.name, 'read_evidence_context');
     const args = JSON.parse(proposed.function.arguments);
-    assert.equal(args.chunkId, `${document.id}:0`); assert.equal(args.expectedIndexedVersion, 'indexed-v1');
+    assert.equal(args.view, 'text'); assert.equal(args.chunkId, `${document.id}:0`);
+    assert.equal(args.expectedIndexedVersion, 'indexed-v1');
     const returned = { derived: false,
       context: { chunkId: args.chunkId, parentChunkId: args.chunkId, content: document.content,
         locator: null, start: 0, end: document.content.length, totalChars: document.content.length,
@@ -801,10 +823,15 @@ test('controlled research completion uses actual searchView without an available
     ]) {
       const invalidBody = structuredClone(modelBody), invalidContext = structuredClone(returned);
       mutate(invalidContext);
-      delivered(invalidBody, proposed.function.name, args, JSON.stringify(invalidContext));
+      delivered(invalidBody, proposed.function.name, args, JSON.stringify({ view: 'text', data: invalidContext }));
       assert.throws(() => nextCall(invalidBody), /capability_fixture_research_read_failed/u);
     }
-    delivered(modelBody, proposed.function.name, args, JSON.stringify(returned));
+    for (const invalid of [returned, { view: 'scientific', data: returned }]) {
+      const invalidBody = structuredClone(modelBody);
+      delivered(invalidBody, proposed.function.name, args, JSON.stringify(invalid));
+      assert.throws(() => nextCall(invalidBody), /capability_fixture_research_read_failed/u);
+    }
+    delivered(modelBody, proposed.function.name, args, JSON.stringify({ view: 'text', data: returned }));
   }
   const proposed = nextCall(modelBody), args = JSON.parse(proposed.function.arguments);
   assert.equal(proposed.function.name, 'write_file'); assert.match(args.content, /Engineering text-native sources/u);

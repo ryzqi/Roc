@@ -30,9 +30,9 @@ export function controlledVector(text) {
   const first = normalize([1, 1 + input[0] / 255, 1 + input[1] / 255, 1 + input[2] / 255]);
   return normalize(Array.from({ length: 4 }, (_, index) => first.readFloatLE(index * 4)));
 }
-function originalPaper(index) {
+function originalPaper(index, sourceIndex = index) {
   const paperId = `paper-${index}`, documentId = `document-${index}`, parseId = `parse-${index}`;
-  const source = Buffer.from(`%PDF-1.4\n% Handwritten verifier fixture ${index}; never parsed.\n%%EOF\n`);
+  const source = Buffer.from(`%PDF-1.4\n% Handwritten verifier fixture ${sourceIndex}; never parsed.\n%%EOF\n`);
   const asset = Buffer.from(`Handwritten original asset ${index}\n`);
   const content = { blocks: [{ id: `raw-paragraph-${index}`, text: `Method overview ${index}: calibration uses 37 samples. 🧪` }],
     assets: [{ id: `asset-${index}`, size: asset.length, sha256: sha256(asset) }] };
@@ -104,10 +104,10 @@ function createTable(db, name, rows) {
   const insert = db.prepare(`INSERT INTO ${name} (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`);
   for (const row of rows) insert.run(...columns.map(column => row[column]));
 }
-export function handwrittenScientificState(root, { paperCount = 1 } = {}) {
+export function handwrittenScientificState(root, { paperCount = 1, sourceIndices = [] } = {}) {
   const databasePath = join(root, 'research.sqlite'), libraryRoot = join(root, 'library'), projectId = 'handwritten-project';
   mkdirSync(libraryRoot, { recursive: true });
-  const papers = Array.from({ length: paperCount }, (_, index) => originalPaper(index + 1));
+  const papers = Array.from({ length: paperCount }, (_, index) => originalPaper(index + 1, sourceIndices[index]));
   for (const paper of papers) {
     save(libraryRoot, paper.sourcePath, paper.source); save(libraryRoot, paper.irPath, paper.irBytes);
     save(libraryRoot, paper.assetFile, paper.asset);

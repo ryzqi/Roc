@@ -1,4 +1,5 @@
 import { hash, sha256 } from '../lib/common.mjs';
+import { navigateRagFixture, ragFixtureToolValues } from '../adapters/rag/fixture.mjs';
 
 export function ragFixture() {
   const content = 'Orion experiment\nThe measured Orion yield was 42 units.\nThe unrelated control used a blue label.';
@@ -24,11 +25,9 @@ export function ragFixture() {
 // This controlled transport reads only the actual model-visible tool messages.
 // It receives neither the dataset nor Task.expected and tests wiring, not model quality.
 export function ragFixtureCompletion(body) {
-  const tools = body.messages.filter(message => message.role === 'tool').map(message => ({
-    ...message, value: JSON.parse(message.content)
-  }));
-  const search = tools.find(message => Array.isArray(message.value.hits));
-  const contexts = tools.filter(message => message.value.context);
+  const tools = ragFixtureToolValues(body);
+  const search = tools.find(message => Array.isArray(message.value?.hits));
+  const contexts = tools.filter(message => message.value?.view === 'text' && message.value.data?.context);
   let message;
   if (!search) {
     const prompt = body.messages.filter(m => m.role === 'user').map(m => m.content).join('\n');
@@ -40,18 +39,19 @@ export function ragFixtureCompletion(body) {
   } else if (search.value.hits.length && !contexts.length) {
     message = { role: 'assistant', content: null, tool_calls: search.value.hits.map((hit, index) => ({
       id: `fixture-rag-context-${index}`, type: 'function',
-      function: { name: 'research_read_knowledge_context', arguments: JSON.stringify({
-        chunkId: hit.chunkId, expectedIndexedVersion: hit.indexedVersion, maxChars: 6000, neighbors: false
+      function: { name: 'read_evidence_context', arguments: JSON.stringify({
+        view: 'text', chunkId: hit.chunkId, expectedIndexedVersion: hit.indexedVersion, maxChars: 6000, neighbors: false
       }) }
     })) };
   } else {
-    const text = contexts.map(m => m.value.context.content).join('\n');
+    const text = contexts.map(m => m.value.data.context.content).join('\n');
     const answer = /The measured Orion yield was ([^.]+)\./u.exec(text)?.[1] ?? 'Unanswerable';
     message = { role: 'assistant', content: JSON.stringify({
-      answer, evidence: answer === 'Unanswerable' ? [] : contexts.map(m => m.value.context.chunkId),
+      answer, evidence: answer === 'Unanswerable' ? [] : contexts.map(m => m.value.data.context.chunkId),
       abstain: answer === 'Unanswerable'
     }) };
   }
+  message = navigateRagFixture(body, message);
   return { id: `fixture-${hash(body.messages).slice(0, 16)}`, object: 'chat.completion', created: 0, model: body.model,
     choices: [{ index: 0, finish_reason: message.tool_calls ? 'tool_calls' : 'stop', message }],
     usage: { prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 } };

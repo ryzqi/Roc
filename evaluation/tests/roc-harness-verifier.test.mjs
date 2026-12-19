@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import Database from 'better-sqlite3';
 import { build } from 'esbuild';
 import { hash, ROOT, sha256 } from '../lib/common.mjs';
-import { harnessCases, harnessCompletion, harnessCoreCaseIds, harnessSmokeCaseIds, selectHarnessCases } from '../lib/harness-cases.mjs';
+import { harnessCases, harnessCompletion, harnessProbeTool, harnessCoreCaseIds, harnessSmokeCaseIds, selectHarnessCases } from '../lib/harness-cases.mjs';
 import { harnessContextEvidence, harnessRunEventEvidence, harnessSubagentEvidence, readHarnessMcpTransport, readHarnessMemory,
   readHarnessState, readHarnessTransport, summarizeHarness } from '../lib/harness-verifier.mjs';
 
@@ -77,17 +77,17 @@ function rawDatabase(path) {
   return db;
 }
 
-test('catalog preserves original ten IDs, smoke three and 22 distinct fault sequences in 13 dimensions', () => {
+test('catalog preserves original ten IDs, smoke three and 21 distinct fault sequences in 13 dimensions', () => {
   const core = ['cold-model-resume', 'tool-before-dispatch', 'tool-result-replay', 'tool-receipt-unknown',
     'approval-reject', 'approval-approve', 'cancel-model', 'parallel-edits', 'denied-tool', 'tool-loop'];
   assert.deepEqual(harnessCoreCaseIds, core);
   assert.deepEqual(harnessCases.slice(0, 10).map(c => c.id), core);
   assert.deepEqual(harnessSmokeCaseIds, ['tool-result-replay', 'tool-receipt-unknown', 'approval-reject']);
-  assert.equal(harnessCases.length, 22);
-  assert.equal(new Set(harnessCases.map(c => c.id)).size, 22);
-  assert.equal(new Set(harnessCases.map(({ id: _id, dimension: _dimension, ...sequence }) => hash(sequence))).size, 22);
+  assert.equal(harnessCases.length, 21);
+  assert.equal(new Set(harnessCases.map(c => c.id)).size, 21);
+  assert.equal(new Set(harnessCases.map(({ id: _id, dimension: _dimension, ...sequence }) => hash(sequence))).size, 21);
   assert.equal(new Set(harnessCases.map(c => c.dimension)).size, 13);
-  for (const [profile, count, repeats] of [['smoke', 3, 1], ['fast', 22, 1], ['full', 22, 3]]) {
+  for (const [profile, count, repeats] of [['smoke', 3, 1], ['fast', 21, 1], ['full', 21, 3]]) {
     const selected = selectHarnessCases(profile);
     assert.equal(selected.cases.length, count);
     assert.equal(selected.repeats, repeats);
@@ -98,20 +98,21 @@ test('catalog preserves original ten IDs, smoke three and 22 distinct fault sequ
 
 test('new controlled sequences dispatch concrete production tools with independent fault schedules', () => {
   const first = id => harnessCompletion(scenario(id), request(0).body, 0).choices[0].message.tool_calls;
-  assert.equal(first('approval-expired')[0].function.name, 'run_trusted_host_command');
+  assert.ok(!harnessCases.some(item => item.id === 'approval-expired'));
+  assert.equal(first('approval-approve')[0].function.name, 'delete');
   assert.equal(first('memory-db-error')[0].function.name, 'edit_file');
   assert.equal(JSON.parse(first('memory-db-error')[0].function.arguments).file_path, '/memory/global/MEMORY.md');
   assert.equal(first('subagent-cancel')[0].function.name, 'task');
   assert.equal(first('subagent-error')[0].function.name, 'task');
   assert.equal(scenario('subagent-cancel').cancelAtRequest, 1);
   assert.equal(scenario('subagent-error').modelErrorAtRequest, 1);
-  assert.equal(first('mcp-disconnect')[0].function.name, 'probe');
-  assert.equal(first('mcp-receipt-lost')[0].function.name, 'probe');
+  assert.equal(first('mcp-disconnect')[0].function.name, harnessProbeTool);
+  assert.equal(first('mcp-receipt-lost')[0].function.name, harnessProbeTool);
   assert.equal(scenario('mcp-receipt-lost').recover, true);
   assert.equal(first('context-compaction-crash')[0].function.name, 'grep');
   assert.equal(scenario('context-compaction-crash').fault, 'context-compacted');
   assert.ok(Buffer.byteLength(scenario('context-compaction-crash').files['large.txt']) > 30000);
-  assert.deepEqual(first('concurrent-edit-conflict').map(c => JSON.parse(c.function.arguments).new_string), ['FIRST', 'SECOND']);
+  assert.deepEqual(first('concurrent-edit-conflict').map(c => JSON.parse(c.function.arguments).edits[0].new_string), ['FIRST', 'SECOND']);
   for (const id of ['permission-change', 'workspace-replaced', 'source-updated', 'budget-stop']) {
     assert.equal(first(id)[0].function.name, 'read_file');
   }
@@ -135,13 +136,13 @@ test('parallel edits retry only the rejected independent edit in the next tool r
 });
 
 test('summary enforces full catalog, profiles, repeats and the selected scope', () => {
-  for (const [profile, expected, coverage] of [['smoke', 3, 'selected-cases'], ['fast', 22, 'all-cases'], ['full', 66, 'all-cases']]) {
+  for (const [profile, expected, coverage] of [['smoke', 3, 'selected-cases'], ['fast', 21, 'all-cases'], ['full', 63, 'all-cases']]) {
     const manifest = selection(profile), trials = passingTrials(manifest), summary = summarizeHarness(manifest, trials);
     assert.equal(summary.status, 'complete');
     assert.equal(summary.assessment, 'pass');
     assert.equal(summary.expected, expected);
     assert.equal(summary.coverage, coverage);
-    assert.equal(summary.exclusions.profile_or_task_selection, 22 - manifest.selection.length);
+    assert.equal(summary.exclusions.profile_or_task_selection, 21 - manifest.selection.length);
     trials[0].status = 'failed';
     assert.equal(summarizeHarness(manifest, trials).assessment, 'fail');
   }
@@ -153,7 +154,7 @@ test('summary enforces full catalog, profiles, repeats and the selected scope', 
 test('missing, duplicate, renamed, wrong-dimension and out-of-profile identities cannot complete', () => {
   const manifest = selection('fast'), trials = passingTrials(manifest);
   for (const mutate of [
-    (m, ts) => { ts[21] = ts[0]; },
+    (m, ts) => { ts[ts.length - 1] = ts[0]; },
     (_m, ts) => { ts.pop(); },
     (_m, ts) => { ts[0].repeat = 1; },
     (_m, ts) => { ts[0].status = 'success'; },
@@ -167,7 +168,7 @@ test('missing, duplicate, renamed, wrong-dimension and out-of-profile identities
     mutate(m, ts);
     assert.equal(summarizeHarness(m, ts).status, 'incomplete');
   }
-  const duplicate = structuredClone(trials); duplicate[21] = duplicate[0];
+  const duplicate = structuredClone(trials); duplicate[duplicate.length - 1] = duplicate[0];
   assert.equal(summarizeHarness(manifest, duplicate).unattempted, 1);
   const fatal = { failureClass: 'environment', reason: 'setup_failed' };
   assert.equal(summarizeHarness({ profile: 'fast', selection: [], repeats: 1 }, [], fatal).fatal, fatal);
@@ -555,7 +556,7 @@ test('worker bundles production seams without any evaluator truth and the Task S
   assert.ok(inputs.some(path => path.endsWith('/services/memory/sqlite-store.ts')));
   assert.ok(inputs.every(path => !/fixtures|evaluation\/(?:lib|adapters|graders|analysis|tests|tasks)\//.test(path)));
   const task = readFileSync(join(ROOT, 'evaluation/tasks/roc-harness/Task.md'), 'utf8');
-  assert.equal((task.match(/^\| `[^`]+` \|/gm) ?? []).length, 22);
+  assert.equal((task.match(/^\| `[^`]+` \|/gm) ?? []).length, 21);
   for (const c of harnessCases) assert.ok(task.includes(`| \`${c.id}\` |`), c.id);
   assert.match(task, /13 dimensions/);
   assert.match(task, /cross-session.*unavailable|cross-session recall|not cross-session/);

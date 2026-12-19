@@ -52,13 +52,20 @@ const next = (messages, binding = { request: 10 }) =>
 const nextCall = messages => next(messages).tool_calls?.[0];
 const source = { sourceId: 'source-1', text: 'The measured result is 17 units.',
   locator: { documentId: 'document-1', page: 1 } };
-const contextArgs = { searchId: 'search-current', candidateIds: ['candidate-current'], budget: {
+const contextArgs = { view: 'scientific', searchId: 'search-current', candidateIds: ['candidate-current'], budget: {
   maxObjects: 1, maxParagraphs: 1, maxTokens: 4096, maxImages: 0, maxImageDimension: 2048, maxEvidencePerPaper: 1
 } };
-const contextPair = pair('context-current', context, contextArgs, JSON.stringify({
-  snapshotId: 'snapshot-current', contextId: 'context-current',
-  evidence: [{ hits: [{ sources: [source] }], passages: [] }]
-}));
+const contextData = { snapshotId: 'snapshot-current', contextId: 'context-current',
+  evidence: [{ hits: [{ sources: [source] }], passages: [] }] };
+const contextPair = pair('context-current', context, contextArgs, JSON.stringify({ view: 'scientific', data: contextData }));
+
+test('scientific completion needs its exact evidence view, not text or an old bare projection', () => {
+  for (const [args, value] of [
+    [contextArgs, contextData], [contextArgs, { view: 'text', data: contextData }],
+    [{ ...contextArgs, view: 'text' }, { view: 'scientific', data: contextData }]
+  ]) assert.throws(() => next([...requestPair, ...pair('context-current', context, args, JSON.stringify(value))]),
+    /capability_fixture_scientific_context_invalid/u);
+});
 
 test('scientific summaries preserve public locators without inventing calibration or completed tool receipts', () => {
   const artifact = retained(serializedTranscript(requestPair));

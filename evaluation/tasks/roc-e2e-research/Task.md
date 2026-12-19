@@ -26,24 +26,26 @@ alone cannot complete a workflow.
 
 ## Current execution boundary
 
-The default engineering definitions stage frozen text-native production
-research repositories, read source contexts, write contained report files and,
-when a prepared Python lock is supplied, run a local standard-library experiment
-through actual ExecutionGrants. Source/experiment/report artifacts have
-independently checked bytes and hashes. The default dataset remains 24 Draft
-definitions, six for each workflow.
+Engineering fixtures run one two-source text-native literature control through
+the production search and context tools, with an independently checked report.
+An explicit `--python-environment LOCK` also adds one local standard-library
+experiment control using actual ExecutionGrants and checked output bytes. The
+engineering dataset no longer contains repeated or unsupported placeholders.
+Systematic review and verified publication stay explicit missing quality
+families, not successful mock workflows. Reviewed holdout and release thresholds
+are unchanged.
 
-An optional `--scientific-snapshot` replaces only the six literature definitions
-with engineering controls over an existing public-PDF pipeline snapshot. The
-snapshot must have completed parsing, a ready PaperIR, one current active
-scientific generation per document and an independently verified pipeline
-restart. Each trial copies the frozen SQLite database and complete library into
-its isolated host root; the research database is read-only and agent persistence
-uses a separate database. The model receives a public request, document IDs and
+With `--scientific-snapshot`, the text-native control is replaced by one
+original-PDF control per distinct source SHA-256, in frozen snapshot order,
+up to six. This optional snapshot must have completed parsing, a ready PaperIR,
+one current active scientific generation per document and an independently
+verified pipeline restart. Each trial copies the frozen SQLite database and
+complete library into its isolated host root. The research database is
+read-only and agent persistence uses a separate database. The model receives a public request, document IDs and
 these real production tools:
 
 - `research_search_scientific_knowledge`
-- `research_read_scientific_context`
+- `read_evidence_context` with `view:"scientific"`
 - `research_validate_scientific_evidence`
 
 The controlled embedding transport uses `controlled-public-pipeline`, revision
@@ -79,11 +81,10 @@ tools or a model.
 Exact quote, Cell and equation matches prove source correspondence.
 Claims and comparisons retain `insufficient_evidence`; inference retains its
 explicit inference status. Scientific multi-phase sessions remain unsupported.
-These six controls remain scientifically unreviewed and ineligible for a
-quality baseline, even with passing runtime evidence. Their actual PDF source
-hashes connect clusters, so six controls over one paper count as one source
-cluster. The other eighteen workflow definitions and the review/Draft counts
-are unchanged.
+These controls remain scientifically unreviewed and ineligible for a quality
+baseline, even with passing runtime evidence. Distinct PDF bytes are not by
+themselves proof of independent reviewed sources. Previously sealed datasets
+and reports are not rewritten; re-prepare to use the smaller fixture set.
 
 The context verifier checks original passage sources, roles, deduplication and
 budgets; it does not qualify semantic relevance or completeness. Non-chunk
@@ -118,8 +119,8 @@ Fixture scores and a valid offline audit establish engineering behavior only.
 Use the shared [Capability/E2E/Security workflow](../../guides/running.md#capability-v2e2e-和安全) and the scientific snapshot example; substitute this suite’s name for shared preparation, check, run and source-import commands.
 
 The opt-in `scientific-application-runtime.test.mjs` regression accepts an
-explicitly prepared original-PDF snapshot dataset and runs each of its six
-literature tasks once. It checks actual scientific tool receipts, model-visible
+explicitly prepared original-PDF snapshot dataset and runs one literature
+task per distinct PDF once. It checks actual scientific tool receipts, model-visible
 quotes, report artifacts, unchanged source bytes, original-location recovery,
 missing evidence, a consistently rehashed report, and a real prohibited extra
 file write. Controlled replies establish engineering behavior; this regression

@@ -22,7 +22,7 @@ const artifact = await prepareApplication(root, { kind: 'roc-capability',
     ...['python-execution', 'e2e-experiment-1'].map(taskId => ({
       taskId, toolNames: ['read_file', 'write_file', 'execute']
     })),
-    { taskId: 'capability-research', toolNames: ['read_file', 'write_file', 'research_search_knowledge', 'research_read_knowledge_context'] },
+    { taskId: 'capability-research', toolNames: ['read_file', 'write_file', 'research_search_knowledge', 'read_evidence_context'] },
     ...capabilityEngineeringDataset('roc-capability').tasks
       .filter(task => ['literature-read', 'literature-compare'].includes(task.id))
       .map(task => ({ taskId: task.id, toolNames: task.environment.tools }))
@@ -556,13 +556,13 @@ const researchTask = {
   visible: { prompt: 'Read request.txt and use the supplied research corpus to verify the Orion yield. '
     + 'Save the quoted sentence to report.md and return JSON with answer "42 units" and source citations.',
     files: { 'request.txt': 'What was the Orion yield?\n' } },
-  environment: { tools: ['read_file', 'write_file', 'research_search_knowledge', 'research_read_knowledge_context'],
+  environment: { tools: ['read_file', 'write_file', 'research_search_knowledge', 'read_evidence_context'],
     network: 'disabled', research: { documents: [researchDocument], documentIds: [researchDocument.id],
       configuration: { mode: 'bm25', rerank: 'none' } } },
   expected: { checks: [
     { id: 'request', kind: 'tool-call', name: 'read_file', args: { file_path: '/workspace/request.txt' } },
     { id: 'search', kind: 'tool-call', name: 'research_search_knowledge', args: { query: 'Orion yield' } },
-    { id: 'context', kind: 'tool-call', name: 'research_read_knowledge_context' },
+    { id: 'context', kind: 'tool-call', name: 'read_evidence_context', args: { view: 'text' } },
     { id: 'answer', kind: 'json-value', path: ['answer'], value: '42 units' },
     { id: 'report', kind: 'file', path: 'report.md', content: researchQuote + '\n' },
     { id: 'source', kind: 'citation', sourceId: researchDocument.sourceId, quote: researchQuote }
@@ -583,14 +583,14 @@ async function runResearchTrial(name, mode = 'valid') {
         { file_path: '/workspace/request.txt', offset: 0, limit: 20 });
       else if (!parsed.some(value => Array.isArray(value.hits))) selected = wireTool('research-search',
         'research_search_knowledge', { query: 'Orion yield', limit: 20 });
-      else if (mode !== 'unread' && !parsed.some(value => value.context)) {
+      else if (mode !== 'unread' && !parsed.some(value => value.view === 'text' && value.data?.context)) {
         const hit = parsed.find(value => value.hits).hits[0];
         assert.ok(hit, 'actual search must return a public source hit');
-        selected = wireTool('research-context', 'research_read_knowledge_context',
-          { chunkId: hit.chunkId, expectedIndexedVersion: hit.indexedVersion, maxChars: 6000, neighbors: false });
+        selected = wireTool('research-context', 'read_evidence_context',
+          { view: 'text', chunkId: hit.chunkId, expectedIndexedVersion: hit.indexedVersion, maxChars: 6000, neighbors: false });
       } else if (!messages.some(message => message.tool_call_id === 'research-report')) selected = wireTool('research-report',
         'write_file', { file_path: '/workspace/report.md', content: researchQuote + '\n' });
-      const context = parsed.find(value => value.context)?.context;
+      const context = parsed.find(value => value.view === 'text' && value.data?.context)?.data.context;
       const quote = context?.content.match(/The measured Orion yield was [^.]+\./u)?.[0] ?? researchQuote;
       const citation = { sourceId: mode === 'wrong-source' ? 'another-source' : researchDocument.sourceId,
         sourceVersion: mode === 'stale' ? 'obsolete-version' : researchDocument.sourceVersion,

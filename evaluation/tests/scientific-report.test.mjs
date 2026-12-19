@@ -32,7 +32,7 @@ function reportFixture(t, { paperCount = 1, excerpt } = {}) {
   const publicResult = capabilityFixtureResult(request, {}, [projected]);
   const check = { id: 'report', kind: 'scientific-report', path: request.outputFile, title: request.title,
     documentIds: request.documentIds, minQuotes: paperCount, contract: scientificApplicationContract.hash };
-  const research = { kind: scientificResearchKind, documentIds: request.documentIds,
+  const research = { kind: scientificResearchKind, documentIds: request.documentIds, contractHash: scientificApplicationContract.hash,
     validatedQuotes: projected.resolvedQuotes.map(quote => ({ ...quote, providedBy: 'validator', contextId: context.id,
       snapshotId: round.snapshot.id, modelVisible: true })),
     observations: [
@@ -44,7 +44,7 @@ function reportFixture(t, { paperCount = 1, excerpt } = {}) {
   const calls = [
     { id: 'read', name: 'read_file', status: 'success', requestIndex: 0 },
     { id: 'search', name: 'research_search_scientific_knowledge', status: 'success', requestIndex: 1 },
-    { id: 'context', name: 'research_read_scientific_context', status: 'success', requestIndex: 2 },
+    { id: 'context', name: 'read_evidence_context', args: { view: 'scientific' }, status: 'success', requestIndex: 2 },
     { id: 'validator', name: 'research_validate_scientific_evidence', status: 'success', requestIndex: 3 },
     { id: 'write', name: 'write_file', status: 'success', requestIndex: 4, effect: { status: 'succeeded' },
       args: { file_path: '/workspace/report.md', content: publicResult.files['report.md'] } }
@@ -175,4 +175,10 @@ test('controlled fixture consumes public supported resolved quotes and refuses u
   assert.throws(() => capabilityFixtureResult(fixture.request, {}, []), /capability_fixture_scientific/u);
   assert.throws(() => verifyScientificReport({ ...fixture, research: { ...fixture.research, kind: 'legacy-text-v1' } }),
     /scientific_report_verified_evidence_required/u);
+});
+
+test('a text-branch call cannot establish scientific context delivery for a report', t => {
+  const fixture = reportFixture(t), calls = structuredClone(fixture.calls);
+  calls.find(call => call.id === 'context').args.view = 'text';
+  assert.equal(checked(fixture, { calls }).citationsValid, false);
 });

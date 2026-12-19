@@ -22,13 +22,14 @@ export type ScientificToolBindings = {
 };
 const names: Record<ResearchCapabilityName, string> = {
   'research.knowledge.search': 'research_search_knowledge',
-  'research.knowledge.context': 'research_read_knowledge_context',
+  'research.knowledge.context': 'read_evidence_context',
   'research.knowledge.scientificQuery': 'research_search_scientific_knowledge',
-  'research.knowledge.scientificContext': 'research_read_scientific_context',
+  'research.knowledge.scientificContext': 'read_evidence_context',
   'research.knowledge.scientificEvidence': 'research_validate_scientific_evidence'
 };
 const digest = (value: unknown): string => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const contextArgsSchema = z.object({searchId: z.string().min(1),
+const textContextArgsSchema = knowledgeContextRequestSchema.omit({projectId: true}).extend({view: z.literal('text')});
+const contextArgsSchema = z.object({view: z.literal('scientific'), searchId: z.string().min(1),
   candidateIds: z.array(z.string().min(1)).max(100).default([]),
   budget: scientificContextBudgetSchema.default(scientificContextBudgetSchema.parse({}))}).strict();
 const quoteSourceArgs = z.object({id: z.string().min(1).max(2048), kind: z.literal('quote'),
@@ -102,7 +103,8 @@ function matchesRequest(tool: ProposedResearchTool, call: ResearchCall, state: S
       }), researchKnowledgeSearchRequestSchema.parse(call.request));
     }
     if (call.name === 'research.knowledge.context') {
-      return isDeepStrictEqual(knowledgeContextRequestSchema.parse({...args, projectId: call.projectId}),
+      const {view: _view, ...fields} = textContextArgsSchema.parse(args);
+      return isDeepStrictEqual(knowledgeContextRequestSchema.parse({...fields, projectId: call.projectId}),
         knowledgeContextRequestSchema.parse(call.request));
     }
     if (call.name === 'research.knowledge.scientificQuery') {

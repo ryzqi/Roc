@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSy
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { capabilityReadiness } from '../adapters/capability/data.mjs';
-import { capabilityEngineeringCompletion, capabilityEngineeringDataset } from '../adapters/capability/fixture.mjs';
+import { capabilityEngineeringCompletion } from '../adapters/capability/fixture.mjs';
 import { capabilityInput, capabilityResearchReference, openCapabilityResearch } from '../adapters/capability/run.mjs';
 import { gradeCapability } from '../graders/capability.mjs';
 import { executeApplication, prepareApplication, recoverApplication } from '../lib/application.mjs';
@@ -45,7 +45,7 @@ function mutateOriginal(directory, change, inspect) {
   }
 }
 
-test('six original-PDF scientific tasks use production tools, immutable sources and independent recovery',
+test('distinct original-PDF controls use production tools, immutable sources and independent recovery',
   { skip: !datasetPath, timeout: 1200000 }, async t => {
     const root = realpathSync(directory(retainedParent ? resolve(retainedParent) : join(EVAL_ROOT, '.runtime/tests'),
       'scientific-application-runtime'));
@@ -53,21 +53,26 @@ test('six original-PDF scientific tasks use production tools, immutable sources 
     else console.log(`Scientific runtime evidence: ${root}`);
     const source = sourceIdentity(), dataset = loadDataset(resolve(datasetPath));
     const readiness = capabilityReadiness(dataset);
-    const tasks = dataset.tasks.filter(task => task.family === 'literature-research');
-    assert.equal(dataset.tasks.length, 24);
-    assert.equal(tasks.length, 6);
-    assert.equal(readiness.review.draft, 24);
+    const literature = dataset.tasks.filter(task => task.family === 'literature-research');
+    assert(literature.length > 0);
+    assert.equal(readiness.review.draft, dataset.tasks.length);
     assert.equal(readiness.review.reviewed, 0);
     assert.equal(readiness.holdoutDatasetReady, false);
     assert.equal(readiness.releaseDatasetReady, false);
-    assert(tasks.every(task => task.environment.research?.kind === scientificResearchKind));
-    const originalDefinitions = capabilityEngineeringDataset('roc-e2e-research');
-    // Preparation derives unsupported reasons; preserve every authored field
-    // of the other eighteen definitions through that standard validation.
-    const authored = ({ unsupported: _derivedSupport, ...definition }) => definition;
-    assert.equal(hash(dataset.tasks.filter(task => task.family !== 'literature-research').map(authored)),
-      hash(originalDefinitions.tasks.filter(task => task.family !== 'literature-research').map(authored)));
-    const snapshot = tasks[0].environment.research.snapshot;
+    assert(literature.every(task => task.environment.research?.kind === scientificResearchKind));
+    const snapshot = literature[0].environment.research.snapshot;
+    const seen = new Set();
+    const tasks = literature.filter(task => {
+      const research = task.environment.research;
+      assert.equal(research.snapshot.snapshotHash, snapshot.snapshotHash);
+      assert.equal(research.documentIds.length, 1);
+      const source = snapshot.sources.find(pin => pin.documentId === research.documentIds[0]);
+      assert(source);
+      // Old sealed datasets remain readable, but do not repeat the same PDF's control.
+      if (seen.has(source.sourceHash)) return false;
+      seen.add(source.sourceHash);
+      return true;
+    });
     const originalInputs = [dataset.root, snapshot.provenance.pipelineRoot, snapshot.provenance.sourceRoot];
     const inventories = originalInputs.map(path => ({ path, files: fileInventory(path) }));
     const bundleRoot = join(root, 'bundle'), diagnosticsRoot = join(root, 'diagnostics');
@@ -140,7 +145,7 @@ test('six original-PDF scientific tasks use production tools, immutable sources 
           snapshot.database.sha256);
         completed.push(trial);
       });
-      assert.equal(completed.length, 6);
+      assert.equal(completed.length, tasks.length);
       const trial = completed[0], recoveredArgs = {
         artifact, input: trial.input, directory: trial.directory, config, research: trial.research
       };
@@ -221,8 +226,8 @@ test('six original-PDF scientific tasks use production tools, immutable sources 
       });
       writeJson(join(root, 'result.json'), {
         schemaVersion: 1, status: 'verified-engineering-observations', source,
-        dataset: dataset.root, taskIds: completed.map(trial => trial.task.id), definitionCount: 24,
-        scientificTaskCount: 6, controlledCompletionRequests: modelCalls, scientificQualityMeasured: false,
+        dataset: dataset.root, taskIds: completed.map(trial => trial.task.id), definitionCount: dataset.tasks.length,
+        scientificTaskCount: completed.length, controlledCompletionRequests: modelCalls, scientificQualityMeasured: false,
         qualityBaselineEligible: false, releaseEligible: false
       });
     } finally {

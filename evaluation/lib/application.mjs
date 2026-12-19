@@ -9,38 +9,21 @@ import { ROOT, contained, fail, fileInventory, hash, sha256, writeJson } from '.
 import { applicationManifest } from './application-manifest.mjs';
 import { isContextSummarySystemPrompt } from './context-summary-contract.mjs';
 import { bindCapabilityMcpManifest, verifyCapabilityMcpEvidence } from './capability-mcp-verifier.mjs';
-import { applicationContextWindow, applicationContract, applicationSessionContract, applicationTurns, verifyApplicationEvidence, dynamicMenuMatchesLedger } from './application-verifier.mjs';
+import { applicationContextWindow, applicationContract, applicationSessionContract, applicationTurns, verifyApplicationEvidence, dynamicMenuMatchesLedger, fixedApplicationToolSchemaHash } from './application-verifier.mjs';
 import { verifyRagApplication } from '../adapters/rag/verification.mjs';
 import { scientificResearchKind, verifyScientificApplication } from './scientific-tool-verifier.mjs';
 import { hostExecutionEvidence } from './science.mjs';
 import { durableJson, inspectTrialSeal, sealTrial, assertProcessGone } from './lifecycle.mjs';
 
 export async function prepareApplication(directory, { kind: selectedKind, toolNames, taskTools, toolExposureStrategy } = {}) {
-  if (toolExposureStrategy !== undefined && !['A', 'B', 'C', 'D', 'E'].includes(toolExposureStrategy)) fail('data', 'application_tool_strategy_invalid');
+  if (toolExposureStrategy !== undefined) fail('data', 'application_tool_strategy_requires_frozen_v1');
   const path = join(directory, 'application-worker.mjs');
-  const frozenRouting = join(ROOT, 'evaluation/tasks/tool-exposure/baseline/pre-a-research-tool-routing.ts.txt');
-  if (toolExposureStrategy && sha256(readFileSync(frozenRouting)) !== 'e6679557edd17190e90ae70595318f6cfb3055d286fd6a21500e104090cae3b3') fail('state', 'application_frozen_router_changed');
-  const strategyPlugins = toolExposureStrategy ? [{name: 'evaluation-tool-policy-seam', setup(builder) {
-    builder.onLoad({filter: /[\\/]model-tool-exposure\.ts$/}, ({path: sourcePath}) => {
-      const source = readFileSync(sourcePath, 'utf8'), signature = 'export function createEffectiveToolPolicy(';
-      if (source.split(signature).length !== 2) fail('state', 'application_tool_policy_seam_changed');
-      return {loader: 'ts', resolveDir: dirname(sourcePath), contents: source.replace(signature, 'function originalEffectiveToolPolicy(') + `
-        import {applyEvaluationToolPolicy} from ${JSON.stringify(join(ROOT, 'evaluation/runtime/tool-exposure-policy.ts'))};
-        import {createResearchToolRouter as frozenToolRouter} from ${JSON.stringify(frozenRouting)};
-        export function createEffectiveToolPolicy(...args: Parameters<typeof originalEffectiveToolPolicy>) {
-          return applyEvaluationToolPolicy(originalEffectiveToolPolicy(...args), args[0], args[1], args[2], ${JSON.stringify(toolExposureStrategy)}, frozenToolRouter);
-        }
-      `};
-    });
-    builder.onLoad({filter: /pre-a-research-tool-routing\.ts\.txt$/}, ({path: sourcePath}) => ({
-      loader: 'ts', contents: readFileSync(sourcePath, 'utf8'), resolveDir: ROOT
-    }));
-  }}] : [];
   const compiled = await build({ entryPoints: [join(ROOT, 'evaluation/runtime/application-worker.ts')],
     outfile: path, bundle: true, packages: 'external', platform: 'node', format: 'esm', metafile: true,
-    absWorkingDir: ROOT, loader: { '.md': 'text' }, logLevel: 'silent', plugins: strategyPlugins });
-  if (Object.keys(compiled.metafile.inputs).some(name => /fixtures|evaluation\/(?:lib|adapters|graders|analysis|tests|tasks|datasets)\//u.test(name)
-    && !(toolExposureStrategy && name === 'evaluation/tasks/tool-exposure/baseline/pre-a-research-tool-routing.ts.txt'))) fail('policy', 'evaluator_in_worker_graph');
+    absWorkingDir: ROOT, loader: { '.md': 'text' }, logLevel: 'silent' });
+  if (Object.keys(compiled.metafile.inputs).some(name => /fixtures|evaluation\/(?:lib|adapters|graders|analysis|tests|tasks|datasets)\//u.test(name))) {
+    fail('policy', 'evaluator_in_worker_graph');
+  }
   const packages = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   const { benchmarkManifest } = await importTypeScriptModule(join(ROOT, 'evaluation/runtime/benchmark-runtime.ts'), {
     platform: 'node', external: [...Object.keys(packages.dependencies), ...Object.keys(packages.devDependencies)], tempDir: join(ROOT, 'evaluation/.runtime/imports') });
@@ -51,7 +34,7 @@ export async function prepareApplication(directory, { kind: selectedKind, toolNa
     ...(task.runMode === undefined ? {} : { runMode: task.runMode }),
     ...(task.mcp === undefined ? {} : { mcp: task.mcp }),
     manifest: frozenManifest(selectedKind, [...task.toolNames].sort(), task.runMode, task.mcp) }));
-  const artifact = { path, sha256: sha256(readFileSync(path)), ...(toolExposureStrategy ? {toolExposureStrategy} : {}), manifests: Object.fromEntries(['qasper', 'scienceagentbench', 'rag-paper-qa'].map(kind =>
+  const artifact = { path, sha256: sha256(readFileSync(path)), manifests: Object.fromEntries(['qasper', 'scienceagentbench', 'rag-paper-qa'].map(kind =>
     [kind, frozenManifest(kind, kind === selectedKind ? toolNames : undefined)])),
     ...(taskManifests ? { taskManifests } : {}),
     nodeModulesPath: realpathSync(join(ROOT, 'node_modules')) };
@@ -76,7 +59,7 @@ export async function executeApplication({ artifact, input, directory, config, c
   const manifest = applicationManifest(artifact, input);
   const turns = applicationTurns(input);
   const contextWindowTokens = applicationContextWindow(input, config);
-  const supportsResearch = manifest.tools.some(tool => tool.modelVisibleName.startsWith('research_'));
+  const supportsResearch = manifest.tools.some(tool => tool.canonicalIdentity.startsWith('research:'));
   if (research?.kind === scientificResearchKind && input.session !== undefined) {
     fail('unsupported', 'scientific_multiphase_research_evidence_unsupported');
   }
@@ -188,7 +171,8 @@ export async function executeApplication({ artifact, input, directory, config, c
       difficulty: input.difficulty ?? 'hard', prompt: input.prompt, outputFormat: 'json',
       ...(input.responseContract === undefined ? {} : { responseContract: input.responseContract }) },
       benchmark: input.kind, providerId: config.providerId ?? 'evaluation-host', modelId: config.model, temperature: config.temperature,
-      benchmarkToolNames: manifest.tools.map(tool => tool.modelVisibleName),
+      // MCP task manifests bind logical fixture names; the Worker compiles provider-visible names independently.
+      benchmarkToolNames: input.mcp === undefined ? manifest.tools.map(tool => tool.modelVisibleName) : input.toolNames,
       ...(input.runMode === undefined ? {} : { benchmarkRunMode: input.runMode }),
       ...(input.mcp === undefined ? {} : { mcp: input.mcp }),
       ...(artifact.taskManifests ? { captureInitialState: true } : {}),
@@ -283,7 +267,7 @@ export async function executeApplication({ artifact, input, directory, config, c
         }
         const requestId = `chat-${correlation.traceId ?? hash(directory).slice(0, 32)}-${requests}`;
         const binding = { ...correlation, ...phase, ...modelBinding, requestId, requestHash: message.requestHash, request: requests };
-        record({ type: 'model_request', ...binding, toolSchemaHash });
+        record({ type: 'model_request', ...binding, toolMenuTraceHash: toolSchemaHash });
         const body = await complete(message.body, taskSignal, binding);
         for (const tool of modelBinding.purpose === 'agent' ? body.choices?.[0]?.message?.tool_calls ?? [] : []) {
           if (tool.function?.name !== 'execute') continue;
@@ -342,7 +326,7 @@ export async function executeApplication({ artifact, input, directory, config, c
     if (taskSignal.aborted) fail(controller.signal.reason?.message === 'task_deadline' ? 'agent' : 'infrastructure', controller.signal.reason?.message ?? 'worker_aborted');
     if (code !== 0 || !result || !isolationVerified) fail('harness', 'application_worker_failed');
     writeJson(join(directory, 'tool-schema.json'), {
-      schemaVersion: 2, strategy: artifact.toolExposureStrategy, toolSchemaHash, rounds: menuRounds
+      schemaVersion: 2, toolSchemaHash, rounds: menuRounds
     });
     writeJson(join(directory, 'output.json'), result);
     lifecycle('completed');
@@ -361,7 +345,7 @@ export async function executeApplication({ artifact, input, directory, config, c
   writeJson(join(directory, 'final-workspace.json'), { schemaVersion: 1, files: fileInventory(workspace) });
   if (turns) writeJson(join(directory, 'phase-evidence.json'), { schemaVersion: 2, complete: true, phases });
   const verification = verifyApplicationEvidence({ artifact, input: { ...input, researchProjectId: research?.projectId },
-    directory, config, requests, toolSchemaHash });
+    directory, config, requests, toolSchemaHash: fixedApplicationToolSchemaHash(menuRounds) });
   const { finalAnswer, ...evidence } = verification;
   writeJson(join(directory, 'runtime-verification.json'), evidence);
   if (verification.status !== 'verified') fail('harness', `application_evidence_invalid:${verification.reason}`);
@@ -384,7 +368,8 @@ export async function executeApplication({ artifact, input, directory, config, c
     writeJson(join(directory, 'mcp-verification.json'), mcp);
     if (mcp.status !== 'valid') fail('harness', `mcp_evidence_invalid:${mcp.reason ?? mcp.error}`);
   }
-  const verifiedResult = { output: finalAnswer.output, workspace, requests, toolSchemaHash, evidenceComplete: true,
+  const verifiedResult = { output: finalAnswer.output, workspace, requests,
+    toolSchemaHash: fixedApplicationToolSchemaHash(menuRounds), toolMenuTraceHash: toolSchemaHash, evidenceComplete: true,
     ...(rag ? { ragEvidence: rag.evidence, ragVerification: { status: 'verified', contractHash: rag.report.contract.hash,
       evidenceHash: sha256(readFileSync(join(directory, 'rag-verification.json'))) } } : {}),
     ...(scientific ? { scientificEvidence: scientific.evidence,
@@ -426,7 +411,7 @@ export function recoverApplication({ artifact, input, directory, config, researc
     || verified.finalAnswer.sha256 !== metadata.runtimeVerification.finalAnswerHash
     || sha256(readFileSync(join(directory, 'runtime-verification.json'))) !== metadata.runtimeVerification.evidenceHash) fail('state', 'resume_application_evidence_invalid');
   let rag, scientific;
-  if (applicationManifest(artifact, input).tools.some(tool => tool.modelVisibleName.startsWith('research_'))) {
+  if (applicationManifest(artifact, input).tools.some(tool => tool.canonicalIdentity.startsWith('research:'))) {
     if (research?.kind === scientificResearchKind) {
       if (input.session !== undefined) fail('unsupported', 'scientific_multiphase_research_evidence_unsupported');
       scientific = verifyScientificApplication({ directory, research });
