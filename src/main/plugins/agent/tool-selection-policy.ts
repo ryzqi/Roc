@@ -1,10 +1,8 @@
 import type {
   AgentCapabilityCard,
   ApprovalMode,
-  ChatRunMode,
   McpServerSnapshot
 } from '../../../shared/types';
-import { isPlanModeModelVisibleToolName } from '../../services/deep-agent/model-tool-exposure';
 import { ROC_COMMAND_TOOL_CONTRACTS } from '../../services/deep-agent/command-tool-contract';
 import { RESERVED_MCP_TOOL_NAMES } from '../../services/deep-agent/base-tool-declarations';
 import {modelVisibleMcpToolName} from '../mcp/mcp-tool-contract';
@@ -12,7 +10,6 @@ import {modelVisibleMcpToolName} from '../mcp/mcp-tool-contract';
 // The manifest compiler passes research tool names from their canonical descriptors.
 // Keep this module independent of the research tool factory to avoid import cycles.
 export type ToolSelectionContext = {
-  mode: ChatRunMode;
   deleteFileApprovalMode: ApprovalMode;
   mcpApprovalMode: ApprovalMode;
   mcpServers: McpServerSnapshot[];
@@ -26,7 +23,7 @@ export function selectToolCards(context: ToolSelectionContext): AgentCapabilityC
   const cards: AgentCapabilityCard[] = [];
   const reservedToolNames = new Set([...RESERVED_MCP_TOOL_NAMES, ...(context.reservedToolNames ?? [])]);
 
-  if (context.mode !== 'plan' && (context.shellAllowedCommands === undefined || context.shellAllowedCommands.length > 0)) {
+  if (context.shellAllowedCommands === undefined || context.shellAllowedCommands.length > 0) {
     cards.push(createExecuteCard());
     cards.push(createIsolatedReadCommandCard());
   }
@@ -38,10 +35,6 @@ export function selectToolCards(context: ToolSelectionContext): AgentCapabilityC
     if (server.enabled) {
       cards.push(...createMcpToolCards(server, context.mcpApprovalMode, reservedToolNames));
     }
-  }
-
-  if (context.mode === 'plan') {
-    return cards.filter((card) => isPlanModeModelVisibleToolName(card.name));
   }
 
   return cards;

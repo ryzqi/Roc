@@ -5,7 +5,6 @@ import type { ExplicitSkillContext } from './explicit-skills';
 import type { ReferencedFileContext } from './referenced-files';
 import type { ContextArtifactStore } from './context-artifact-store';
 import { createContextArtifactReadTool } from './context-artifact-tool';
-import { filterPlanModeModelTools, isPlanModeModelVisibleToolName } from '../model-tool-exposure';
 import type { MemoryRememberAdapter, MemorySearchAdapter } from './memory-tools';
 import { createRememberTool } from './memory-tools';
 import type { SessionSearchAdapter } from './session-search-tool';
@@ -25,7 +24,6 @@ export type ContextHarness = {
 export function assembleContextHarness(input: {
   memoryApplicability: string;
   artifactStore: ContextArtifactStore;
-  mode: RunExecutionSnapshot['mode'];
   enabledCapabilities: ChatStartRunRequest['enabledCapabilities'];
   workflowHint: WorkflowHint;
   workspacePath: string | null;
@@ -66,21 +64,16 @@ export function assembleContextHarness(input: {
     ...(allowedToolNames.has(rememberTool.name) ? [rememberTool] : []),
     ...(allowedToolNames.has(contextArtifactReadTool.name) ? [contextArtifactReadTool] : [])
   ];
-  // Plan Mode 的 manifest 仍授权 remember 等写入工具，但 buildDeepAgent 不会把它们绑定给模型。
-  // 在此收口，使工具指引、上下文容量估算与实际绑定集合三者一致。
-  const tools = (input.mode === 'plan' ? filterPlanModeModelTools(manifestAuthorizedTools) : manifestAuthorizedTools)
+  const tools = manifestAuthorizedTools
     .sort((left, right) => left.name.localeCompare(right.name, 'en'));
   const promptBlocks = buildPromptBlocks({
-    mode: input.mode,
     workspacePath: input.workspacePath,
     workflowHint: input.workflowHint,
     explicitSkillContexts: input.explicitSkillContexts,
     referencedFileContexts: input.referencedFileContexts,
     researchProjectId: input.researchProjectId,
     taskContract: input.taskContract,
-    allowedToolNames: input.allowedToolNames.filter((name) =>
-      input.mode !== 'plan' || isPlanModeModelVisibleToolName(name)
-    ),
+    allowedToolNames: input.allowedToolNames,
     tools
   });
   return {

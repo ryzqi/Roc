@@ -58,6 +58,24 @@ export function compileRunCapabilityManifest(input: {
   researchProjectId?: string | null;
 }): CompiledRunCapabilityManifest {
   const requestedCapabilities = normalizeRequestedCapabilities(input.requestedCapabilities);
+  if (input.workflowHint === 'inline_text_polish') {
+    if (input.mode !== 'chat' || input.researchProjectId != null || requestedCapabilities.skills.length ||
+        requestedCapabilities.mcpServers.length || input.explicitSkillIds?.length || input.shellAllowedCommands !== undefined) {
+      throw new Error('inline_text_polish_requires_empty_capabilities');
+    }
+    const manifest = {
+      schemaVersion: 1 as const,
+      requestedCapabilities,
+      resolvedCapabilities: {mcpServers: [], skills: []},
+      skippedCapabilities: [],
+      tools: [],
+      skills: [],
+      mcpServers: [],
+      untrustedContextPolicy: 'external_content_reference_only' as const
+    };
+    return {manifest: {...manifest, manifestHash: createRunCapabilityManifestHash(manifest)},
+      toolCards: [], skillCards: [], subagents: [], interruptOn: {}};
+  }
   const skippedCapabilities: SkippedCapability[] = [];
   const resolvedMcpServers: string[] = [];
   const resolvedSkills: string[] = [];
@@ -118,7 +136,6 @@ export function compileRunCapabilityManifest(input: {
   }
 
   const toolCards = selectToolCards({
-    mode: input.mode,
     deleteFileApprovalMode: input.deleteFileApprovalMode,
     mcpApprovalMode: input.mcpApprovalMode,
     mcpServers: input.mcpServers.filter((server) => resolvedMcpServers.includes(server.id)),
@@ -146,11 +163,9 @@ export function compileRunCapabilityManifest(input: {
     tools: [
       ...compileManifestTools(toolCards, interruptOn),
       ...createRuntimeManifestTools({
-        mode: input.mode,
         workflowHint: input.workflowHint
       }),
       ...createResearchManifestTools({
-        mode: input.mode,
         researchProjectId: input.researchProjectId ?? null
       })
     ],
@@ -319,13 +334,12 @@ function compileManifestTools(
 
 /**
  * 绑定研究项目的对话运行额外拿到科研工具。工具名、资源域和副作用等级都从 research-tools 的描述表读，
- * 避免 manifest 与真实装配的工具两处漂移。计划模式不装配副作用工具。
+ * 避免 manifest 与真实装配的工具两处漂移。
  */
 function createResearchManifestTools(input: {
-  mode: ChatRunMode;
   researchProjectId: string | null;
 }): RunCapabilityManifestToolV1[] {
-  if (input.researchProjectId === null || input.mode === 'plan') {
+  if (input.researchProjectId === null) {
     return [];
   }
   return RESEARCH_TOOL_DESCRIPTORS.map((descriptor) => ({
@@ -347,7 +361,6 @@ function createResearchManifestTools(input: {
 }
 
 function createRuntimeManifestTools(input: {
-  mode: ChatRunMode;
   workflowHint: WorkflowHint;
 }): RunCapabilityManifestToolV1[] {
   return selectRuntimeBaseToolDeclarations(input).map(createRuntimeManifestTool);

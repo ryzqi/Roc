@@ -89,7 +89,7 @@ assert.deepEqual(compiled.interruptOn.delete.allowedDecisions, ['approve', 'edit
 const sessionRepository = new api.AgentSessionRepository(db);
 const recallRequests = [];
 const context = api.assembleContextHarness({memoryApplicability: 'fixture-v2', artifactStore: new api.ContextArtifactStore(db),
-  mode: 'run', enabledCapabilities: {mcpServers: [], skills: []}, workflowHint: null, workspacePath, memorySources: [],
+  enabledCapabilities: {mcpServers: [], skills: []}, workflowHint: null, workspacePath, memorySources: [],
   baseTools: [], allowedToolNames: names,
   searchSessions: request => {recallRequests.push({source: 'session', request}); return sessionRepository.searchSessionMessages(request);},
   searchMemory: async request => {recallRequests.push({source: 'memory', request}); assert.equal(request.applicability, 'fixture-v2');

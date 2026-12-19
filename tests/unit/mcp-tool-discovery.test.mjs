@@ -72,7 +72,7 @@ function manifestFor(f, overrides = {}) {
   const server = { id: 'fixture', name: 'Offline fixture', enabled: true, transport: 'stdio', status: 'ready',
     tools: 1, riskLevel: 'medium', command: 'unused-offline-fixture', allowedTools: [f.contract.remoteToolName] };
   const compiled = api.compileRunCapabilityManifest({
-    mode: 'plan', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
+    mode: 'chat', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
     mcpServers: [server], requestedCapabilities: { mcpServers: [server.id], skills: [] },
     skills: [], workflowHint: null, ...overrides
   });
@@ -249,7 +249,7 @@ test('the real runtime loader binds only the frozen server and preserves authori
   assert.equal(requests[0].name, 'mcp.tools.get');
   assert.deepEqual(requests[0].request.servers, manifest.mcpServers);
   assert.equal(requests[0].request.signal, signal);
-  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'plan');
+  const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
   policy.bindRuntimeTools(loaded);
   const catalog = api.createToolCatalog({tools: manifest.tools.filter(tool => loaded.some(runtime => runtime.name === tool.modelVisibleName))}, loaded);
   const result = await api.searchToolCards(catalog, api.createToolDiscovery(), constraints(catalog), { query: f.tool.name });
@@ -260,7 +260,7 @@ test('the real runtime loader binds only the frozen server and preserves authori
   await assert.rejects(guard.wrapToolCall({ tool: outside.tool, toolCall: invocation(outside.tool) },
     async () => assert.fail('unselected tool cannot execute')), /not_authorized/);
   assert.equal(outside.calls.length, 0);
-  const empty = api.compileRunCapabilityManifest({ mode: 'plan', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
+  const empty = api.compileRunCapabilityManifest({ mode: 'chat', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
     mcpServers: [], requestedCapabilities: { mcpServers: [], skills: [] }, skills: [], workflowHint: null }).manifest;
   assert.deepEqual(await api.loadSelectedMcpTools({ invoke: () => assert.fail('no selected server') }, empty, 'none', signal), []);
 });
@@ -295,7 +295,7 @@ test('output metadata is immutable before the first runtime binding and matches 
     assert.equal(Object.isFrozen(f.tool.metadata), true);
     const { manifest } = manifestFor(f);
     const tools = await api.loadSelectedMcpTools({ invoke: async () => [f.tool] }, manifest, 'output-drift', new AbortController().signal);
-    const policy = api.createEffectiveToolPolicy(manifest, 'main', 'plan');
+    const policy = api.createEffectiveToolPolicy(manifest, 'main', 'run');
     const observations = new Map(policy.bindRuntimeTools(tools));
     const catalog = api.createToolCatalog({tools: manifest.tools.filter(tool => tools.some(runtime => runtime.name === tool.modelVisibleName))}, tools);
     const original = catalog.descriptors.find(tool => tool.provenance.kind === 'mcp');
@@ -319,11 +319,11 @@ test('a local stdio fixture flows through authorized loading, catalog discovery 
   const signal = new AbortController().signal;
   try {
     const tools = await adapter.loadTools('stdio-offline', [server], signal);
-    const compiled = api.compileRunCapabilityManifest({ mode: 'plan', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
+    const compiled = api.compileRunCapabilityManifest({ mode: 'chat', deleteFileApprovalMode: 'default', mcpApprovalMode: 'default',
       mcpServers: [server], requestedCapabilities: { mcpServers: ['receipt'], skills: [] }, skills: [], workflowHint: null });
     const manifest = api.bindMcpToolContracts(compiled.manifest, tools.map(api.readMcpToolContractMetadata));
     const loaded = await api.loadSelectedMcpTools({ invoke: async () => tools }, manifest, 'stdio-offline', signal);
-    api.createEffectiveToolPolicy(manifest, 'main', 'plan').bindRuntimeTools(loaded);
+    api.createEffectiveToolPolicy(manifest, 'main', 'run').bindRuntimeTools(loaded);
     const catalog = api.createToolCatalog({tools: manifest.tools.filter(tool => loaded.some(runtime => runtime.name === tool.modelVisibleName))}, loaded);
     const before = readFileSync(receiptPath, 'utf8');
     const result = await api.searchToolCards(catalog, api.createToolDiscovery(), constraints(catalog), { query: 'query' });

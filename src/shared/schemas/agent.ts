@@ -13,7 +13,8 @@ const runOriginSchema = z.enum(['background_schedule', 'chat', 'manual_task_run'
 
 export const workflowHintSchema = z.enum([
   'propose_background_task',
-  'background_task_change'
+  'background_task_change',
+  'inline_text_polish'
 ]).nullable();
 
 export const enabledCapabilitiesSchema = z
@@ -24,7 +25,7 @@ export const enabledCapabilitiesSchema = z
   .strict();
 
 export const agentCapabilityPreviewRequestSchema = enabledCapabilitiesSchema.extend({
-  mode: z.enum(['chat', 'plan', 'task'])
+  mode: z.enum(['chat', 'task'])
 });
 
 export const agentInterruptPolicyValueSchema = z.union([
@@ -163,7 +164,7 @@ export const deepAgentConfigPreviewSchema = z
   })
   .strict();
 
-export const runExecutionModeSchema = z.enum(['plan', 'run', 'task']);
+export const runExecutionModeSchema = z.enum(['run', 'task']);
 
 const safeInteger = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 

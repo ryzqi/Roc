@@ -91,11 +91,11 @@ try {
   const mcpRuntimeTools = contracts.map(contract => ({name: boundMcp.tools.find(tool =>
     tool.canonicalIdentity === `mcp:${contract.serverId}:${contract.remoteToolName}`).modelVisibleName,
     description: '独立远端工具', schema: {type: 'object'}, metadata: {mcpContract: contract}}));
-  const mcpPolicy = api.createEffectiveToolPolicy(boundMcp, 'main', 'chat');
+  const mcpPolicy = api.createEffectiveToolPolicy(boundMcp, 'main', 'run');
   mcpPolicy.bindRuntimeTools(mcpRuntimeTools);
   assert.throws(() => api.bindMcpToolContracts(mcpManifest, contracts.map((contract, index) => index === 0 ? {...contract, serverId: 'foreign'} : contract)), {code: 'mcp_tool_contract_missing'});
   assert.throws(() => api.bindMcpToolContracts(mcpManifest, contracts.map((contract, index) => index === 0 ? {...contract, runtimeToolName: 'forged'} : contract)), /mcp_tool_contract_runtime_name_invalid/u);
-  const guard = api.createToolProtocolMiddleware({policy: api.createEffectiveToolPolicy(boundMcp, 'main', 'chat'),
+  const guard = api.createToolProtocolMiddleware({policy: api.createEffectiveToolPolicy(boundMcp, 'main', 'run'),
     boundToolNames: boundMcp.tools.map(tool => tool.modelVisibleName)});
   let retiredExecutions = 0;
   for (const name of retiredNames) {

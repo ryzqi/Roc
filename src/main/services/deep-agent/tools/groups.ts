@@ -28,10 +28,6 @@ export const TOOL_GROUPS = [
   {id: 'delegate', purpose: 'Delegate to authorized subagents', names: ['task']}
 ] as const;
 
-export const PLAN_TOOL_GROUPS: ReadonlySet<string> = new Set([
-  'conversation', 'known_file', 'workspace', 'web', 'recall', 'project', 'evidence', 'wiki_read', 'review_read'
-]);
-
 export const toolGroupStateSchema = z.object({
   version: z.literal(3), authorityVersion: z.string(), scopeId: z.string(), group: z.string(),
   callSequence: z.number().int().nonnegative()

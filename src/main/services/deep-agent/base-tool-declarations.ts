@@ -1,10 +1,9 @@
-import type { ChatRunMode, RunCapabilityManifestToolV1, WorkflowHint } from '../../../shared/types';
+import type { RunCapabilityManifestToolV1, WorkflowHint } from '../../../shared/types';
 import { ROC_COMMAND_TOOL_CONTRACTS } from './command-tool-contract';
 
 export type RuntimeBaseToolDeclaration = {
   readonly name: string;
   readonly registration: 'framework' | 'runtime';
-  readonly planModeBlocked: boolean;
   readonly executionScopes: readonly RunCapabilityManifestToolV1['executionScopes'][number][];
   readonly resourceScope: RunCapabilityManifestToolV1['resourceScope'];
   readonly effectClass: RunCapabilityManifestToolV1['effectClass'];
@@ -14,45 +13,44 @@ export type RuntimeBaseToolDeclaration = {
 export type BaseToolDeclaration = RuntimeBaseToolDeclaration | {
   readonly name: string;
   readonly registration: 'card';
-  readonly planModeBlocked: boolean;
 };
 
 /**
- * Base tool names, framework registration, Plan Mode rules and runtime manifest facts.
+ * Base tool names, framework registration, runtime manifest facts.
  * Card selection and approval remain in tool-selection-policy. Research descriptors remain
  * authoritative for research tools and are supplied separately to MCP name reservation.
  * Declaration order preserves runtime manifest order, including conditional workflow tools.
  */
 export const BASE_TOOL_DECLARATIONS = [
-  { name: 'select_tools', registration: 'runtime', planModeBlocked: false,
+  { name: 'select_tools', registration: 'runtime',
     executionScopes: ['main', 'subagent'], resourceScope: 'app', effectClass: 'none' },
-  { name: 'task', registration: 'framework', planModeBlocked: false,
+  { name: 'task', registration: 'framework',
     executionScopes: ['main'], resourceScope: 'app', effectClass: 'none' },
-  { name: 'ls', registration: 'framework', planModeBlocked: false,
+  { name: 'ls', registration: 'framework',
     executionScopes: ['main', 'subagent'], resourceScope: 'workspace', effectClass: 'none' },
-  { name: 'read_file', registration: 'framework', planModeBlocked: false,
+  { name: 'read_file', registration: 'framework',
     executionScopes: ['main', 'subagent'], resourceScope: 'workspace', effectClass: 'none' },
-  { name: 'write_file', registration: 'framework', planModeBlocked: true,
+  { name: 'write_file', registration: 'framework',
     executionScopes: ['main', 'subagent'], resourceScope: 'workspace', effectClass: 'workspace_mutation' },
-  { name: 'edit_file', registration: 'framework', planModeBlocked: true,
+  { name: 'edit_file', registration: 'framework',
     executionScopes: ['main', 'subagent'], resourceScope: 'workspace', effectClass: 'workspace_mutation' },
-  { name: 'glob', registration: 'framework', planModeBlocked: false,
+  { name: 'glob', registration: 'framework',
     executionScopes: ['main', 'subagent'], resourceScope: 'workspace', effectClass: 'none' },
-  { name: 'grep', registration: 'framework', planModeBlocked: false,
+  { name: 'grep', registration: 'framework',
     executionScopes: ['main', 'subagent'], resourceScope: 'workspace', effectClass: 'none' },
-  { name: 'ask_user', registration: 'runtime', planModeBlocked: false,
+  { name: 'ask_user', registration: 'runtime',
     executionScopes: ['main'], resourceScope: 'app', effectClass: 'none' },
-  { name: 'recall', registration: 'runtime', planModeBlocked: false,
+  { name: 'recall', registration: 'runtime',
     executionScopes: ['main'], resourceScope: 'memory', effectClass: 'none' },
-  { name: 'remember', registration: 'runtime', planModeBlocked: true,
+  { name: 'remember', registration: 'runtime',
     executionScopes: ['main'], resourceScope: 'memory', effectClass: 'external_call' },
-  { name: 'read_context_artifact', registration: 'runtime', planModeBlocked: false,
+  { name: 'read_context_artifact', registration: 'runtime',
     executionScopes: ['main', 'subagent'], resourceScope: 'memory', effectClass: 'none' },
-  { name: ROC_COMMAND_TOOL_CONTRACTS.isolated_write.name, registration: 'card', planModeBlocked: true },
-  { name: ROC_COMMAND_TOOL_CONTRACTS.isolated_read.name, registration: 'card', planModeBlocked: true },
-  { name: 'web_search', registration: 'card', planModeBlocked: false },
-  { name: 'web_read', registration: 'card', planModeBlocked: false },
-  { name: 'delete', registration: 'card', planModeBlocked: true },
+  { name: ROC_COMMAND_TOOL_CONTRACTS.isolated_write.name, registration: 'card' },
+  { name: ROC_COMMAND_TOOL_CONTRACTS.isolated_read.name, registration: 'card' },
+  { name: 'web_search', registration: 'card' },
+  { name: 'web_read', registration: 'card' },
+  { name: 'delete', registration: 'card' },
 ] as const satisfies readonly BaseToolDeclaration[];
 
 // execute is supplied by the broker-backed command card, not the workspace filesystem.
@@ -83,17 +81,12 @@ export const RESERVED_MCP_TOOL_NAMES: ReadonlySet<string> = new Set([
   'research_lint_manuscript', 'research_lint_tex', 'research_check_references'
 ]);
 
-export const BASE_PLAN_MODE_BLOCKED_TOOL_NAMES = Object.freeze(BASE_TOOL_DECLARATIONS
-  .filter(tool => tool.planModeBlocked).map(tool => tool.name));
-
 const runtimeToolDeclarations: readonly RuntimeBaseToolDeclaration[] = BASE_TOOL_DECLARATIONS
   .filter(tool => tool.registration === 'framework' || tool.registration === 'runtime');
 
 export function selectRuntimeBaseToolDeclarations(input: {
-  mode: ChatRunMode;
   workflowHint: WorkflowHint;
 }): RuntimeBaseToolDeclaration[] {
-  return runtimeToolDeclarations.filter(tool => (input.mode !== 'plan' ||
-    (!tool.planModeBlocked && tool.name !== 'task')) &&
-    (tool.workflowHints === undefined || (input.mode !== 'plan' && input.workflowHint !== null && tool.workflowHints.includes(input.workflowHint))));
+  return runtimeToolDeclarations.filter(tool => tool.workflowHints === undefined ||
+    (input.workflowHint !== null && tool.workflowHints.includes(input.workflowHint)));
 }

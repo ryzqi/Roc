@@ -165,24 +165,6 @@ test('exposure uses existing visibleTools payload and is bounded by actual regis
   assert.ok(agent('chat/full', 'evidence').tools.some(tool => tool.name === 'read_evidence_context' && tool.registered));
 });
 
-test('Plan authorization, registration, visibility and filesystem permissions remain distinct', () => {
-  const blocked = new Set(runtime.api.PLAN_MODE_BLOCKED_TOOL_NAMES);
-  for (const s of report.scenarios.filter(s => s.mode === 'plan')) for (const a of s.agents) {
-    assert.ok(a.rounds.every(r => r.visibleTools.every(t => !blocked.has(t.name))));
-  }
-  assert.equal(state('plan/minimal', 'remember'), undefined);
-  assert.ok(report.scenarios.filter(s => s.mode === 'plan').every(s => s.agents.every(a =>
-    a.tools.every(tool => tool.name !== 'remember'))));
-  for (const s of report.scenarios.filter(item => item.runtimeMode === 'plan')) {
-    for (const a of s.agents) {
-      assert.ok(!a.tools.some(t => ['write_file', 'edit_file', 'delete'].includes(t.name) && t.registered));
-    }
-  }
-  assert.equal(state('plan/minimal', 'write_file'), undefined);
-  assert.ok(agent('chat/full', 'general-purpose').filesystemPermissions.length > 0);
-  assert.ok(!report.disabledFramework.some(t => t.name === 'execute'));
-});
-
 test('conditional availability records unsupported adapters and MCP compiler rejections separately', () => {
   assert.equal(state('chat/shell-adapter-unavailable', 'execute').authorized, true);
   assert.equal(state('chat/shell-adapter-unavailable', 'execute').registered, false);
@@ -249,23 +231,16 @@ test('baseline is byte deterministic and standalone CLI verifies it from a diffe
     { encoding: 'utf8', stdio: 'pipe' }), { status: 2 });
 });
 
-test('inventory reports both native directory schemas and one stable schema within each mode', () => {
+test('directory schemas require explicit paths in all registered scopes', () => {
   for (const name of ['ls', 'glob', 'grep']) {
     const entry = report.catalog.find(t => t.name === name);
     assert.equal(entry.implementation.kind, 'framework-native');
-    assert.match(entry.implementation.schemaProjection, /Plan default/u);
-    assert.equal(entry.schemaVariants.length, 2);
-    const hashes = mode => new Set(report.scenarios.filter(s => mode(s.runtimeMode))
-      .flatMap(s => s.agents.flatMap(a => a.tools.filter(t => t.name === name && t.registered).map(t => t.schemaHash))));
-    const [plan] = hashes(mode => mode === 'plan');
-    const [run] = hashes(mode => mode !== 'plan');
-    assert.equal(hashes(mode => mode === 'plan').size, 1);
-    assert.equal(hashes(mode => mode !== 'plan').size, 1);
-    assert.notEqual(plan, run);
-    const planParams = entry.schemaVariants.find(v => v.schemaHash === plan).inputSchema;
-    const runParams = entry.schemaVariants.find(v => v.schemaHash === run).inputSchema;
-    assert.equal(planParams.properties.path.default, '/workspace/');
-    assert.ok(!(planParams.required ?? []).includes('path'));
-    assert.ok(runParams.required.includes('path'));
+    assert.ok(entry.inputSchema.required.includes('path'));
+    assert.equal(entry.inputSchema.properties.path.default, undefined);
+    assert.equal(entry.schemaVariants, undefined);
+    for (const scenario of report.scenarios) for (const agent of scenario.agents) {
+      const tool = agent.tools.find(item => item.name === name && item.registered);
+      if (tool) assert.equal(tool.schemaHash, entry.schemaHash);
+    }
   }
 });

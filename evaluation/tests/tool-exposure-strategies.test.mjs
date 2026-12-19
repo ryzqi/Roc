@@ -128,7 +128,7 @@ test('E preserves the integrated general-purpose boundary and uses the registere
   assert.equal(mainE.evidence.rolePolicy.reason, 'main_scope');
 });
 
-test('production adapters preserve MCP contract metadata and enforce Plan exclusions', async () => {
+test('frozen V1 adapters preserve MCP contract metadata and server exclusions', async () => {
   const mcp = environment.getContext({ scenario: 'chat/full', agent: 'main' }).candidates.find(tool => tool.name === 'fixture_lookup');
   assert.deepEqual(mcp.runtimeMetadata.mcpContract, mcp.contract.mcpContract);
   for (const strategy of ['C', 'D', 'E']) {
@@ -138,8 +138,6 @@ test('production adapters preserve MCP contract metadata and enforce Plan exclus
     else assert.equal(result.evidence.exposures.find(item => item.name === 'fixture_lookup').canonicalToolId, mcp.contract.canonicalIdentity);
     const disabled = await select(strategy, { scenario: 'chat/mcp-disabled', query: 'fixture_lookup' });
     assert.ok(!disabled.visibleTools.includes('fixture_lookup'));
-    const plan = await select(strategy, { scenario: 'plan/research', query: 'write_file' });
-    assert.ok(!plan.visibleTools.includes('write_file'));
   }
 });
 

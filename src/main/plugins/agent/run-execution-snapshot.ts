@@ -5,6 +5,7 @@ import { resolveRunModelOutputTokens } from '../../../shared/model-context';
 import type { ChatRunMode, ChatStartRunRequest, RunExecutionSnapshot, TaskRun, WorkflowHint } from '../../../shared/types';
 import { taskSourceFromRunSnapshot } from '../../../shared/agent-task-source';
 import { runExecutionSnapshotSchema } from '../../../shared/schemas/agent';
+import { taskContractSchema } from '../../../shared/schemas/task-acceptance';
 import { TOOL_PROTOCOL_VERSION, toolProtocolEnvelopeSchema } from '../../../shared/schemas/execution';
 import { isRunCapabilityManifestIntegrityValid } from './run-capability-manifest';
 
@@ -29,12 +30,15 @@ export function createRunExecutionSnapshot(input: {
   const workspaceIdentity = input.snapshot.workspace === null
     ? null
     : captureWorkspaceIdentity(input.snapshot.workspace.path);
+  // The persisted validator reconstructs response schema objects in schema order.
+  // Hash that same representation when creating a snapshot, regardless of caller key order.
+  const normalizedSeed = { ...input.snapshot, taskContract: taskContractSchema.parse(input.snapshot.taskContract) };
   return parseRunExecutionSnapshot({
-    ...input.snapshot,
+    ...normalizedSeed,
     toolProtocolVersion: TOOL_PROTOCOL_VERSION,
     nodeBinding: { kind: 'none' },
     origin: { kind: 'main', action: 'start', requestId: input.inputMessageId },
-    frozenInputs: freezeRunInputs(input.snapshot),
+    frozenInputs: freezeRunInputs(normalizedSeed),
     workspaceIdentity,
     runId: input.runId,
     threadId: input.threadId,
@@ -138,7 +142,7 @@ export function readWorkflowHintFromSnapshot(value: string | null): WorkflowHint
   if (value === null) {
     return null;
   }
-  if (value === 'propose_background_task' || value === 'background_task_change') {
+  if (value === 'propose_background_task' || value === 'background_task_change' || value === 'inline_text_polish') {
     return value;
   }
   throw new Error('run_execution_snapshot_workflow_hint_invalid');

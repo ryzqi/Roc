@@ -39,26 +39,29 @@ test('baseline matches the pinned pre-A Git blob and cannot enter the TypeScript
   assert.ok(files.every(file => !file.endsWith('.ts')));
 });
 
-test('calibration and holdout cover all categories and reject prompt, cluster, ID and path leakage', () => {
-  for (const split of Object.values(dataset.splits)) assert.deepEqual(new Set(split.map(t => t.category)), new Set(categories));
+test('calibration and holdout cover all categories using only supported modes and reject fixture drift', () => {
+  for (const split of Object.values(dataset.splits)) {
+    assert.deepEqual(new Set(split.map(t => t.category)), new Set(categories));
+    assert.ok(split.every(task => /^(?:chat|task)\//u.test(task.scenario)));
+  }
   for (const [mutation, error] of [
     [copy => { copy.splits.holdout[0].id = copy.splits.calibration[0].id; }, /duplicate_id/],
     [copy => { copy.splits.holdout[0].cluster = copy.splits.calibration[0].cluster; }, /cluster_leak/],
     [copy => { copy.splits.holdout[0].rounds[0].messages = copy.splits.calibration[0].rounds[0].messages; }, /prompt_leak/],
     [copy => { copy.splits.calibration[1].expectation.paths[0].reverse(); }, /path_order/],
     [copy => { copy.splits.calibration.find(t => t.id === 'cal-reading-followup').rounds[0].messages.splice(1, 1); }, /tool_history_binding/],
-    [copy => { copy.splits.calibration[0].rounds[0].context.manifest = {}; }, /dataset_context/]
+    [copy => { copy.splits.calibration[0].rounds[0].context.manifest = {}; }, /dataset_context/],
+    [copy => { copy.splits.calibration[0].scenario = 'unsupported/full'; }, /dataset_task/]
   ]) {
     const copy = structuredClone(dataset); mutation(copy);
     assert.throws(() => validateDataset(copy), error);
   }
 });
 
-test('runtime candidates use actual registration, schemas, Plan filters, scopes and explicit offline MCP', () => {
-  const plan = environment.getContext(task('cal-plan-inspect'));
-  assert.ok(plan.candidates.some(tool => tool.name === 'read_file' && tool.definition.function.description.length));
-  assert.ok(!plan.candidates.some(tool => tool.name === 'write_file'));
-  assert.ok(plan.context.excluded.some(tool => tool.name === 'write_file' && tool.reason === 'not_registered'));
+test('frozen V1 candidates use actual registration, schemas, scopes and explicit offline MCP', () => {
+  const local = environment.getContext(task('hold-local-read'));
+  assert.equal(local.context.mode, 'task');
+  assert.ok(local.candidates.some(tool => tool.name === 'read_file' && tool.definition.function.description.length));
   const child = environment.getContext(task('cal-child-web'));
   assert.equal(child.context.scope, 'subagent');
   assert.ok(!child.candidates.some(tool => tool.name === 'task'));

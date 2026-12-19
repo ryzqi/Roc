@@ -116,20 +116,20 @@ assert.equal(duplicateResult.rocToolGroup.callSequence, 0);
 assert.equal(duplicateResult.messages.filter(message => message instanceof ToolMessage && message.status === 'error').length, 2);
 records.push({case: 'replacement-idempotent-selection-and-duplicate-turn', repeated: repeated.trace, duplicate: duplicate.trace});
 
-const plan = harness({mode: 'plan', initialGroup: 'workspace', calls: [[call('select_tools', {group: 'authoring'}, 'denied-write')]]});
-const planned = await invoke(plan, 'plan');
+const child = harness({scope: 'subagent', role: 'general-purpose', calls: [
+  [call('select_tools', {group: 'authoring'}, 'denied-authoring')],
+  [call('select_tools', {group: 'known_file'})]
+]});
+const childResult = await api.withToolRoleExecution({runId: 'parent', subagentId: 'child-a', role: 'general-purpose'}, () => invoke(child, 'child-a'));
+assert.equal(childResult.messages.find(message => message instanceof ToolMessage && message.tool_call_id === 'denied-authoring').status, 'error');
+assert.equal(childResult.rocToolGroup.group, 'known_file');
 assert.equal(writes, 1);
-assert.ok(plan.trace.every(names => !names.some(name => ['write_file', 'edit_file', 'execute', 'run_isolated_read_command'].includes(name))));
-assert.equal(planned.rocToolGroup.group, 'workspace');
-assert.equal(planned.messages.find(message => message instanceof ToolMessage && message.tool_call_id === 'denied-write').status, 'error');
-const child = harness({scope: 'subagent', role: 'general-purpose', calls: [[call('select_tools', {group: 'known_file'})]]});
-await api.withToolRoleExecution({runId: 'parent', subagentId: 'child-a', role: 'general-purpose'}, () => invoke(child, 'child-a'));
 const sibling = harness({scope: 'subagent', role: 'general-purpose'});
 await api.withToolRoleExecution({runId: 'parent', subagentId: 'child-b', role: 'general-purpose'}, () => invoke(sibling, 'child-b'));
 assert.deepEqual(sibling.trace[0], ['read_file', 'select_tools']);
 assert.ok(child.trace.every(names => !names.includes('write_file') && !names.includes('ask_user')));
 assert.equal(result.rocToolGroup.group, 'authoring');
-records.push({case: 'plan-role-parent-sibling-isolation', plan: plan.trace, child: child.trace, sibling: sibling.trace});
+records.push({case: 'role-parent-sibling-isolation', child: child.trace, sibling: sibling.trace});
 const left = harness({reusePolicy: child.policy, calls: [[call('select_tools', {group: 'known_file'})]]});
 const right = harness({reusePolicy: child.policy, calls: [[call('select_tools', {group: 'workspace'})]]});
 const [leftResult, rightResult] = await Promise.all([
@@ -174,6 +174,6 @@ const prompt = await readFile('src/main/services/deep-agent/context/prompt-block
 assert.doesNotMatch(prompt, /Use tool_search|Use write_todos/u);
 await writeFile(join(outputDir, 'result.json'), `${JSON.stringify({status: 'passed', records, reads, writes,
   networkRequests: 0, checks: ['actual-provider-tool-lists', 'next-turn-switch', 'same-turn-execution-denied', 'checkpoint-state',
-    'stale-readonly-reset', 'replace-not-accumulate', 'duplicate-switch-denied', 'plan-no-writes', 'child-role-isolation',
+    'stale-readonly-reset', 'replace-not-accumulate', 'duplicate-switch-denied', 'child-role-isolation',
     'actual-bound-intersection', 'explicit-mcp', 'no-production-discovery-path']}, null, 2)}\n`);
 process.stdout.write(`${JSON.stringify({status: 'passed', outputDir, cases: records.length, reads, writes})}\n`);

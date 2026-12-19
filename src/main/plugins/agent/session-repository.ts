@@ -94,6 +94,14 @@ type StartupRunRow = RunStateRow & {
   provider_id: string | null;
 };
 
+const unsupportedRunCode = 'agent_run_mode_unsupported';
+const unsupportedRunMessage = '此运行的模式不受支持，不能继续。请开始新对话。';
+// Reject unknown persisted modes before loading checkpoints or offering continuation.
+// Never translate a stored mode into a supported mode.
+const unsupportedStoredRun = `(t.kind NOT IN ('chat','background') OR json_extract(
+  CASE WHEN json_valid(r.snapshot_json) THEN r.snapshot_json ELSE '{}' END, '$.mode') NOT IN ('run','task'))`;
+const activeStartupStatuses = "('waiting_next_turn', 'dispatch_pending', 'running', 'recovering', 'waiting_user')";
+
 type RestartEvidence = {
   hasCheckpoint: boolean;
   hasInFlightEffect: boolean;
@@ -202,6 +210,7 @@ export class AgentSessionRepository {
     const eventId = `event_${randomUUID()}`;
     const existingThreadId = input.threadId === undefined ? null : requireNonEmpty(input.threadId, 'thread_id_empty');
     const threadId = existingThreadId === null ? `thread_${randomUUID()}` : existingThreadId;
+    if (existingThreadId !== null) this.assertThreadAcceptsRun(existingThreadId);
     const hasExistingThread = existingThreadId !== null && this.hasActiveThread(threadId);
     if (existingThreadId !== null && this.findActiveRun(threadId) !== null) {
       throw createThreadRunConflictError(threadId);
@@ -376,15 +385,38 @@ export class AgentSessionRepository {
       `SELECT * FROM agent_runs WHERE thread_id = ? AND status = 'waiting_user'
        ORDER BY run_number DESC LIMIT 1`
     ).get(threadId) as TaskRunRow | undefined;
-    return row === undefined ? null : mapTaskRun(row);
+    return row === undefined || this.isUnsupportedRun(row.id) ? null : mapTaskRun(row);
+  }
+
+  isUnsupportedRun(runId: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM agent_runs r JOIN agent_threads t ON t.id=r.thread_id
+      WHERE r.id=? AND ${unsupportedStoredRun}`).get(runId) !== undefined;
+  }
+
+  assertRunMayExecute(runId: string): void {
+    if (this.isUnsupportedRun(runId)) throw new RocDomainError({
+      code: unsupportedRunCode, category: 'conflict', retryable: false, message: unsupportedRunMessage
+    });
+  }
+
+  assertThreadAcceptsRun(threadId: string): void {
+    // A fresh start on an existing thread still loads its LangGraph checkpoint.
+    if (this.hasUnsupportedRunHistory(threadId)) throw new RocDomainError({
+      code: unsupportedRunCode, category: 'conflict', retryable: false, message: unsupportedRunMessage
+    });
+  }
+
+  private hasUnsupportedRunHistory(threadId: string): boolean {
+    return this.db.prepare(`SELECT 1 FROM agent_threads t WHERE t.id=? AND
+      (t.kind NOT IN ('chat','background') OR EXISTS(SELECT 1 FROM agent_runs r WHERE r.thread_id=t.id AND ${unsupportedStoredRun}))`)
+      .get(threadId) !== undefined;
   }
 
   getRunTelemetry(runId: string): AgentRunTelemetryV1 | null {
+    this.assertRunMayExecute(runId);
     this.runTelemetryRepository.pruneExpired(new Date().toISOString());
     const telemetry = this.runTelemetryRepository.get(runId);
-    if (telemetry === null) {
-      return null;
-    }
+    if (telemetry === null) return null;
     assertAgentRunTelemetryIdentity(telemetry, this.getRun(runId), this.getRunExecutionSnapshot(runId));
     return telemetry;
   }
@@ -423,6 +455,7 @@ export class AgentSessionRepository {
   }
 
   getRunExecutionSnapshot(runId: string): RunExecutionSnapshot {
+    this.assertRunMayExecute(runId);
     const row = this.db
       .prepare(
         `SELECT id, thread_id, status, state_version, provider_id, model_id,
@@ -507,6 +540,7 @@ export class AgentSessionRepository {
       if (this.readRunStatus(runId) !== 'dispatch_pending') {
         return null;
       }
+      this.assertRunMayExecute(runId);
       return this.transitionRunInTransaction({
         endedAt: null,
         expected: null,
@@ -519,6 +553,7 @@ export class AgentSessionRepository {
 
   enqueueRunInput(input: ChatCorrectRunRequest): { sequence: number } {
     return this.db.transaction(() => {
+      this.assertRunMayExecute(input.runId);
       const run = this.getRun(input.runId);
       if (input.threadId !== undefined && run.threadId !== input.threadId) throw new Error('run_input_thread_mismatch');
       if (input.submissionId.startsWith('task-handoff:')) throw new Error('run_input_submission_id_reserved');
@@ -545,6 +580,7 @@ export class AgentSessionRepository {
   changeRunInput(input: ChatChangeRunInputRequest) {
     const {runId, threadId, submissionId, expectedRevision, content} = input;
     return this.db.transaction(() => {
+      this.assertRunMayExecute(runId);
       const run = this.getRun(runId);
       if (run.threadId !== threadId) throw new Error('run_input_thread_mismatch');
       if (submissionId.startsWith('task-handoff:')) throw new Error('run_input_submission_id_reserved');
@@ -765,6 +801,16 @@ export class AgentSessionRepository {
     this.assertLatestThreadRun(run);
     const owner = await this.checkpointer.latestRootCheckpointRunId?.(run.threadId);
     if (owner != null && owner !== run.id) throw createSupersededCheckpointError();
+    if (owner == null && this.hasUnsupportedRunHistory(run.threadId)) {
+      throw new RocDomainError({code: 'agent_checkpoint_resume_owner_unverified', category: 'conflict', retryable: false,
+        message: '无法确认此恢复点属于当前运行。请开始新对话。'});
+    }
+  }
+
+  verifyMixedThreadCheckpointOwner(run: TaskRun): Promise<void> | null {
+    // An interrupt in a mixed legacy thread can have come from the previous
+    // graph. Only a checkpoint recorded for this exact run is resumable.
+    return this.hasUnsupportedRunHistory(run.threadId) ? this.assertCheckpointResumeThreadHead(run) : null;
   }
 
   private assertLatestThreadRun(run: TaskRun): void {
@@ -814,15 +860,15 @@ export class AgentSessionRepository {
   }
 
   reconcileStartupRuns(): TaskRun[] {
+    const reconciled = this.interruptUnsupportedRunsAtStartup();
     const candidates = this.db
       .prepare(
         `SELECT id, thread_id, status, state_version, provider_id, model_id
          FROM agent_runs
          WHERE snapshot_json IS NOT NULL
-           AND status IN ('waiting_next_turn', 'dispatch_pending', 'running', 'recovering', 'waiting_user')`
+           AND status IN ${activeStartupStatuses}`
       )
       .all() as StartupRunRow[];
-    const reconciled: TaskRun[] = [];
 
     for (const candidate of candidates) {
       this.toolEffectStore.markRestartedUnknown(candidate.id);
@@ -913,6 +959,22 @@ export class AgentSessionRepository {
     return reconciled;
   }
 
+  private interruptUnsupportedRunsAtStartup(): TaskRun[] {
+    const unsupported = this.db.prepare(`
+      SELECT r.id, r.thread_id, r.status, r.state_version, r.provider_id, r.model_id
+      FROM agent_runs r JOIN agent_threads t ON t.id=r.thread_id
+      WHERE ${unsupportedStoredRun} AND r.status IN ${activeStartupStatuses}
+    `).all() as StartupRunRow[];
+    return unsupported.map(row => this.db.transaction(() => {
+      this.toolEffectStore.markRestartedUnknown(row.id);
+      return this.writeTerminalFailureInTransaction({
+        code: unsupportedRunCode, endedAt: new Date().toISOString(), error: unsupportedRunMessage,
+        modelId: row.model_id, providerId: row.provider_id, retryable: false,
+        runId: row.id, status: 'interrupted'
+      }, null, {retainPendingRecords: true}).run;
+    })());
+  }
+
   private ensureStartupHandoff(runId: string, reason: 'approval_pending' | 'restart'): void {
     let changed = false;
     if (this.taskContracts.readReport(runId) === null) {
@@ -999,6 +1061,11 @@ export class AgentSessionRepository {
   }): Promise<{ event: TaskEvent; run: TaskRun; stream: TStream }> {
     input.signal?.throwIfAborted();
     this.getRunExecutionSnapshot(input.runId);
+    const ownerVerification = this.verifyMixedThreadCheckpointOwner(this.getRun(input.runId));
+    if (ownerVerification !== null) {
+      await ownerVerification;
+      input.signal?.throwIfAborted();
+    }
     const dispatch = this.beginResumeDispatch({
       expectedStateVersion: this.getRunTransitionState(input.runId).stateVersion,
       expectedStatus: 'waiting_user',
@@ -1638,8 +1705,9 @@ export class AgentSessionRepository {
   }
 
   private writeTerminalFailureInTransaction(
-    input: TerminalFailureInput,
-    telemetry: AgentRunTelemetryV1 | null
+    input: Omit<TerminalFailureInput, 'modelId' | 'providerId'> & { modelId: string | null; providerId: string | null },
+    telemetry: AgentRunTelemetryV1 | null,
+    options?: {retainPendingRecords: true}
   ): {
     event: TaskEvent;
     run: TaskRun;
@@ -1651,11 +1719,9 @@ export class AgentSessionRepository {
       status: input.status,
       updatedAt: input.endedAt
     });
-    this.interruptProjection.record({
-      runId: input.runId,
-      threadId: transition.run.threadId,
-      interrupts: []
-    });
+    if (!options?.retainPendingRecords) {
+      this.interruptProjection.record({runId: input.runId, threadId: transition.run.threadId, interrupts: []});
+    }
     if (telemetry !== null) {
       this.saveTelemetryForRunState(telemetry, transition.run, input.endedAt);
     }
@@ -1688,7 +1754,8 @@ export class AgentSessionRepository {
     };
     this.runEventLog.recordRunEvent(runFailedEvent, input.endedAt);
 
-    this.db
+    // Some very old archived rows have no model attribution; do not fabricate it.
+    if (input.providerId !== null && input.modelId !== null) this.db
       .prepare(
         `INSERT INTO agent_outbox (id, event_type, run_id, thread_id, payload_json, created_at)
          VALUES (?, ?, ?, ?, ?, ?)`

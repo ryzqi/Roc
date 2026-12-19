@@ -3,7 +3,8 @@ import { getLogContext, withLogContext, type PluginLogger } from '../../services
 import { logAgentRunEvent } from './run-logging';
 import { Buffer } from 'node:buffer';
 import type { ChatResumeDecision } from '../../../shared/types';
-import type { ChatChangeRunInputRequest, ChatCorrectRunRequest, ChatRunInputsRequest } from '../../../shared/schemas/chat';
+import { chatRunModeSchema, chatStartRunRequestSchema, type ChatChangeRunInputRequest, type ChatCorrectRunRequest,
+  type ChatRunInputsRequest } from '../../../shared/schemas/chat';
 
 import type {
   ActiveChatRun,
@@ -274,6 +275,10 @@ export class AgentPluginRuntime {
 
   private async prepareStartRun(request: ChatStartRunRequest, abortController: AbortController, handOff: () => void): Promise<ChatStartRunResult> {
     const signal = abortController.signal;
+    chatRunModeSchema.parse(request.mode);
+    const inlineTextPolish = request.workflowHint === 'inline_text_polish';
+    if (inlineTextPolish) request = chatStartRunRequestSchema.parse(request);
+    if (typeof request.threadId === 'string') this.options.repository.assertThreadAcceptsRun(request.threadId);
     const input = request.input.trim();
     if (input.length === 0) {
       throw new Error('chat_input_empty');
@@ -299,7 +304,7 @@ export class AgentPluginRuntime {
       mode: request.mode,
       requestedCapabilities: request.enabledCapabilities,
       shellAllowedCommands,
-      trustedHostAvailable: request.taskSource !== 'background_schedule' && request.workflowHint == null && request.mode !== 'plan',
+      trustedHostAvailable: request.taskSource !== 'background_schedule' && request.workflowHint == null,
       workflowHint: request.workflowHint === undefined ? null : request.workflowHint,
       modelHandle,
       researchProjectId: request.researchProjectId === undefined ? null : request.researchProjectId
@@ -308,7 +313,7 @@ export class AgentPluginRuntime {
     // P6-04: the pilot gate reads the frozen manifest, not a caller-supplied claim. The task id is
     // the submission hash, so the same request always lands in the same deterministic bucket.
     const submissionHash = hashToolInput(request);
-    const pilot = this.planPilotRun(submissionHash, capabilityPreview.manifest);
+    const pilot = inlineTextPolish ? null : this.planPilotRun(submissionHash, capabilityPreview.manifest);
     const narrowedPreview = pilot === null
       ? capabilityPreview
       : narrowPreviewForPilot(capabilityPreview, pilot.manifest, pilot.removedTools);
@@ -316,7 +321,7 @@ export class AgentPluginRuntime {
     signal.throwIfAborted();
     const preparedAttachments = await prepareChatAttachments(request.attachments);
     signal.throwIfAborted();
-    const workspace = await this.resolveRunWorkspace(request);
+    const workspace = inlineTextPolish ? null : await this.resolveRunWorkspace(request);
     // From this fence through the initial commit and activation there is no await.
     signal.throwIfAborted();
     const explicitSkillIds = normalizeExplicitSkillIds(request.explicitSkillIds, effectivePreview.manifest);
@@ -586,6 +591,7 @@ export class AgentPluginRuntime {
   }
 
   private async prepareRunResume(request: ChatResumeRunRequest, abortController: AbortController, handOff: () => void): Promise<ChatResumeRunResult> {
+    this.options.repository.assertRunMayExecute(request.runId);
     if (request.kind === 'checkpoint') return await this.resumeCheckpointRun(request, abortController, handOff);
     const signal = abortController.signal;
     const pendingInterrupts = this.resolvePendingInterrupts(request.runId);
@@ -609,6 +615,11 @@ export class AgentPluginRuntime {
     }
     if (run.modelId === null) {
       throw new Error('chat_resume_run_missing');
+    }
+    const ownerVerification = this.options.repository.verifyMixedThreadCheckpointOwner(run);
+    if (ownerVerification !== null) {
+      await ownerVerification;
+      signal.throwIfAborted();
     }
     const snapshot = this.options.repository.getRunExecutionSnapshot(run.id);
     this.options.repository.taskContracts.assertMatchesSnapshot(run.id, snapshot.taskContract);
@@ -890,6 +901,7 @@ export class AgentPluginRuntime {
   }
 
   private async refreshTaskAcceptanceForRun(runId: string): Promise<void> {
+    this.options.repository.assertRunMayExecute(runId);
     const previous = this.options.repository.taskContracts.readReport(runId);
     if (previous === null) return;
     const snapshot = this.options.repository.getRunExecutionSnapshot(runId);
@@ -912,6 +924,7 @@ export class AgentPluginRuntime {
     if (this.effectReconciliations.has(input.runId)) throw new Error('agent_effect_reconciliation_in_progress');
     if (this.resumePreparations.has(input.runId)) throw new Error('chat_resume_in_progress');
     const assertEligible = (): TaskRun => {
+      this.options.repository.assertRunMayExecute(input.runId);
       const run = this.options.repository.getRun(input.runId);
       if (run.threadId !== input.threadId) throw new Error('agent_effect_reconciliation_thread_mismatch');
       if (!['interrupted', 'completed', 'failed', 'cancelled'].includes(run.status) || this.activeRunLifecycle.isActive(run.id)) {
@@ -1056,6 +1069,7 @@ export class AgentPluginRuntime {
       assistantMessage: string;
       validatedResponse?: string;
       finishReason: 'stop';
+      workflowHint?: 'inline_text_polish';
       workspacePath?: string | null;
     } = {
       runId: run.id,
@@ -1066,7 +1080,8 @@ export class AgentPluginRuntime {
       summary: input.summary,
       assistantMessage: input.assistantMessage,
       ...validatedResponse,
-      finishReason: 'stop'
+      finishReason: 'stop',
+      ...(snapshot.workflowHint === 'inline_text_polish' ? {workflowHint: snapshot.workflowHint} : {})
     };
     if (input.workspacePath !== undefined) {
       completedPayload.workspacePath = input.workspacePath;
@@ -1093,7 +1108,7 @@ export class AgentPluginRuntime {
 
   private async emitSessionEndBestEffort(input: Parameters<AgentLifecycleHookEmitter['emitSessionEnd']>[0]): Promise<void> {
     const lifecycleHooks = this.options.lifecycleHooks;
-    if (lifecycleHooks === undefined) {
+    if (lifecycleHooks === undefined || input.request.workflowHint === 'inline_text_polish') {
       return;
     }
     await bestEffort(
@@ -1812,7 +1827,9 @@ export class AgentPluginRuntime {
     modelHandle: AgentModelHandle;
     researchProjectId?: string | null;
   }): Promise<AgentCapabilityPreview> {
-    if (this.options.capabilityPreviewProvider !== undefined) {
+    // Inline editing is isolated by the source-free local manifest compiler;
+    // do not even enumerate project connectors or discover skill bindings.
+    if (input.workflowHint !== 'inline_text_polish' && this.options.capabilityPreviewProvider !== undefined) {
       return await this.getCapabilityPreview({
         explicitSkillIds: input.explicitSkillIds,
         mode: input.mode,
@@ -1852,7 +1869,7 @@ export class AgentPluginRuntime {
       subagents: compiled.subagents,
       interruptOn: compiled.interruptOn,
       manifest: compiled.manifest,
-      reason: '当前运行未配置能力预览提供者；仅装配内置工具。'
+      reason: input.workflowHint === 'inline_text_polish' ? '内联润色不使用工具。' : '当前运行未配置能力预览提供者；仅装配内置工具。'
     };
   }
 

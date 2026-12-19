@@ -50,6 +50,7 @@ export type AgentRunCompletedPayload = {
   runId: string;
   threadId: string | null;
   workspacePath?: string | null;
+  workflowHint?: 'inline_text_polish';
   summary: string;
   assistantMessage: string;
 };
@@ -546,6 +547,7 @@ export function isAgentRunCompletedPayload(value: unknown): value is AgentRunCom
     typeof record.runId === 'string' &&
     (typeof record.threadId === 'string' || record.threadId === null) &&
     (record.workspacePath === undefined || typeof record.workspacePath === 'string' || record.workspacePath === null) &&
+    (record.workflowHint === undefined || record.workflowHint === 'inline_text_polish') &&
     typeof record.summary === 'string' &&
     typeof record.assistantMessage === 'string'
   );

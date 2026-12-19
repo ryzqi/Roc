@@ -2,6 +2,7 @@ import type {
   AgentCapabilityPreview,
   BuiltinSkillsCheckResult,
   BuiltinSkillsStatus,
+  ChatRunMode,
   MemoryFileWriteOutcome,
   MemoryKind,
   MemoryScope,
@@ -176,7 +177,7 @@ export function restoreBuiltinSkillSource(
  */
 export function getCapabilityPreview(
   client: RocClient,
-  input: { mcpServers: string[]; skills: string[]; mode: 'chat' | 'plan' | 'task' }
+  input: { mcpServers: string[]; skills: string[]; mode: ChatRunMode }
 ): Promise<IpcLikeResult<AgentCapabilityPreview>> {
   return client.api.agent.getCapabilityPreview(input);
 }

@@ -4,10 +4,6 @@ import {Command} from '@langchain/langgraph';
 import type {RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode} from '../../../shared/types';
 import {isRecord} from '../../../shared/records';
 import {refreshToolPrompt} from './context/prompt-blocks';
-import {BASE_PLAN_MODE_BLOCKED_TOOL_NAMES} from './base-tool-declarations';
-import {WIKI_TOOL_DESCRIPTORS} from '../../plugins/agent/wiki-tools';
-import {PAPER_DEEP_TOOL_DESCRIPTORS} from '../../plugins/agent/paper-deep-tools';
-import {WRITING_TOOL_DESCRIPTORS} from '../../plugins/agent/writing-tools';
 import {createToolRolePolicy, type ToolRole, type ToolRoleReceipt} from './tools/roles';
 import {readToolRoleExecution} from './tools/role-execution';
 import type {ToolCatalog} from './tools/catalog';
@@ -16,28 +12,6 @@ import {TOOL_GROUPS, toolGroupStateSchema, toolGroupMiddlewareStateSchema, type 
 import {buildToolSurface, CORE_TOOL_NAMES, orderToolSurface, TOOL_SURFACE_VERSION, TOOL_SURFACE_MAX_TOOLS} from './tools/surface';
 import {browseToolGroups, groupToolReferences, LIST_TOOL_GROUPS, selectToolGroupSchema} from './tools/group-discovery';
 import {hashToolInput} from './tool-effect-store';
-
-export const PLAN_MODE_BLOCKED_TOOL_NAMES = [
-  ...BASE_PLAN_MODE_BLOCKED_TOOL_NAMES, 'task', 'write_todos',
-  ...[...WIKI_TOOL_DESCRIPTORS, ...PAPER_DEEP_TOOL_DESCRIPTORS, ...WRITING_TOOL_DESCRIPTORS]
-    .filter(candidate => candidate.effectClass !== 'none' && candidate.effectClass !== 'network_read').map(candidate => candidate.name)
-] as const;
-const planBlocked = new Set<string>(PLAN_MODE_BLOCKED_TOOL_NAMES);
-export function buildPlanModeBlockedToolMessage(name: string): string {
-  return `Plan Mode blocks local mutation, execution, or task-commit tool calls: ${name}.`;
-}
-export function isPlanModeModelVisibleToolName(name: string): boolean {return !planBlocked.has(name);}
-export function isPlanModeBlockedToolName(name: string): boolean {return planBlocked.has(name);}
-export function filterPlanModeModelTools<T>(tools: readonly T[]): T[] {
-  return tools.filter(candidate => isRecord(candidate) && typeof candidate.name === 'string' && isPlanModeModelVisibleToolName(candidate.name));
-}
-export function createRocPlanRuntimeToolGuardMiddleware() {
-  return createMiddleware({name: 'RocPlanRuntimeToolGuardMiddleware', wrapToolCall: async (request, handler) => {
-    if (isPlanModeModelVisibleToolName(request.toolCall.name)) return handler(request);
-    return new ToolMessage({tool_call_id: request.toolCall.id ?? `unknown_${request.toolCall.name}`,
-      name: request.toolCall.name, status: 'error', content: buildPlanModeBlockedToolMessage(request.toolCall.name)});
-  }});
-}
 
 export type EffectiveToolPolicy = ReturnType<typeof createEffectiveToolPolicy>;
 export type ToolDiscoveryMode = 'groups';
@@ -58,13 +32,11 @@ export function createEffectiveToolPolicy(manifest: RunCapabilityManifestV1, sco
     (rolePolicy === undefined || rolePolicy.allowedToolNames.includes(candidate.modelVisibleName)) &&
     (options.allowedToolNames === undefined || options.allowedToolNames.includes(candidate.modelVisibleName)))
     .map(candidate => candidate.modelVisibleName));
-  const allowedTools = new Set(manifest.tools.filter(candidate => authorizedTools.has(candidate.modelVisibleName) &&
-    (mode !== 'plan' || (isPlanModeModelVisibleToolName(candidate.modelVisibleName) &&
-      ['none', 'network_read'].includes(candidate.effectClass)))).map(candidate => candidate.modelVisibleName));
+  const allowedTools = authorizedTools;
   const authorityVersion = hashToolInput({version: TOOL_SURFACE_VERSION, core: CORE_TOOL_NAMES, groups: TOOL_GROUPS, contracts: manifest.tools,
     scope, mode, role: rolePolicy?.policyVersion ?? null, allowed: [...allowedTools].sort()});
   const projectSurface = (present: ReadonlySet<string>) => {
-    const surface = buildToolSurface({contracts: manifest.tools, plan: mode === 'plan', authorized: allowedTools, present});
+    const surface = buildToolSurface({contracts: manifest.tools, authorized: allowedTools, present});
     const groupsById = new Map(surface.groups.map(group => [group.id, group]));
     if (groupsById.size !== surface.groups.length) throw new Error('tool_group_id_collision');
     const groupByName = new Map<string, ToolGroup>();
@@ -206,7 +178,7 @@ export function createEffectiveToolPolicy(manifest: RunCapabilityManifestV1, sco
   };
 }
 
-/** 只按冻结权限、实际注册、角色、模式和图状态求交集；不读取用户文字或工具结果推断意图。 */
+/** 只按冻结权限、实际注册、角色和图状态求交集；不读取用户文字或工具结果推断意图。 */
 export function createRocToolExposureMiddleware(policy: EffectiveToolPolicy) {
   return createMiddleware({
     name: 'RocToolExposureMiddleware',

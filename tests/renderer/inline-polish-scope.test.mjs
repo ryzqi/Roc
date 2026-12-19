@@ -30,9 +30,9 @@ before(async()=>{
         replayRunEvents:async request=>ok({kind:'events',runId:request.runId,events:[]})}
     }};
     const literature={assistant:{threadId:null}};
-    window.resolvePolish=()=>startResponse(ok({runId:'accepted-run',threadId:'accepted-thread',mode:'plan'}));
+    window.resolvePolish=()=>startResponse(ok({runId:'accepted-run',threadId:'accepted-thread',mode:'chat'}));
     window.emitTerminal=()=>{for(const listener of listeners)listener({type:'run_completed',runId:'accepted-run',threadId:'accepted-thread',
-      assistantMessage:'Read-only narration. JSON follows.',validatedResponse:JSON.stringify({requestId:window.request.dispatchKey,replacement:'Better'})});};
+      assistantMessage:'Interim narration. JSON follows.',validatedResponse:JSON.stringify({requestId:window.request.dispatchKey,replacement:'Better'})});};
     window.listenerCount=()=>listeners.size;
     function Fixture(){
       const [route,setRoute]=useState({projectId:'a',assistantOpen:false});
@@ -71,6 +71,11 @@ async function startPending(){
   await expect(page.getByTestId('thread')).toHaveText('none');
   await page.getByRole('button',{name:'Start',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>window.request!==null)).toBe(true);
+  const request=await page.evaluate(()=>window.request);
+  assert.equal(request.mode,'chat');
+  assert.equal(request.workflowHint,'inline_text_polish');
+  assert.equal(request.threadId,null);
+  assert.equal(Object.hasOwn(request,'researchProjectId'),false);
 }
 
 test('DOM events cannot adopt a thread; only the current internal start receipt opens its conversation',async()=>{

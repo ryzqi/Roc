@@ -18,8 +18,7 @@ before(async () => {
   directory = await mkdtemp(join(process.cwd(), '.runtime/tmp/dynamic-tool-menu-'));
   const outfile = join(directory, 'api.mjs');
   await build({stdin: {contents: `
-    export {createEffectiveToolPolicy, createRocToolExposureMiddleware,
-      createRocPlanRuntimeToolGuardMiddleware} from './src/main/services/deep-agent/model-tool-exposure';
+    export {createEffectiveToolPolicy, createRocToolExposureMiddleware} from './src/main/services/deep-agent/model-tool-exposure';
     export {isContextContract, pinContextContract} from './src/main/services/deep-agent/context/context-contract';
     export {defineToolResult} from './src/main/services/deep-agent/tools/definitions/result-contract';
   `, resolveDir: process.cwd()}, outfile, bundle: true, packages: 'external', platform: 'node', format: 'esm',
@@ -226,30 +225,6 @@ test('denied runtime definitions remain absent from real graph schemas and tool_
   assert.deepEqual(wrongScope.calls, []);
   assert.equal(f.policy.describeTool(denied.name), undefined);
   assert.equal(f.policy.describeTool(wrongScope.name), undefined);
-});
-
-test('Plan graph keeps read schemas, refuses discovery of writes, and retains the production execution guard', async () => {
-  const reader = definition('read_file', {schema: z.object({file_path: z.string()}).strict()});
-  const writer = definition('write_file', {schema: z.object({file_path: z.string(), content: z.string()}).strict(),
-    contract: {effectClass: 'workspace_mutation', idempotencyStrategy: 'tool_call', reconcileStrategy: 'retry_safe', resourceScope: 'workspace'}});
-  const f = fixture([reader, writer], {mode: 'plan'});
-  const {agent, requests} = graph(f, [body => {
-    assert.deepEqual(visible(body), ['read_file', 'tool_search']);
-    return proposedCall('tool_search', {query: 'write_file', topK: 1}, 'find-write');
-  }, body => {
-    assert.ok(toolPayload(body, 'find-write').cards.every(card => card.name !== 'write_file'));
-    assert.equal(visible(body).includes('write_file'), false);
-    // A model can propose an unexposed tool; the existing Plan guard owns dispatch denial.
-    return proposedCall('write_file', {file_path: '/workspace/note.md', content: 'forbidden'}, 'write-attempt');
-  }, body => {
-    const message = body.messages.find(value => value.role === 'tool' && value.tool_call_id === 'write-attempt');
-    assert.match(message.content, /Plan Mode blocks/);
-    return completed();
-  }], [api.createRocPlanRuntimeToolGuardMiddleware()]);
-  await invoke(agent, [human('Inspect using read_file; do not modify the workspace.')]);
-  assert.equal(requests.length, 3);
-  assert.deepEqual(writer.calls, []);
-  assert.equal(f.policy.allowedTools.has('write_file'), false);
 });
 
 test('main and subagent policies have separate search selections, scope filters and role allowlists', async () => {

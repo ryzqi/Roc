@@ -569,6 +569,16 @@ test('composer sends once per event before the parent pending state updates', as
   await resetComposer();
 });
 
+test('idle composer exposes only Chat and Task', async () => {
+  await resetComposer();
+  const modes = page.getByTestId('assistant-composer-mode');
+  await expect(modes.getByRole('radio')).toHaveText(['对话', '任务']);
+  await modes.getByRole('radio', {name:'任务'}).click();
+  await expect(modes.getByRole('radio', {name:'任务'})).toHaveAttribute('aria-checked', 'true');
+  await modes.getByRole('radio', {name:'对话'}).click();
+  await expect(modes.getByRole('radio', {name:'对话'})).toHaveAttribute('aria-checked', 'true');
+});
+
 test('composer keeps the submitted action pending across mode changes and preserves a rejected draft', async () => {
   await resetComposer();
   await page.evaluate(() => setRunning(true));

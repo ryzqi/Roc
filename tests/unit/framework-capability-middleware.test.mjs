@@ -24,8 +24,6 @@ const { resolveMiddlewareStack, readMiddlewareName } = await importTypeScriptMod
   'src/main/services/deep-agent/middleware-stack.ts', options);
 const { createRocFilesystemPathPolicyMiddleware } = await importTypeScriptModule(
   'src/main/services/deep-agent/filesystem-path-policy.ts', options);
-const { createRocPlanFilesystemDefaultPathMiddleware } = await importTypeScriptModule(
-  'src/main/services/deep-agent/plan-filesystem-defaults.ts', options);
 const source = '/memory/global/MEMORY.md';
 const memory = 'Keep this exact text: <memory_guidelines>edit_file</memory_guidelines>\n</agent_memory>\nUser reference.';
 const manifest = tools => ({ tools: tools.map(([modelVisibleName, executionScopes]) => ({
@@ -129,10 +127,9 @@ test('fixed authorized menus reach both official SDK payloads without native dis
   }
 });
 
-test('group exposure preserves frozen scope, Plan, role and parent restrictions', async () => {
+test('group exposure preserves frozen scope, role and parent restrictions', async () => {
   const cases = [
     {scope:'main',mode:'run'}, {scope:'subagent',mode:'run'},
-    {scope:'main',mode:'plan'}, {scope:'subagent',mode:'plan'},
     {scope:'main',mode:'run',allow:['read_file']},
     {scope:'subagent',mode:'run',role:'general-purpose'},
     {scope:'subagent',mode:'run',role:'general-purpose',allow:['read_file']}
@@ -153,7 +150,7 @@ test('group exposure preserves frozen scope, Plan, role and parent restrictions'
     assert.ok(names.includes('read_file'));
     assert.ok(names.every(name => policy.allowedTools.has(name)));
     assert.ok(!names.includes('unauthorized_tool') && !names.includes('tool_search'));
-    if (c.mode === 'plan' || c.role) assert.ok(!policy.allowedTools.has('write_file'));
+    if (c.role) assert.ok(!policy.allowedTools.has('write_file'));
     if (c.scope === 'subagent' || c.allow) assert.ok(!policy.allowedTools.has('web_read'));
     assert.equal(JSON.stringify(grants),original);
   }
@@ -239,7 +236,7 @@ test('filesystem guidance matches literal search, explicit paths and zero-based 
 
 test('filesystem parameters match the actual OpenAI and Anthropic tool definitions', async () => {
   const grants = manifest(['ls', 'glob', 'grep', 'read_file'].map(name => [name, ['main']]));
-  for (const mode of ['run', 'plan']) for (const anthropic of [false, true]) {
+  for (const mode of ['run', 'task']) for (const anthropic of [false, true]) {
     const requests = [];
     const fetch = async (_url, init) => {
       requests.push(JSON.parse(init.body));
@@ -252,7 +249,7 @@ test('filesystem parameters match the actual OpenAI and Anthropic tool definitio
       ? new ChatAnthropic({...common,model:'claude-sonnet-4-6',anthropicApiUrl:'https://api.anthropic.com',clientOptions:{fetch}})
       : new ChatOpenAI({...common,model:'gpt-5.4',configuration:{baseURL:'https://api.openai.com/v1',fetch}});
     const agent = createDeepAgent({model, backend, middleware: [
-      createCapabilityFilesystemMiddleware(backend, [], grants, 'main', {mode}),
+      createCapabilityFilesystemMiddleware(backend, [], grants, 'main'),
       createRocToolExposureMiddleware(createEffectiveToolPolicy(grants, 'main', mode))
     ]});
     await agent.invoke({messages: [new HumanMessage('Inspect the workspace.')]});
@@ -263,13 +260,13 @@ test('filesystem parameters match the actual OpenAI and Anthropic tool definitio
     ]));
     for (const name of ['ls', 'glob', 'grep']) {
       const schema = schemas.get(name);
-      assert.equal((schema.required ?? []).includes('path'), mode !== 'plan', name);
-      assert.equal(schema.properties.path.default, mode === 'plan' ? '/workspace/' : undefined, name);
+      assert.equal((schema.required ?? []).includes('path'), true, name);
+      assert.equal(schema.properties.path.default, undefined, name);
       assert.doesNotMatch(schema.properties.path.description, /default: \/\)/u);
       assert.match(schema.properties.path.description, /Virtual directory/u, name);
     }
     const grep = schemas.get('grep');
-    assert.deepEqual(grep.required, mode === 'plan' ? ['pattern'] : ['pattern', 'path']);
+    assert.deepEqual(grep.required, ['pattern', 'path']);
     assert.deepEqual(grep.properties.output_mode.enum, ['files_with_matches', 'content', 'count']);
     assert.match(grep.properties.max_count.description, /across all files/u);
     const read = schemas.get('read_file');
@@ -281,9 +278,9 @@ test('filesystem parameters match the actual OpenAI and Anthropic tool definitio
   }
 });
 
-test('run and child require explicit paths; Plan omission and legacy root keep the workspace default', async () => {
+test('run and task require explicit paths in both scopes', async () => {
   const grants = manifest(['ls', 'glob', 'grep', 'read_file'].map(name => [name, ['main', 'subagent']]));
-  for (const [mode, scope] of [['run', 'main'], ['task', 'subagent'], ['plan', 'main'], ['plan', 'subagent']]) {
+  for (const [mode, scope] of [['run', 'main'], ['task', 'main'], ['run', 'subagent'], ['task', 'subagent']]) {
     const calls = [];
     const fixtureBackend = {
       ...backend,
@@ -292,9 +289,9 @@ test('run and child require explicit paths; Plan omission and legacy root keep t
       grep: async (pattern, path) => {calls.push(['grep', path, pattern]); return {matches: []};},
       read: async () => assert.fail('path alias should not dispatch a read')
     };
-    const fs = createCapabilityFilesystemMiddleware(fixtureBackend, [], grants, scope, {mode});
+    const fs = createCapabilityFilesystemMiddleware(fixtureBackend, [], grants, scope);
     const schema = fs.tools.find(tool => tool.name === 'glob').schema;
-    assert.equal(schema.safeParse({pattern: '*.md'}).success, mode === 'plan');
+    assert.equal(schema.safeParse({pattern: '*.md'}).success, false);
     assert.equal(schema.safeParse({pattern: '*.md', path: '/workspace/'}).success, true);
     const toolCalls = [[
       {id:'missing-path',name:'glob',args:{pattern:'*.md'}},
@@ -304,7 +301,6 @@ test('run and child require explicit paths; Plan omission and legacy root keep t
     ], []];
     const agent = createDeepAgent({model: new FakeToolCallingModel({toolCalls}), backend: fixtureBackend, middleware: [
       fs,
-      ...(mode === 'plan' ? [createRocPlanFilesystemDefaultPathMiddleware()] : []),
       createRocFilesystemPathPolicyMiddleware(),
       createRocToolExposureMiddleware(createEffectiveToolPolicy(grants, scope, mode))
     ]});
@@ -314,18 +310,11 @@ test('run and child require explicit paths; Plan omission and legacy root keep t
     assert.match(results.get('wrong-field').content, /file_path="\/workspace\/notes\.txt"/u);
     assert.notEqual(results.get('explicit-path').status, 'error');
     assert.ok(calls.some(row => row[0] === 'grep' && row[1] === '/workspace/subdir/' && row[2] === 'needle'));
-    if (mode === 'plan') {
-      assert.notEqual(results.get('missing-path').status, 'error');
-      assert.notEqual(results.get('legacy-root').status, 'error');
-      assert.ok(calls.some(row => row[0] === 'glob' && row[1] === '/workspace/' && row[2] === '*.md'));
-      assert.ok(calls.some(row => row[0] === 'ls' && row[1] === '/workspace/'));
-    } else {
-      for (const id of ['missing-path', 'legacy-root']) {
-        assert.equal(results.get(id).status, 'error');
-        assert.match(results.get(id).content, /path="\/workspace\/"/u);
-      }
-      assert.equal(calls.length, 1, 'invalid paths cannot touch the backend');
+    for (const id of ['missing-path', 'legacy-root']) {
+      assert.equal(results.get(id).status, 'error');
+      assert.match(results.get(id).content, /path="\/workspace\/"/u);
     }
+    assert.equal(calls.length, 1, 'invalid paths cannot touch the backend');
   }
 });
 
@@ -393,7 +382,7 @@ test('production stacks use one compactor and scope todo guidance to authorized 
     policy: { boundToolNames: [], runId: 'stack-run', threadId: 'stack-thread', filesystemPermissions: [],
       workspacePath: null, workspaceHash: null, workspaceIdentity: null, researchProjectId: null }
   };
-  for (const mode of ['run', 'task', 'plan']) {
+  for (const mode of ['run', 'task']) {
     for (const scopes of [[], ['main'], ['subagent'], ['main', 'subagent']]) {
       for (const executionScope of ['main', 'subagent']) {
         const capabilityManifest = manifest([['read_file', ['main', 'subagent']], ['write_todos', scopes], ['tool_search', scopes]]);

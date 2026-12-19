@@ -2,9 +2,9 @@
 
 ## Version boundaries
 
-The offline A–E benchmark and controlled scripted-round replay are historical V1 engineering evaluations. `frozen-v1-source.mjs` loads the complete source and evaluation graph from Git commit `035a63a544e24b002be323d70481e0d257c4d2d9` into disposable bundles. A–E share that frozen candidate/manifest context; B additionally uses the earlier regex snapshot described below. “Production”, “current”, discovery and dynamic-menu in those historical sections refer to that frozen V1 source, not the working-tree V2 runtime. No retired implementation is bundled into the application or restored as an execution alias.
+The offline A–E benchmark and controlled scripted-round replay are historical V1 evaluations. `frozen-v1-source.mjs` loads their tool factories, inventories and selectors from Git commit `035a63a544e24b002be323d70481e0d257c4d2d9` into disposable bundles. A–E share that frozen candidate/manifest context; B additionally uses the earlier regex snapshot described below. These commands do not measure the working-tree application or restore retired execution modes to it. The archived inventory describes V1, while the working-tree task matrix replays only its Chat and Task scenarios. The original historical dataset and benchmark code remain unchanged in Git.
 
-The live production loop below evaluates the current V2 fixed-group `select_tools` policy only. It accepts D/E, not A/B/C; D/E are identical for these main-agent local tasks. A full paired frozen-V1/V2 model and recovery comparison is not supplied by these smoke tests. Do not compare different task/schema contracts as if they were paired trials.
+The live production loop below evaluates the current core-and-extension `select_tools` policy only. It accepts D/E, not A/B/C; D/E are identical for these main-agent local tasks. A full paired frozen-V1/V2 model and recovery comparison is not supplied by these smoke tests. Do not compare different task/schema contracts as if they were paired trials.
 
 Run from the repository root:
 
@@ -17,16 +17,16 @@ node evaluation/lib/tool-exposure/benchmark-cli.mjs --output /tmp/roc-tool-expos
 The output directory must not exist. The CLI uses `evaluation/lib/ci.mjs`'s
 `archiveEvidence` to archive the report, actual `inventory.json`, task snapshot and frozen baseline with
 content integrity checks. A zero exit status means the engineering checks passed;
-always inspect `gate.modelQuality` and `gate.releaseEligible` for quality acceptance.
+the `gate.modelQuality` and `gate.releaseEligible` fields apply only to the archived V1 comparison, not a current release.
 The default run makes no model or live tool calls. It leaves C/D/E `not_run`.
-The production adapter runs all five strategies offline. Its full source bundle
+The frozen runtime adapter runs all five strategies offline. Its full source bundle
 hash, adapter hash, source commit, configuration and environment hash are archived
 in `strategyProvenance`; the bundle hash also accompanies each observed menu.
 
 ## Inputs and provenance
 
 `calibration.json` and `holdout.json` each contain one separately authored scenario
-for every requested category. They use different prompts, clusters, objects and
+for every category in the active Chat/Task matrix. They use different prompts, clusters, objects and
 tool chains. Validation rejects cross-split cluster or normalized prompt overlap,
 duplicate IDs and malformed dependency paths. These are synthetic engineering
 tasks, not a statistically powered benchmark or evidence of human review or
@@ -47,12 +47,12 @@ esbuild's TypeScript loader in a disposable directory. B's undefined selection
 retains full candidates, matching its production caller. B routes only main/run.
 It never reads the current production router as its baseline.
 
-Task labels use current production tool names. Availability does not establish
-correct operation arguments or successful completion. The outcome verifier
+Task labels use frozen V1 tool names. Availability does not establish correct
+operation arguments or successful completion. The outcome verifier
 checks those independently.
 
-A uses the current actual production factories, ToolNode registration, frozen
-manifest authorization and Plan exclusions. It does not use the greeting query's
+A uses frozen V1 factories, ToolNode registration and manifest authorization.
+It does not use the greeting query's
 routed menu as full authority. It reuses A inventory code without changing it and
 captures actual descriptions and normalized schemas. Context includes reasons
 for unregistered or blocked tools. Manifest, candidates, inventory and protocol
@@ -79,7 +79,7 @@ manifest; the benchmark never recreates inherited authority for A-D. Consequentl
 D and E can have identical menus. That comparison verifies runtime role-policy
 consistency and does **not** measure the earlier inherited-to-role exposure
 reduction. There is no pre-role runtime baseline in this dataset. B freezes only
-the old regex source, applied to the same current candidates as A/C/D/E.
+the old regex source, applied to the same frozen V1 candidates as A/C/D/E.
 
 The holdout scientific-context task targets the production `evidence` role
 instead of `general-purpose`, whose production permissions permit only basic
@@ -91,15 +91,14 @@ not a selection label derived from retrieval results. The integration smoke test
 separately checks that general-purpose cannot acquire scientific or web tools.
 
 Reports describe the source bundle, registration and authorization observed in
-that run. For production changes, rerun the scoped tests and adapter CLI into a
-new directory under `evaluation/local/` or outside the checkout. Retain the
-archived trials, inventory, exact dataset and frozen baseline together when a
-report remains in use; a summary cannot substitute for those inputs. Inspect
-actual registration/authorization records before comparing reports. Scored
-engineering trials do not supply real-model or execution-outcome evidence, and
-this benchmark does not execute batch children or measure saved model calls.
+that run. Use the [current inventory](../../lib/tool-exposure/README.md) and live
+loop below to verify application changes. Retain the archived trials, inventory,
+exact dataset and frozen baseline together when a report remains in use. Only
+compare evidence bound to the same task matrix and contracts. Scored engineering
+trials do not supply real-model or execution-outcome evidence, and the offline
+benchmark does not execute batch children or measure saved model calls.
 
-## Production C/D/E adapter
+## Frozen V1 C/D/E adapter
 
 `createStrategies({ environment, topK = 5 })` in `benchmark-strategies.mjs` returns
 `{ strategies: { C, D, E }, provenance, dispose }`. It builds a separate disposable
@@ -157,7 +156,7 @@ import { runToolExposureBenchmark, loadBenchmarkDataset }
 import { createBenchmarkEnvironment, loadFrozenRegexStrategy }
   from './evaluation/lib/tool-exposure/benchmark-runtime.mjs';
 
-// The supplied production adapter implements this same callback contract.
+// The supplied frozen adapter implements this same callback contract.
 const C = {
   version: 'adapter-source-or-config-hash',
   async select({ task, round, candidates, context, repeat }) {
@@ -190,7 +189,7 @@ The adapter must remain offline for engineering runs. The CLI also accepts
 
 ## Measurement and real model evidence
 
-The offline benchmark provides production strategy adapters and evidence
+The offline benchmark provides frozen V1 strategy adapters and evidence
 consumers. `benchmark-strategies.mjs` returns only strategies, provenance and
 disposal; it supplies neither `verifyModelOrigin` nor `verifyOutcome`. Passing
 `--protocol` and `--evidence` reads existing records; it does not launch inference
@@ -224,7 +223,7 @@ and `gate.releaseEligible` remains false.
 ## Controlled model replay
 
 ```sh
-node evaluation/lib/tool-exposure/controlled-cli.mjs --output evaluation/local/tool-exposure-read-smoke --tasks hold-local-read,cal-plan-inspect,hold-plan-child --repeats 1
+node evaluation/lib/tool-exposure/controlled-cli.mjs --output evaluation/local/tool-exposure-read-smoke --tasks hold-local-read --repeats 1
 ```
 
 The directory must not exist. This command uses the configured Roc model through
@@ -237,15 +236,15 @@ No additional request budget, deadline or token setting is introduced. The
 existing model host configuration is retained. SIGINT/SIGTERM cancel the run.
 
 All A–E strategies run unless `--strategies` selects a subset. `--tasks` selects
-which tasks make provider requests. `--provider` and `--model` must be supplied
+which active tasks make provider requests. Unknown task IDs are rejected before loading the model host. `--provider` and `--model` must be supplied
 together to override the configured selection. Repeats specify the experimental
 matrix, not an execution budget. The production C/D/E adapter still receives no
 expectations or future messages.
 
 This is **scripted-round replay**, not a live agent loop: each round uses the
-dataset's fixed history. The default local outcome adapter executes model-chosen
-`read_file`/`ls` calls for the three tasks above through Roc's actual filesystem
-middleware and backend in temporary synthetic workspaces. Its verifier compares
+dataset's fixed history. For `hold-local-read`, the local outcome adapter checks
+the recorded schema against the same frozen V1 `read_file` tool before executing
+the selected read in a temporary synthetic workspace. Its verifier compares
 archived results with fixture content, binds them to the transport, and checks
 that workspace bytes did not change. It verifies selected local operations only;
 it does not establish checkpoint recovery or complete application task success.
@@ -289,7 +288,7 @@ text around edits. An injected test host is permanently labelled
 `engineering-fixture`, never real-model evidence. Model-origin receipts in real
 runs are captured by the controlling host and matched to archived response bytes.
 
-D/E use the current V2 fixed-group policy inside the real runtime. A/B/C are rejected before creating a trial or dispatching inference: they require a separately frozen V1 runtime, not a current factory with historical labels. The first request exposes the initial authorized group and `select_tools` when registered. A selector-only conversation group is omitted when executable groups exist; a selector-only fallback is preserved when no executable group is available. Each authorized group has a concise operation-purpose description. A selected group changes only the visible menu, never registered authority. These main-agent local tasks cannot distinguish D/E child-role behavior. Per-round menu schemas, group state and call sequence are independently matched to the persisted model ledger; authority expansion or schema drift invalidates evidence.
+D/E use the current core-and-extension policy inside the real runtime. A/B/C are rejected before creating a trial or dispatching inference: they require a separately frozen V1 runtime, not a current factory with historical labels. The first request exposes the initial authorized group and `select_tools` when registered. A selector-only conversation group is omitted when executable groups exist; a selector-only fallback is preserved when no executable group is available. Each authorized group has a concise operation-purpose description. A selected group changes only the visible menu, never registered authority. These main-agent local tasks cannot distinguish D/E child-role behavior. Per-round menu schemas, group state and call sequence are independently matched to the persisted model ledger; authority expansion or schema drift invalidates evidence.
 
 This runtime smoke has its own `live-report.json`; it does not enter the scripted
 A–E acceptance matrix. Its release gate remains false because a complete holdout

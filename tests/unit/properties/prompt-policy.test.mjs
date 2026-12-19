@@ -22,14 +22,14 @@ const names = ['research_add_literature', 'research_literature_status',
   'research_inspect_writing', 'research_wiki_search'];
 
 property(['65fe263'], 'partial research manifests mention only authorized tools while preserving import and evidence boundaries',
-  [fc.subarray(names), fc.boolean(), fc.boolean()], (allowedToolNames, plan, project) => {
-    const blocks = buildPromptBlocks({...base, allowedToolNames, mode: plan ? 'plan' : 'run',
+  [fc.subarray(names), fc.boolean()], (allowedToolNames, project) => {
+    const blocks = buildPromptBlocks({...base, allowedToolNames,
       researchProjectId: project ? 'project' : null});
     const text = blocks.map(block => block.content).join('\n');
     const mentioned = [...new Set(text.match(/\bresearch_[a-z_]+\b/g) ?? [])].sort();
     assert.deepEqual(mentioned.filter(name => !allowedToolNames.includes(name)), []);
     const research = blocks.find(block => block.type === 'research');
-    if (plan || !project) {assert.equal(research, undefined); return;}
+    if (!project) {assert.equal(research, undefined); return;}
     assert.match(research.content, /不要编造来源、evidenceId、页码、运行或验证结果/);
     assert.match(research.content, /绝不替用户批准或退回/);
     assert.match(research.content, /只有用户要求导入或已授权的检索阶段才入库/);
@@ -38,7 +38,7 @@ property(['65fe263'], 'partial research manifests mention only authorized tools 
     // Tool-specific instructions now live in the tool descriptions; the
     // successor policy retains boundaries without duplicating those contracts.
     assert.equal(/\bresearch_[a-z_]+\b/u.test(research.content), false);
-  }, {examples: [[[], false, true], [names, false, true], [names, true, true]]});
+  }, {examples: [[[], true], [names, true], [names, false]]});
 
 // Parse the reference fragments independently. Matching escaped substrings alone
 // would not show that hostile text remains inside exactly its original nodes.

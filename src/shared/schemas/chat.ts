@@ -38,7 +38,7 @@ import {
 
 const identifierSchema = z.string().trim().min(1);
 
-export const chatRunModeSchema = z.enum(['chat', 'task', 'plan']);
+export const chatRunModeSchema = z.enum(['chat', 'task']);
 
 export const chatImageAttachmentMediaTypeSchema = z.enum(chatImageAttachmentMediaTypes);
 export const chatDocumentAttachmentMediaTypeSchema = z.enum(chatDocumentAttachmentMediaTypes);
@@ -513,7 +513,7 @@ export const chatActiveRunRequestSchema = z
   })
   .strict();
 
-export const chatStartRunRequestSchema = z
+const chatStartRunShape = z
   .object({
     input: z.string(),
     acceptanceCriteria: z.array(taskCriterionSchema).min(1).max(20).optional(),
@@ -533,12 +533,32 @@ export const chatStartRunRequestSchema = z
   })
   .strict();
 
-export const chatStartRunIpcRequestSchema = chatStartRunRequestSchema.omit({
+function validInlineTextPolish(request: z.infer<typeof chatStartRunShape>): boolean {
+  if (request.workflowHint !== 'inline_text_polish') return true;
+  if (request.mode !== 'chat' || request.threadId != null || request.taskSource != null ||
+      request.workspacePath != null || request.researchProjectId !== undefined ||
+      request.enabledCapabilities.mcpServers.length !== 0 || request.enabledCapabilities.skills.length !== 0 ||
+      request.attachments?.length || request.explicitSkillIds?.length || request.shellAllowedCommands !== undefined ||
+      request.acceptanceCriteria !== undefined || !request.dispatchKey) return false;
+  const schema = request.responseContract?.schema;
+  if (schema?.type !== 'object' || schema.required.length !== 2 ||
+      !schema.required.includes('requestId') || !schema.required.includes('replacement') ||
+      Object.keys(schema.properties).length !== 2) return false;
+  const id = schema.properties.requestId;
+  const replacement = schema.properties.replacement;
+  return id?.type === 'string' && id.enum?.length === 1 && id.enum[0] === request.dispatchKey &&
+    replacement?.type === 'string' && replacement.enum === undefined &&
+    replacement.minLength === 1 && replacement.maxLength === 50_000;
+}
+
+export const chatStartRunRequestSchema = chatStartRunShape.refine(validInlineTextPolish, 'inline_text_polish_requires_isolated_input');
+
+export const chatStartRunIpcRequestSchema = chatStartRunShape.omit({
   shellAllowedCommands: true,
   taskSource: true,
   toolProtocolVersion: true,
   workspacePath: true
-});
+}).refine(validInlineTextPolish, 'inline_text_polish_requires_isolated_input');
 
 export const chatStartRunResultSchema = z
   .object({

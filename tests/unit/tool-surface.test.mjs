@@ -77,8 +77,8 @@ test('real graph reads immediately, preserves byte-identical core, and replaces 
   assert.equal(f.policy.describeTool('read_file').exposureReason, 'core');
 });
 
-test('Plan, role and parent allowlist remain authority ceilings for the core and all extension calls', async () => {
-  for (const options of [{mode: 'plan'}, {scope: 'subagent', role: 'general-purpose'}, {allow: ['select_tools', 'read_file']}]) {
+test('Role and parent allowlist remain authority ceilings for the core and all extension calls', async () => {
+  for (const options of [{scope: 'subagent', role: 'general-purpose'}, {allow: ['select_tools', 'read_file']}]) {
     const f = setup(['read_file', 'edit_file', 'execute', 'web_read'], options);
     const {agent, trace} = graph(f, [[call('read_file')]]);
     await invoke(agent);
@@ -126,14 +126,14 @@ test('paging is deterministic and missing definitions cannot move a tool between
     const contracts = [contract('read_file'), contract('select_tools'), ...remotes.toReversed().map(r => r.contract)];
     const present = new Set(contracts.map(t => t.modelVisibleName));
     const authorized = new Set(present);
-    const surface = api.buildToolSurface({contracts, authorized, present, plan: false});
+    const surface = api.buildToolSurface({contracts, authorized, present});
     const remote = surface.groups.filter(g => g.mcp);
     assert.deepEqual(remote.flatMap(g => g.names), remotes.map(r => r.name), 'order by readable remote identity, not opaque hashes');
     assert.ok(remote.every(g => g.names.length <= api.TOOL_EXTENSION_PAGE_SIZE));
     assert.ok(remote.every(g => g.names.length + surface.core.length <= api.TOOL_SURFACE_MAX_TOOLS));
     assert.equal(new Set(remote.map(g => g.id)).size, remote.length);
     for (const item of remotes.slice(0, api.TOOL_EXTENSION_PAGE_SIZE)) present.delete(item.name);
-    const after = api.buildToolSurface({contracts, authorized, present, plan: false}).groups.filter(g => g.mcp);
+    const after = api.buildToolSurface({contracts, authorized, present}).groups.filter(g => g.mcp);
     assert.deepEqual(after, remote.slice(1), 'remove missing members without compacting remaining pages');
   }
 });
@@ -157,7 +157,7 @@ test('selector schema is constant for a large catalog; bounded reference pages c
   assert.doesNotMatch(selector(policy), /mcp_|PRESENT_BUT_UNAUTHORIZED|UNTRUSTED_REMOTE_DESCRIPTION/u);
   const authorized = new Set(contracts.map(t => t.modelVisibleName).filter(n => n !== remotes[347].name));
   const present = new Set(contracts.map(t => t.modelVisibleName).filter(n => n !== remotes[348].name));
-  const surface = api.buildToolSurface({contracts, authorized, present, plan: false});
+  const surface = api.buildToolSurface({contracts, authorized, present});
   const byName = new Map(contracts.map(t => [t.modelVisibleName, t]));
   const names = [];
   let offset = 0;
@@ -274,7 +274,7 @@ test('browse prioritizes exact identities, combines keywords on one tool, and ke
     remoteTool('notebooks', 'paper_lookup_extended'), remoteTool('library', 'lookup_paper')];
   const contracts = [contract('select_tools'), ...remote.map(item => item.contract)];
   const present = new Set(contracts.map(t => t.modelVisibleName));
-  const surface = api.buildToolSurface({contracts, present, plan: false});
+  const surface = api.buildToolSurface({contracts, present});
   const byName = new Map(contracts.map(t => [t.modelVisibleName, t]));
   const list = (query, offset) => api.browseToolGroups(surface.groups, byName, {query, offset});
 

@@ -81,17 +81,3 @@ test('combined Wiki read preserves page and section results with strict revision
     await assert.rejects(()=>f.call('wiki_read',{view:'page',...pageRequest}));
   }finally{await f.repository.wiki.shutdown();f.close();}
 });
-
-test('plan mode retains read-only Wiki and blocks retained writing mutations before dispatch',async()=>{
-  const f=scene();try {
-    const visible=api.filterPlanModeModelTools(f.tools).map(tool=>tool.name);
-    assert.ok(visible.includes('wiki_read'));assert.ok(!visible.includes('research_wiki_create'));assert.ok(!visible.includes('research_wiki_draft'));
-    let dispatched=0;
-    const guard=api.createRocPlanRuntimeToolGuardMiddleware();
-    for(const name of ['research_prepare_writing_context','write_file','edit_file']) {
-      const result=await guard.wrapToolCall({toolCall:{id:'test-plan',name,args:{}}},async()=>{dispatched++;});
-      assert.equal(result.status,'error');
-    }
-    assert.equal(dispatched,0);
-  }finally{await f.repository.wiki.shutdown();f.close();}
-});

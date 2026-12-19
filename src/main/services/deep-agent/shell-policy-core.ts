@@ -14,7 +14,7 @@ export type ShellPolicyReason = 'virtual_workspace_path' | 'shell_file_operation
 export type ShellPolicyVerdict = { verdict: 'allow' } | { verdict: 'deny'; reason: ShellPolicyReason; message: string };
 export type ShellAllowedCommandConfig = {
   commands?: readonly string[];
-  mode: 'chat' | 'plan' | 'task';
+  mode: 'chat' | 'task';
   taskSource: 'background_schedule' | 'workbench' | null;
 };
 export type ShellPolicyInput = {

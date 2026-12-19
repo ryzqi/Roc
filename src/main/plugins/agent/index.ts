@@ -493,7 +493,7 @@ function registerAgentCapabilities(
           mcpServers: request.mcpServers,
           skills: request.skills
         },
-        trustedHostAvailable: request.mode !== 'plan'
+        trustedHostAvailable: true
       });
     });
   }

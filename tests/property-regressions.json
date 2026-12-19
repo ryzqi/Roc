@@ -160,14 +160,10 @@
       "subject": "refactor: remove obsolete code and fix audit warnings",
       "area": "tooling",
       "status": "covered",
-      "invariant": "The supported foundation checker validates complete token and standalone-font contracts; geometry-comment reasons apply only to adjacent source lines. Focused skip navigation clears the actual native titlebar across viewport/theme/text metrics and moves keyboard focus to the canvas. V2 memory downloads with error:null become immutable plan context; failed downloads stay absent and invalid default models retain typed validation errors. Renderer audit and accessibility contracts also remain enforced.",
+      "invariant": "The supported foundation checker validates complete token and standalone-font contracts; geometry-comment reasons apply only to adjacent source lines. Focused skip navigation clears the actual native titlebar across viewport/theme/text metrics and moves keyboard focus to the canvas. Invalid default models retain typed validation errors. Renderer audit and accessibility contracts also remain enforced.",
       "properties": [
         {
-          "file": "tests/unit/properties/plan-and-ipc.test.mjs",
-          "name": "plan memory accepts V2 null-error downloads, excludes failures, and snapshots once"
-        },
-        {
-          "file": "tests/unit/properties/plan-and-ipc.test.mjs",
+          "file": "tests/unit/properties/agent-ipc.test.mjs",
           "name": "both preview entry points preserve typed default-model validation failures"
         },
         {
@@ -183,7 +179,7 @@
           "name": "focused skip navigation clears the real titlebar across viewport theme and text metrics and reaches the canvas"
         }
       ],
-      "notes": "Foundation/audit properties execute the supported successor scripts; the historical one-off migration is retired. Skip navigation runs the actual shell/chrome/canvas in Electron. Generated Plan Mode memory and capability-preview properties cover the runtime portions; other motion-source audit variants retain their separate existing regressions. The broad refactor spans runtime memory, typed preview failures, geometry audit findings and keyboard skip links. Each behavior maps to properties in its current subsystem; removal of unused code is not itself a runtime property."
+      "notes": "Foundation/audit properties execute the supported successor scripts; the historical one-off migration is retired. Skip navigation runs the actual shell/chrome/canvas in Electron. Capability-preview properties cover the runtime portion; other motion-source audit variants retain their separate existing regressions. The broad refactor spans runtime memory, typed preview failures, geometry audit findings and keyboard skip links. Each behavior maps to properties in its current subsystem; removal of unused code is not itself a runtime property."
     },
     {
       "commit": "5637f2f",
@@ -223,7 +219,7 @@
       "invariant": "Dynamic IPC dispatch preserves strict registered result envelopes after the type representation is flattened. The complete application and generated consumers compile with the locked project configuration: registered IPC method correlations, element/coordinate/focus menu anchors, parsed capability result types, ES2023 library support, source imports, callback narrowing and Buffer generic compatibility remain type-safe.",
       "properties": [
         {
-          "file": "tests/unit/properties/plan-and-ipc.test.mjs",
+          "file": "tests/unit/properties/agent-ipc.test.mjs",
           "name": "dynamic IPC dispatch preserves strict error envelopes across every registered channel"
         },
         {

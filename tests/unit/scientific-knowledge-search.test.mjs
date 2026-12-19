@@ -215,7 +215,7 @@ test('changing an earlier original PDF after the last later-paper read still ref
   } finally {await f.finish();}
 });
 
-test('actual capability and SDK tools bind scope, carry cancellation and stay read-only in plan mode', async () => {
+test('actual capability and SDK tools bind scope, carry cancellation and stay read-only', async () => {
   const f = await scientificWikiFixture(api, services);
   try {
     await f.publishKnowledge();
@@ -224,10 +224,10 @@ test('actual capability and SDK tools bind scope, carry cancellation and stay re
     api.registerResearchWikiCapabilities({pluginId: 'research', capabilities: registry}, f.wiki, f.repository.paperCards, f.service);
     const controller = new AbortController();
     const tools = api.createWikiTools({projectId: f.project.id, signal: controller.signal, capabilities: registry});
-    const before = f.db.serialize(), visible = api.filterPlanModeModelTools(tools).map(tool => tool.name);
+    const before = f.db.serialize();
     for (const kind of ['entity', 'fact', 'relation']) {
       const name = 'wiki_search', tool = tools.find(item => item.name === name);
-      assert.ok(visible.includes(name));
+      assert.ok(tool);
       const call = args => tool.invoke({type: 'tool_call', id: 'search-test', name, args: {kind, ...args}});
       const result = JSON.parse((await call({})).content).data;
       assert.equal(result.projectId, f.project.id); assert.equal(result.scientificApproval, 'unreviewed');

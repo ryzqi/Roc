@@ -14,8 +14,7 @@ before(async () => {
     stdin: { contents: `
       export * from './src/main/services/deep-agent/base-tool-declarations';
       export { DEEP_AGENT_BUILT_IN_TOOLS as legacyBuiltins } from './src/main/services/deep-agent/types';
-      export { PLAN_MODE_BLOCKED_TOOL_NAMES, filterPlanModeModelTools,
-        createRocPlanRuntimeToolGuardMiddleware, createEffectiveToolPolicy }
+      export { createEffectiveToolPolicy }
         from './src/main/services/deep-agent/model-tool-exposure';
       export { selectToolCards } from './src/main/plugins/agent/tool-selection-policy';
       export { compileRunCapabilityManifest } from './src/main/plugins/agent/run-capability-manifest';
@@ -64,7 +63,7 @@ test('base declarations preserve framework identity, legacy imports and brokered
 
 test('every base name rejects MCP shadowing even when its local tool is unavailable', () => {
   const server = { id: 'fixture', name: 'Fixture', enabled: true, transport: 'http', status: 'ready' };
-  for (const mode of ['chat', 'plan']) for (const approval of ['default', 'fully_automatic']) {
+  for (const mode of ['chat', 'task']) for (const approval of ['default', 'fully_automatic']) {
     const context = { mode, deleteFileApprovalMode: approval, mcpApprovalMode: approval,
       selfConfigAvailable: false, shellAllowedCommands: [], trustedHostAvailable: false };
     for (const name of [...reserved, ...retired]) {
@@ -78,30 +77,6 @@ test('every base name rejects MCP shadowing even when its local tool is unavaila
       reservedToolNames: api.RESEARCH_TOOL_DESCRIPTORS.map(tool => tool.name),
       mcpServers: [{ ...server, allowedTools: ['research_review_read'] }] }),
     { message: 'run_capability_model_visible_name_reserved:research_review_read' });
-  }
-});
-
-test('Plan Mode preserves blocked names and rejects execution before dispatch while retaining reads', async () => {
-  const blocked = [
-    'write_file', 'edit_file', 'delete', 'remember', 'task', 'write_todos',
-    'research_prepare_writing_context', 'run_isolated_read_command', 'execute'
-  ];
-  assert.deepEqual(new Set(api.PLAN_MODE_BLOCKED_TOOL_NAMES), new Set(blocked));
-  const reads = ['select_tools', 'read_file', 'ls', 'glob', 'grep', 'ask_user', 'recall', 'read_context_artifact',
-    'web_search', 'web_read', 'wiki_read', 'research_read_paper_deep_knowledge',
-    'research_inspect_writing', 'fixture_lookup'];
-  const tools = [...blocked, ...reads].map(name => ({ name }));
-  assert.deepEqual(api.filterPlanModeModelTools(tools).map(tool => tool.name), reads);
-  const guard = api.createRocPlanRuntimeToolGuardMiddleware();
-  for (const name of blocked) {
-    const result = await guard.wrapToolCall({ toolCall: { id: name, name, args: {} } },
-      async () => assert.fail(`${name} must not dispatch`));
-    assert.equal(result.status, 'error');
-    assert.equal(result.tool_call_id, name);
-  }
-  for (const name of reads) {
-    assert.equal(await guard.wrapToolCall({ toolCall: { id: name, name, args: {} } }, async () => 'dispatched'),
-      'dispatched');
   }
 });
 
@@ -120,10 +95,10 @@ test('runtime manifests preserve base order, scopes and effects across modes and
     ['remember', ['main'], 'memory', 'external_call'],
     ['read_context_artifact', ['main', 'subagent'], 'memory', 'none']
   ];
-  for (const mode of ['chat', 'plan']) for (const workflowHint of [null, 'propose_background_task', 'background_task_change']) {
+  for (const mode of ['chat', 'task']) for (const workflowHint of [null, 'propose_background_task', 'background_task_change']) {
     const { manifest } = api.compileRunCapabilityManifest(input({ mode, workflowHint }));
     const tools = runtimeTools(manifest);
-    const expectedFacts = mode === 'plan' ? facts.filter(([name]) => !api.PLAN_MODE_BLOCKED_TOOL_NAMES.includes(name)) : facts;
+    const expectedFacts = facts;
     assert.deepEqual(tools.slice(0, expectedFacts.length).map(tool =>
       [tool.modelVisibleName, tool.executionScopes, tool.resourceScope, tool.effectClass]), expectedFacts);
     const extra = [];
@@ -139,12 +114,10 @@ test('runtime manifests preserve base order, scopes and effects across modes and
       assert.equal(tool.toolVersion, tool.modelVisibleName === 'edit_file' ? 'roc-file-edit-v3'
         : ['read_command', 'cancel_command'].includes(tool.modelVisibleName) ? 'roc-command-session-v2' : 'roc-runtime-tool-v1');
     }
-    assert.equal(manifest.tools.some(tool => tool.modelVisibleName === 'execute'), mode !== 'plan');
-    const child = api.createEffectiveToolPolicy(manifest, 'subagent', mode === 'plan' ? 'plan' : 'run');
+    assert.equal(manifest.tools.some(tool => tool.modelVisibleName === 'execute'), true);
+    const child = api.createEffectiveToolPolicy(manifest, 'subagent', mode === 'task' ? 'task' : 'run');
     assert.deepEqual([...child.allowedTools].filter(name => tools.some(tool => tool.modelVisibleName === name)),
-      mode === 'plan'
-        ? ['select_tools', 'ls', 'read_file', 'glob', 'grep', 'read_context_artifact']
-        : ['select_tools', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'read_context_artifact']);
+      ['select_tools', 'ls', 'read_file', 'write_file', 'edit_file', 'glob', 'grep', 'read_context_artifact']);
   }
 });
 

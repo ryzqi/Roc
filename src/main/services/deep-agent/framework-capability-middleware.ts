@@ -2,13 +2,13 @@ import { isLangChainTool, type ClientTool } from '@langchain/core/tools';
 import { StateBackend, createFilesystemMiddleware, type createMemoryMiddleware, type FilesystemPermission, type FsToolName } from 'deepagents';
 import { createMiddleware } from 'langchain';
 import { z } from 'zod';
-import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1, RunExecutionMode } from '../../../shared/types';
+import type { RunCapabilityExecutionScopeV1, RunCapabilityManifestV1 } from '../../../shared/types';
 import type { RocCompositeBackend } from './backend';
 import {createFileEditTool} from './file-edit-tool';
 import { createMemoryContextAdapter, injectMemorySection, memorySection } from './memory-context';
 import {
   toWorkspaceRelativePath, createRocFilesystemPermissions, getRocFileToolPathField, ROC_FILE_TOOL_PATH_FIELDS,
-  ROC_FILE_TOOL_ALLOWED_ROUTE_PREFIXES, ROC_PLAN_DEFAULT_DIRECTORY_PATH, ROC_READ_FILE_PATH_DESCRIPTION, ROC_WRITE_FILE_PATH_DESCRIPTION
+  ROC_FILE_TOOL_ALLOWED_ROUTE_PREFIXES, ROC_READ_FILE_PATH_DESCRIPTION, ROC_WRITE_FILE_PATH_DESCRIPTION
 } from './filesystem-tool-contract';
 
 const FILESYSTEM_NAMES = Object.keys(ROC_FILE_TOOL_PATH_FIELDS) as Array<keyof typeof ROC_FILE_TOOL_PATH_FIELDS>;
@@ -29,7 +29,7 @@ function createNativeDeleteTool(backend: NonNullable<Parameters<typeof createFil
     customToolDescriptions: {delete: DELETE_DESCRIPTION}
   }).tools?.find(candidate => candidate.name === 'delete');
   if (!isLangChainTool(native)) throw new Error('framework_delete_missing');
-  return withRocFileParameters(native, 'run');
+  return withRocFileParameters(native);
 }
 
 /** Only the delete callable is retained. StateBackend supplies no host FS access.
@@ -49,9 +49,9 @@ export function createCapabilityFilesystemMiddleware(
   permissions: FilesystemPermission[],
   manifest: RunCapabilityManifestV1,
   scope: RunCapabilityExecutionScopeV1,
-  options: { mode?: RunExecutionMode; effectiveTools?: ReadonlySet<string>; executeTool?: ClientTool } = {}
+  options: { effectiveTools?: ReadonlySet<string>; executeTool?: ClientTool } = {}
 ) {
-  const {mode = 'run', effectiveTools, executeTool} = options;
+  const {effectiveTools, executeTool} = options;
   const allowed = allowedNames(manifest, scope);
   if (effectiveTools) {
     for (const name of allowed) if (!effectiveTools.has(name)) allowed.delete(name);
@@ -85,7 +85,7 @@ export function createCapabilityFilesystemMiddleware(
   const wrap = middleware.wrapModelCall;
   const registered = [...middleware.tools ?? []].filter(native => allowed.has(native.name)).map(native => {
     if (native.name === 'delete' && canWrite) return createNativeDeleteTool(backend);
-    if (native.name !== 'edit_file') return withRocFileParameters(native, mode);
+    if (native.name !== 'edit_file') return withRocFileParameters(native);
     return createFileEditTool(backend, {canWrite});
   });
   if (wrap && scope === 'main' && allowed.has('execute') && canWrite && executeTool?.name === 'execute') {
@@ -103,7 +103,7 @@ const virtualDirectoryPrefix = new RegExp('^(?:' + ROC_FILE_TOOL_ALLOWED_ROUTE_P
 
 /** Extend the pinned framework's own schemas; the tool objects, callable,
  * permissions, preprocessing and backend remain native. */
-function withRocFileParameters<T extends ClientTool>(native: T, mode: RunExecutionMode): T {
+function withRocFileParameters<T extends ClientTool>(native: T): T {
   if (!isLangChainTool(native)) throw new Error('framework_file_tool_unexpected:' + native.name);
   const {name, schema} = native;
   const incompatible = () => new Error('framework_file_schema_unexpected:' + name);
@@ -111,13 +111,7 @@ function withRocFileParameters<T extends ClientTool>(native: T, mode: RunExecuti
     if (!(schema instanceof z.ZodObject) || schema.shape.path === undefined) throw incompatible();
     const explicit = z.string().regex(virtualDirectoryPrefix);
     const description = 'Virtual directory under /workspace/, /memory/, or /skills/.';
-    // LangChain serializes the Zod output schema. With the optional wrapper
-    // *outside* the default, the field stays optional on the wire and Zod 4
-    // still supplies the native default during parsing.
-    const path = mode === 'plan'
-      ? explicit.default(ROC_PLAN_DEFAULT_DIRECTORY_PATH).optional()
-        .describe(description + ' Omit to use /workspace/ for the selected workspace.')
-      : explicit.describe(description + ' Required; set it explicitly, e.g. /workspace/.');
+    const path = explicit.describe(description + ' Required; set it explicitly, e.g. /workspace/.');
     const {glob, max_count, output_mode, ignore_case} = schema.shape;
     if (name === 'grep' && (glob === undefined || max_count === undefined || output_mode === undefined)) throw incompatible();
     return Object.assign(native, {schema: schema.extend({
@@ -151,7 +145,7 @@ export function createCapabilityMemoryMiddleware(
   backend: RocCompositeBackend,
   sources: readonly string[]
 ): ReturnType<typeof createMemoryMiddleware> {
-  const context = createMemoryContextAdapter(backend, sources, 'writable');
+  const context = createMemoryContextAdapter(backend, sources);
   const { framework } = context;
   const wrap = framework.wrapModelCall;
   if (wrap === undefined) throw new Error('framework_memory_wrapper_missing');
@@ -166,7 +160,7 @@ export function createCapabilityMemoryMiddleware(
       ].join(' '));
       return handler({
         ...forwarded,
-        systemMessage: injectMemorySection(request.systemMessage, text, { kind: 'replace-native', content: forwarded.systemMessage?.content })
+        systemMessage: injectMemorySection(request.systemMessage, text, forwarded.systemMessage?.content)
       });
     })) satisfies NonNullable<typeof wrap>
   };

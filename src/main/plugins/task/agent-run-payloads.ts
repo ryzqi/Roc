@@ -80,14 +80,14 @@ export function resolveAgentRunThreadKind(input: {
 }
 
 function isChatRunMode(value: unknown): value is ChatStartRunRequest['mode'] {
-  return value === 'chat' || value === 'task' || value === 'plan';
+  return value === 'chat' || value === 'task';
 }
 
 function readWorkflowHint(value: unknown): ChatStartRunRequest['workflowHint'] | null | undefined {
   if (value === undefined || value === null) {
     return null;
   }
-  if (value === 'propose_background_task' || value === 'background_task_change') {
+  if (value === 'propose_background_task' || value === 'background_task_change' || value === 'inline_text_polish') {
     return value;
   }
   return undefined;

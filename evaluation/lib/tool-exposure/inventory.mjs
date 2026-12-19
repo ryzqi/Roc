@@ -77,7 +77,7 @@ export function executorInput(scenario, manifest, mcpTools) {
     shellExecutionAdapter: scenario.shellAdapterAvailable ? {
       executeAgentCommand: offlineOnly, readCommandSession: offlineOnly, cancelCommandSession: offlineOnly
     } : undefined,
-    shellAllowedCommands: scenario.shellAllowedCommands, mode: scenario.mode === 'chat' ? 'run' : scenario.mode,
+    shellAllowedCommands: scenario.shellAllowedCommands,
     abortSignal: new AbortController().signal, researchProjectId: scenario.researchProjectId
   };
 }
@@ -100,7 +100,7 @@ async function observeExposure(api, tools, manifest, scope, mode, query, allowed
 function buildInput(api, scenario, manifest, executor, model) {
   const mode = scenario.mode === 'chat' ? 'run' : scenario.mode;
   const context = api.assembleContextHarness({
-    mode, memoryApplicability: '', artifactStore: {}, enabledCapabilities: manifest.resolvedCapabilities,
+    memoryApplicability: '', artifactStore: {}, enabledCapabilities: manifest.resolvedCapabilities,
     workflowHint: scenario.workflowHint, workspacePath: null, memorySources: [], baseTools: executor.runTools,
     allowedToolNames: manifest.tools.filter(tool => tool.executionScopes.includes('main')).map(tool => tool.modelVisibleName),
     searchSessions: offlineOnly, searchMemory: offlineOnly, remember: offlineOnly,
@@ -175,9 +175,9 @@ function implementationInfo(api, tool, source, framework) {
   if (!native) return {kind: 'roc-domain'};
   const reason = tool.name === 'edit_file' ? 'atomic multi-edit and version checks' : undefined;
   const schemaProjection = {
-    ls: 'virtual directory and Plan default',
-    glob: 'virtual directory and Plan default',
-    grep: 'virtual directory, Plan default and search options',
+    ls: 'explicit virtual directory',
+    glob: 'explicit virtual directory',
+    grep: 'explicit virtual directory and search options',
     read_file: 'virtual path and optional pagination',
     write_file: 'writable virtual path',
     delete: 'non-root workspace path'
@@ -211,21 +211,11 @@ export async function generateToolInventory(api) {
   const schemaVariants = new Map();
   const contracts = new Map();
   const origins = new Map();
-  const directoryTools = new Set(['ls', 'glob', 'grep']);
-  const directoryModeHashes = new Map();
-  const addTools = (tools, origin, mode) => {
+  const addTools = (tools, origin) => {
     for (const tool of tools) {
       const previous = implementations.get(tool.name);
       const schema = schemaRecord(api, tool);
-      if (directoryTools.has(tool.name)) {
-        // Plan defaults its directory; Run/Task require an explicit directory.
-        // Within each contract the same schema must hold across scopes.
-        if (mode === undefined) throw new Error(`inventory_directory_mode_missing:${tool.name}`);
-        const key = tool.name + ':' + (mode === 'plan' ? 'plan' : 'explicit');
-        const expected = directoryModeHashes.get(key);
-        if (expected !== undefined && expected !== schema.schemaHash) throw new Error(`inventory_schema_drift:${key}`);
-        directoryModeHashes.set(key, schema.schemaHash);
-      } else if (previous && schemaRecord(api, previous).schemaHash !== schema.schemaHash && !['task', 'select_tools'].includes(tool.name)) {
+      if (previous && schemaRecord(api, previous).schemaHash !== schema.schemaHash && !['task', 'select_tools'].includes(tool.name)) {
         throw new Error(`inventory_schema_drift:${tool.name}`);
       }
       // Record actual registered variants; stable tools still fail on drift.
@@ -262,7 +252,7 @@ export async function generateToolInventory(api) {
     const { agent } = api.buildDeepAgent(input);
     const queries = input.snapshot.mode === 'run' && scenario.researchProjectId ? exposureQueries : exposureQueries.slice(0, 1);
     const main = await inspectAgent(api, agent, 'main', 'main', input, queries);
-    addTools(main.tools, sourcePaths.builder, input.snapshot.mode);
+    addTools(main.tools, sourcePaths.builder);
     const agents = [main.report];
     const policy = api.compileDeepAgentBuildPolicy(input);
     const {subagents: specs} = api.createDeepAgentSubagentSpecs(input, policy, input.tools);
@@ -270,7 +260,7 @@ export async function generateToolInventory(api) {
     for (const spec of specs) {
       const child = createSubAgent({ ...spec, model });
       const inspected = await inspectAgent(api, child, 'subagent', spec.name, input, exposureQueries.slice(0, 1), spec.permissions);
-      addTools(inspected.tools, sourcePaths.builder, input.snapshot.mode);
+      addTools(inspected.tools, sourcePaths.builder);
       agents.push(inspected.report);
     }
     scenarios.push({ ...scenario, runtimeMode: input.snapshot.mode,

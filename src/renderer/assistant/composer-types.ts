@@ -121,12 +121,3 @@ export type AssistantComposerProps = {
    */
   onSeedConsumed?: (() => void) | undefined;
 };
-
-/**
- * 输入区只保留两种运行形状（P10）。
- *
- * 计划模式从界面上删掉了：它的产物（一份计划）在助手列里没有对应的呈现与继续执行入口，
- * 选了它等于把一轮运行推进一个界面兑现不了的状态。`chat` 与 `task` 的差别是可见的
- * ——任务模式的运行会进任务看板，所以这两项留下。共享契约里的 `'plan'` 成员仍被主进程的
- * 运行快照使用（历史数据、`runExecutionModeSchema`），这里只是不再提供入口。
- */

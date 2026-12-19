@@ -3,8 +3,8 @@ import {loadFrozenV1Evaluation, frozenV1Commit} from './frozen-v1-source.mjs';
 
 const sourcePath = 'evaluation/lib/tool-exposure/benchmark-strategies.mjs';
 
-// A–E and its original task corpus remain a complete frozen V1 experiment.
-// Never compare those labels with a partly migrated V2 registry or schema.
+// A–E use only frozen V1 selectors. The active task matrix is a supported-mode
+// subset; never compare these labels against the current registry or schemas.
 export async function loadProductionStrategyRuntime() {
   const module = await loadFrozenV1Evaluation(sourcePath, repositoryRoot);
   try {

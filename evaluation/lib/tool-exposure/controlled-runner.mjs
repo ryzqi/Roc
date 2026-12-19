@@ -2,9 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join, resolve} from 'node:path';
 import {hash, canonical} from '../common.mjs';
-import {openRocModel} from '../roc-model.mjs';
 import {assessModelEvidence} from './benchmark-evidence.mjs';
-import {acceptanceGate, defaultProtocol, runToolExposureBenchmark, summarizeTrials} from './benchmark.mjs';
+import {acceptanceGate, defaultProtocol, runToolExposureBenchmark, strategyLabels, summarizeTrials, validateDataset} from './benchmark.mjs';
 
 const json = value => JSON.stringify(canonical(value), null, 2) + '\n';
 const frozen = value => {
@@ -90,27 +89,33 @@ export function createControlledCapture({directory, protocol, complete, evidence
   };
 }
 
-/** Real provider replay of the exact A–E menus. Scripted task history remains explicitly replay evidence. */
+export function validateControlledSelection(dataset, {taskIds, strategyIds}) {
+  const tasks = new Map(Object.values(dataset.splits).flat().map(task => [task.id, task]));
+  if (taskIds?.some(id => !tasks.has(id)) || strategyIds?.some(id => !Object.hasOwn(strategyLabels, id))) {
+    throw new Error('controlled_selection_unknown');
+  }
+  return tasks;
+}
+
+/** Real provider replay of the exact frozen V1 A–E menus. Scripted task history remains explicitly replay evidence. */
 export async function runControlledToolExposure({dataset, environment, frozenRegex, strategies,
   repeats = 1, output, modelSelection, signal = new AbortController().signal,
   taskIds, strategyIds, thresholds = null, executionAdapter}) {
+  validateDataset(dataset);
+  const tasks = validateControlledSelection(dataset, {taskIds, strategyIds});
   const directory = resolve(output);
   await mkdir(directory, {recursive: false});
-  const ids = new Set(Object.values(dataset.splits).flat().map(task => task.id));
-  if (taskIds?.some(id => !ids.has(id)) || strategyIds?.some(id => !['A', 'B', 'C', 'D', 'E'].includes(id))) {
-    throw new Error('controlled_selection_unknown');
-  }
   let host;
   try {
     signal.throwIfAborted();
+    const {openRocModel} = await import('../roc-model.mjs');
     host = await openRocModel(modelSelection);
-    const protocol = {...defaultProtocol, environment: 'controlled-roc-model-production-menu-replay',
+    const protocol = {...defaultProtocol, environment: 'controlled-roc-model-frozen-v1-menu-replay',
       model: {provider: host.identity.providerId, model: host.identity.model, configurationHash: host.identity.configurationHash},
       requestOptions: {stream: false}, captureProvenance: await captureProvenance(executionAdapter)};
     const report = await runToolExposureBenchmark({dataset, environment, frozenRegex, strategies, repeats, protocol, thresholds});
     const capture = createControlledCapture({directory, protocol, complete: host.complete, evidenceClass: 'controlled-model'});
     const evidence = [];
-    const tasks = new Map(Object.values(dataset.splits).flat().map(task => [task.id, task]));
     // Archive the precise candidate source/schema identities before making any inference request.
     await writeFile(join(directory, 'inventory.json'), json(environment.inventory), {flag: 'wx'});
     await writeFile(join(directory, 'dataset.json'), json(dataset), {flag: 'wx'});

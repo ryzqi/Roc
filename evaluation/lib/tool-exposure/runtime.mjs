@@ -30,7 +30,7 @@ export async function loadInventoryRuntime() {
           from './src/main/services/deep-agent/agent-builder';
         export { createRoleSubagents } from './src/main/services/deep-agent/subagents';
         export { createToolRolePolicy } from './src/main/services/deep-agent/tools/roles';
-        export { createEffectiveToolPolicy, createRocToolExposureMiddleware, PLAN_MODE_BLOCKED_TOOL_NAMES }
+        export { createEffectiveToolPolicy, createRocToolExposureMiddleware }
           from './src/main/services/deep-agent/model-tool-exposure';
         export { createRunUsageMiddleware } from './src/main/services/deep-agent/run-usage-middleware';
         export { normalizeToolSchema } from './src/main/services/deep-agent/context/context-capacity';

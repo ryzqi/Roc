@@ -118,6 +118,12 @@ export async function buildRunHarness(
   }
   const mode = request.snapshot.mode;
   const workflowHint = request.snapshot.workflowHint;
+  const inlinePolish = workflowHint === 'inline_text_polish';
+  if (inlinePolish && (mode !== 'run' || request.snapshot.workspace !== null ||
+      request.snapshot.researchProjectId !== null || request.snapshot.capabilityManifest.tools.length ||
+      request.snapshot.capabilityManifest.skills.length || request.snapshot.capabilityManifest.mcpServers.length)) {
+    throw new Error('inline_text_polish_snapshot_invalid');
+  }
   const runtimeWorkspace = createWorkspaceFromSnapshot(request.snapshot);
   requireWorkbenchSourceForBackgroundTaskWorkflow(request.snapshot);
   const source = isBackgroundTaskWorkflow(request.snapshot) ? ('background_task' as const) : ('chat' as const);
@@ -155,7 +161,6 @@ export async function buildRunHarness(
     selfConfigService: services.selfConfigService,
     shellExecutionAdapter,
     shellAllowedCommands,
-    mode,
     abortSignal: request.abortSignal,
     researchProjectId: request.snapshot.researchProjectId ?? null
   });
@@ -185,11 +190,10 @@ export async function buildRunHarness(
   const contextHarness = assembleContextHarness({
     memoryApplicability: memoryRevision,
     artifactStore: services.contextArtifactStore,
-    mode,
     enabledCapabilities: request.snapshot.capabilityManifest.resolvedCapabilities,
     workflowHint,
     workspacePath: runtimeWorkspace === null ? null : runtimeWorkspace.path,
-    memorySources: runtimeBackend.memorySources,
+    memorySources: inlinePolish ? [] : runtimeBackend.memorySources,
     baseTools: tools.runTools,
     allowedToolNames: mainManifestToolNames,
     searchSessions: request_ => services.capabilities.invoke('agent.sessions.search', request_),
@@ -210,7 +214,7 @@ export async function buildRunHarness(
     throw new Error('agent_context_capacity_missing');
   }
   const contextTokenCounter = createContextTokenCounter({ modelId: handle.modelId, providerType: handle.runtime.providerType, baseUrl: handle.runtime.baseUrl });
-  const runSubagents = createRoleSubagents({
+  const runSubagents = inlinePolish ? [] : createRoleSubagents({
     manifest: request.snapshot.capabilityManifest,
     roles: request.snapshot.researchProjectId
       ? ['research', 'literature', 'evidence', 'writing', 'review', 'experiment'] : ['research'],
@@ -224,7 +228,7 @@ export async function buildRunHarness(
     tools: contextHarness.tools,
     manifest: request.snapshot.capabilityManifest
   });
-  const initialHookContexts = await runSessionStartHook({
+  const initialHookContexts = inlinePolish ? {kind: 'ready' as const, contexts: []} : await runSessionStartHook({
     services,
     request,
     hookRunContext
@@ -279,7 +283,7 @@ export async function buildRunHarness(
     toolEffectStore: services.toolEffectStore,
     observeToolAdmission: request.observeToolAdmission,
     hookMiddleware:
-      services.hookRuntime === undefined
+      inlinePolish || services.hookRuntime === undefined
         ? undefined
         : {
             hookRuntime: services.hookRuntime,
@@ -425,10 +429,10 @@ async function createExecutorTools(input: {
   selfConfigService?: SelfConfigService;
   shellExecutionAdapter?: AgentExecuteAdapter;
   shellAllowedCommands?: readonly string[];
-  mode: RunExecutionSnapshot['mode'];
   abortSignal: AbortSignal;
   researchProjectId: string | null;
 }): Promise<{runTools: ClientTool[]}> {
+  if (input.capabilityManifest.tools.length === 0) return {runTools: []};
   const webSearchTool = createWebSearchTool({
     capabilities: input.capabilities, runId: input.runId, threadId: input.threadId,
     projectId: input.researchProjectId, signal: input.abortSignal
@@ -436,9 +440,6 @@ async function createExecutorTools(input: {
   const webReadTool = createWebReadTool({...input, signal: input.abortSignal});
   const askUserTool = createAskUserTool();
   const mcpTools = await loadSelectedMcpTools(input.capabilities, input.capabilityManifest, input.runId, input.abortSignal);
-  if (input.mode === 'plan') {
-    return {runTools: [webSearchTool, webReadTool, askUserTool, ...mcpTools]};
-  }
   const manifestToolNames = new Set(input.capabilityManifest.tools.map((tool) => tool.modelVisibleName));
   const shellProfiles = ['isolated_write', 'isolated_read'] as const satisfies readonly RocCommandProfile[];
   const adapter = input.shellExecutionAdapter;

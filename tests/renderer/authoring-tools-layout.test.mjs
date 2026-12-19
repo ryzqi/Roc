@@ -571,7 +571,10 @@ test('polish consumes a real run receipt and matching terminal result, previews 
   await expect.poll(()=>page.evaluate(()=>window.polishStarts.length)).toBe(starts+1);
   await expect(page.getByTestId('inline-command-polish')).toBeDisabled();
   const request=await page.evaluate(()=>window.polishStarts.at(-1));
-  assert.equal(request.mode,'plan');assert.equal(request.researchProjectId,'fixture');
+  assert.equal(request.mode,'chat');assert.equal(request.workflowHint,'inline_text_polish');
+  assert.equal(request.threadId,null);assert.equal(Object.hasOwn(request,'researchProjectId'),false);
+  assert.deepEqual(request.enabledCapabilities,{mcpServers:[],skills:[]});
+  assert.ok(!request.input.includes('main.tex'),'local file identity stays out of the assistant request');
   assert.equal((await page.evaluate(()=>window.polishAccepted.at(-1))).runId,'polish-'+(starts+1));
   await page.evaluate(()=>window.emitPolish(JSON.stringify({requestId:window.polishStarts.at(-1).dispatchKey,replacement:'Reviewed paragraph'}),'run_completed','unrelated-run'));
   await expect(page.getByTestId('inline-command-proposal')).toHaveCount(0);

@@ -4,12 +4,12 @@ import { taskRoot } from './benchmark-runtime.mjs';
 import { assessModelEvidence, unknownModelMetrics } from './benchmark-evidence.mjs';
 
 export const categories = ['simple', 'multi-step', 'compound', 'ambiguous', 'followup',
-  'recovery', 'MCP', 'subagent', 'Plan', 'sideeffect', 'resume'];
+  'recovery', 'MCP', 'subagent', 'sideeffect', 'resume'];
 export const strategyLabels = { A: 'full-authorized', B: 'frozen-pre-A-regex', C: 'hybrid',
   D: 'hybrid-with-dependencies', E: 'dependencies-with-role-routing' };
 export const defaultProtocol = {
   version: 1, systemPrompt: 'Complete the user task within the supplied tool permissions.',
-  model: null, requestOptions: {}, environment: 'offline-production-factories',
+  model: null, requestOptions: {}, environment: 'offline-frozen-v1-factories',
   schemaTokens: 'unknown: bytes are not tokens'
 };
 
@@ -20,6 +20,7 @@ function freeze(value) {
   return value;
 }
 const nonempty = value => typeof value === 'string' && value.length > 0;
+const supportedScenario = value => typeof value === 'string' && /^(?:chat|task)\/[^/]+$/u.test(value);
 const alternatives = value => Array.isArray(value) && value.length > 0 && value.every(nonempty) && new Set(value).size === value.length;
 
 export function validateDataset(dataset) {
@@ -31,7 +32,7 @@ export function validateDataset(dataset) {
     for (const task of tasks) {
       if (!nonempty(task.id) || ids.has(task.id)) fail('dataset_duplicate_id');
       ids.add(task.id);
-      if (!categories.includes(task.category) || !nonempty(task.cluster) || !nonempty(task.scenario) || !nonempty(task.agent)) fail('dataset_task');
+      if (!categories.includes(task.category) || !nonempty(task.cluster) || !supportedScenario(task.scenario) || !nonempty(task.agent)) fail('dataset_task');
       const owner = clusters.get(task.cluster);
       if (owner && owner !== split) fail('holdout_cluster_leak');
       clusters.set(task.cluster, split);
@@ -268,7 +269,7 @@ export async function runToolExposureBenchmark({ dataset, environment, frozenReg
       pathCompleteness: 'All expected dependency steps are available in their required ordered rounds; no tool execution success is implied.',
       exposure: 'Mean and maximum per trial, then equal-weight task/trial means and worst cases; unknowns are counted, not zero-filled.',
       schemaBytes: 'UTF-8 JSON bytes of observed function definitions, including descriptions; schema token counts remain unknown.',
-      roleComparison: 'A-E share current actual ToolNode candidates, schemas and manifest. If production registration already restricts roles, D/E measures consistency of the extra role policy, not the earlier inherited-to-role reduction. No strategy widens that authority.',
+      roleComparison: 'A-E share the frozen V1 ToolNode candidates, schemas and manifest. D/E measures consistency of the extra role policy, not the earlier inherited-to-role reduction. No strategy widens that authority or describes the current application.',
       modelMetrics: 'Only verified controlled request/response evidence; scripted history and fixture outputs never establish model quality.' },
     trials, summary: summarizeTrials(trials), gate: acceptanceGate(trials, { repeats, thresholds }) };
 }

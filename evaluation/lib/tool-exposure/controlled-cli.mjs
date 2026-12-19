@@ -3,7 +3,7 @@ import {pathToFileURL} from 'node:url';
 import {createBenchmarkEnvironment, loadFrozenRegexStrategy} from './benchmark-runtime.mjs';
 import {loadBenchmarkDataset} from './benchmark.mjs';
 import {createStrategies} from './benchmark-strategies.mjs';
-import {runControlledToolExposure} from './controlled-runner.mjs';
+import {runControlledToolExposure, validateControlledSelection} from './controlled-runner.mjs';
 import {createLocalReadOutcomes} from './local-read-outcomes.mjs';
 
 export async function runControlledCLI(args = process.argv.slice(2)) {
@@ -21,6 +21,10 @@ export async function runControlledCLI(args = process.argv.slice(2)) {
   process.once('SIGINT', cancel); process.once('SIGTERM', cancel);
   let environment, frozenRegex, strategySession, executionAdapter;
   try {
+    const dataset = await loadBenchmarkDataset();
+    const taskIds = options['--tasks']?.split(',');
+    const strategyIds = options['--strategies']?.split(',');
+    validateControlledSelection(dataset, {taskIds, strategyIds});
     environment = await createBenchmarkEnvironment();
     frozenRegex = await loadFrozenRegexStrategy();
     strategySession = await createStrategies({environment});
@@ -28,9 +32,9 @@ export async function runControlledCLI(args = process.argv.slice(2)) {
     executionAdapter = options['--execution-adapter']
       ? await (await import(pathToFileURL(resolve(options['--execution-adapter'])).href)).createExecutionAdapter({directory: output})
       : await createLocalReadOutcomes({directory: output});
-    const result = await runControlledToolExposure({dataset: await loadBenchmarkDataset(), environment, frozenRegex,
+    const result = await runControlledToolExposure({dataset, environment, frozenRegex,
       strategies: strategySession.strategies, repeats, output, signal: controller.signal, executionAdapter,
-      taskIds: options['--tasks']?.split(','), strategyIds: options['--strategies']?.split(','),
+      taskIds, strategyIds,
       modelSelection: {providerId: options['--provider'], modelId: options['--model']}});
     return {output, completedTrials: result.evidence.length, gate: result.report.gate,
       measured: result.report.controlled, summary: Object.fromEntries(Object.entries(result.report.summary)

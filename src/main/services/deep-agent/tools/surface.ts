@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import type {RunCapabilityManifestToolV1} from '../../../../shared/types';
-import {TOOL_GROUPS, PLAN_TOOL_GROUPS, type ToolGroup} from './groups';
+import {TOOL_GROUPS, type ToolGroup} from './groups';
 
 /** Stable read/clarification primitives. Writes and execution remain explicit extensions.
  * Membership is never an authorization grant. */
@@ -23,7 +23,6 @@ export function buildToolSurface(input: {
   contracts: readonly RunCapabilityManifestToolV1[];
   authorized?: ReadonlySet<string>;
   present: ReadonlySet<string>;
-  plan: boolean;
 }): ToolSurface {
   const authorized = input.authorized ?? input.present;
   const present = (name: string) => authorized.has(name) && input.present.has(name);
@@ -36,7 +35,6 @@ export function buildToolSurface(input: {
   const covered = new Set<string>([...CORE_TOOL_NAMES, ...TOOL_GROUPS.flatMap(group => [...group.names])]);
   const groups: ToolGroup[] = [];
   for (const definition of TOOL_GROUPS) {
-    if (input.plan && !PLAN_TOOL_GROUPS.has(definition.id)) continue;
     const anchors: readonly string[] = 'anchors' in definition ? definition.anchors : definition.names;
     if (definition.id !== 'conversation' && !anchors.some(name => name !== 'ask_user' && present(name))) continue;
     const names = definition.names.filter(name => present(name) && !coreNames.has(name)).sort();

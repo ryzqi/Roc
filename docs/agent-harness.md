@@ -2,6 +2,10 @@
 
 Roc 在 Deep Agents 和 LangGraph 上冻结每次运行的能力清单。运行时按主代理、子代理和执行模式校验工具调用，负责审批、资源准入、效果记录和 checkpoint 恢复。入口见 [run-harness.ts](../src/main/plugins/agent/run-harness.ts) 和[中间件栈](../src/main/services/deep-agent/middleware-stack.ts)。
 
+## 运行与历史兼容
+
+助手运行只有对话和任务。遇到不支持的旧运行模式，拒绝重放和恢复，不转成普通对话；不会删除已存储的原始记录。未确认的副作用保持未知。
+
 ## 模型可见工具
 
 [核心工具与扩展](../src/main/services/deep-agent/tools/surface.ts)保留固定顺序的只读核心：`read_file`、`ls`、`glob`、`grep`、`ask_user`、`select_tools`。工具必须同时符合冻结 manifest、模式、角色和实际注册条件；核心并非额外授权。[扩展组](../src/main/services/deep-agent/tools/groups.ts)由 `select_tools({group})` 显式选择，下一模型轮只替换扩展部分，核心读取不消失。写入、执行、删除、外部服务仍需选择对应扩展并通过原有运行时审批。
@@ -72,7 +76,7 @@ Deep Agents 的默认记忆提示在可编辑会话里曾要求立即通过文�
 
 现有 macOS 隔离实现使用 Seatbelt（`sandbox-exec`），不是虚拟机。需要 MacBook 虚拟机边界的任务必须另行准备并验证，不能回落为无隔离宿主执行或声称 Linux 检查等价。命令的 `cwd` 可以省略（工作区根目录），或传入工作区内实际存在的目录，优先用相对路径。虚拟 `/workspace/` 供文件工具使用。命令描述、工具选择和执行授权见[命令合同](../src/main/services/deep-agent/command-tool-contract.ts)及[授权服务](../src/main/services/deep-agent/execution-grant-broker.ts)。RTK 的适用范围见[RTK 集成](rtk-integration.md)。
 
-Run/Task 的 `ls`、`glob`、`grep` 要显式填虚拟目录 `path`；Plan 省略时默认 `/workspace/`，并继续接受旧调用里的 `/`。模型收到的参数清单与实际默认值一致；`read_file` 只需 `file_path`，按需传 `offset` 和 `limit`。
+对话与任务的 `ls`、`glob`、`grep` 都要显式填写虚拟目录 `path`，例如 `/workspace/`。`read_file` 只需 `file_path`，按需传 `offset` 和 `limit`。
 
 `read_file` 读取工作区 PDF 时，按工作区绑定的研究项目、文件 SHA-256 和大小查找已发布解析。命中时返回带原始页码的已解析正文，扫描件可直接读取入库时保存的 OCR 文本。可复用的正文投影按当前解析 ID 缓存，每次仍重新核对项目关联、原件哈希和当前解析。没有可用解析时读取 PDF 的文本层；同一工作区后端内，同一字节内容的并行读取和随后分页可复用有界文本缓存。缓存不保存原 PDF，也不缓存失败或 OCR 授权；较大文本仍按原路径读取。分页使用零起点行偏移，继续读取时使用结果给出的 `next offset`。PDF 或当前解析版本变化后从 `offset: 0` 重新读取。
 

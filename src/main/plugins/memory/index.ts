@@ -255,6 +255,7 @@ export function createMemoryPlugin(options: MemoryPluginOptions): RocPlugin {
           if (!isAgentRunCompletedPayload(event.payload)) {
             throw new Error('agent_run_completed_payload_invalid');
           }
+          if (event.payload.workflowHint === 'inline_text_polish') return;
           try {
             auditRepository.prune(getMemorySettings().autoMemory.auditRetentionDays);
             await autoMemoryWriter.handleAgentRunCompleted(event.payload, event.createdAt);

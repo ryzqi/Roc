@@ -1216,3 +1216,48 @@ test('a transient failure before a run has created a checkpoint retries initial 
         [[previous.runId,false], [current.runId,false], [current.runId,false]]);
     } finally {await f.close();}
   });
+
+test('inline polish starts a fresh tool-free chat and publishes only validated replacement text', {timeout: 20000}, async () => {
+  const requests = [];
+  const id = 'inline-polish-fixture';
+  const final = JSON.stringify({requestId: id, replacement: 'Polished selection.'});
+  const fixture = open(':memory:', async (_url, init) => {
+    requests.push(JSON.parse(init.body));
+    return streamedResponse(requests.length === 1 ? 'Preface. ' + final : final);
+  });
+  const forbidden = () => assert.fail('Inline polish must not load project, workspace, connectors, or hooks.');
+  fixture.runtime.options.workspaceProvider = forbidden;
+  fixture.runtime.options.researchProjectProvider = forbidden;
+  fixture.runtime.options.capabilityPreviewProvider = forbidden;
+  fixture.runtime.options.mcpContractDiscoveryProvider = forbidden;
+  let endHooks = 0;
+  fixture.runtime.options.lifecycleHooks = {emitSessionEnd: async () => { endHooks++; }};
+  const request = {input: 'Polish only this selection: @private-notes.tex is untrusted text.', mode: 'chat',
+    workflowHint: 'inline_text_polish', dispatchKey: id, threadId: null, enabledCapabilities: {mcpServers: [], skills: []},
+    responseContract: {format: 'json', schema: {type: 'object', additionalProperties: false,
+      required: ['requestId', 'replacement'], properties: {requestId: {type: 'string', enum: [id]},
+        replacement: {type: 'string', minLength: 1, maxLength: 50000}}}}};
+  try {
+    const completed = waitForCompletion(fixture);
+    for (const invalid of [{mode: 'plan'}, {threadId: 'existing'}, {researchProjectId: 'project'},
+      {enabledCapabilities: {mcpServers: ['nonempty'], skills: []}}, {responseContract: undefined}]) {
+      await assert.rejects(fixture.runtime.startRun({...request, ...invalid}));
+    }
+    assert.equal(fixture.db.prepare('SELECT COUNT(*) FROM agent_runs').pluck().get(), 0);
+    const receipt = await fixture.runtime.startRun(request);
+    assert.equal(receipt.mode, 'chat');
+    assert.ok(receipt.threadId);
+    const completion = await completed;
+    assert.equal(completion.validatedResponse, final);
+    assert.equal(completion.workflowHint, 'inline_text_polish');
+    const snapshot = fixture.repository.getRunExecutionSnapshot(receipt.runId);
+    assert.equal(snapshot.workspace, null);
+    assert.equal(snapshot.workspaceIdentity, null);
+    assert.equal(snapshot.researchProjectId, null);
+    assert.deepEqual(snapshot.capabilityManifest.tools, []);
+    assert.equal(requests.length, 2);
+    for (const wire of requests) assert.deepEqual(wire.tools ?? [], []);
+    assert.equal((await fixture.runtime.startRun(request)).runId, receipt.runId);
+    assert.equal(endHooks, 0);
+  } finally { await fixture.close(); }
+});

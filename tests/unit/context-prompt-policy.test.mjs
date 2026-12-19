@@ -46,21 +46,6 @@ test('context policy includes framework tools from the manifest and excludes una
   assert.deepEqual(harness.memorySources, []);
 });
 
-test('plan context keeps its read-only response contract while filtering manifest-authorized write tools', () => {
-  const harness = assembleContextHarness({
-    ...base, mode: 'plan',
-    allowedToolNames: [...base.allowedToolNames, 'ask_user', 'memory_search', 'remember', 'write_file', 'edit_file', 'execute'],
-    baseTools: [{ name: 'ask_user', description: 'Ask for a missing decision.' }]
-  });
-  assert.deepEqual(harness.tools.map(tool => tool.name).sort(), ['ask_user']);
-  for (const name of ['remember', 'write_file', 'edit_file', 'execute']) {
-    assert.equal(harness.systemPrompt.includes(name), false, name);
-  }
-  assert.match(harness.systemPrompt, /<proposed_plan>/);
-  assert.match(harness.systemPrompt, /no local mutation, execution, or task commits/);
-  assert.ok(harness.systemPrompt.includes(JSON.stringify(contract)));
-});
-
 test('partial recall manifests never instruct the absent recall tool and retain injected-memory routing', () => {
   for (const [present, absent] of [['memory_search', 'session_search'], ['session_search', 'memory_search']]) {
     const harness = assembleContextHarness({
@@ -131,7 +116,7 @@ test('tool declarations retain full descriptions without duplicating them in the
   assert.match(harness.systemPrompt, /Only call tools in the current schemas/);
 });
 
-test('research guidance references only available tools across partial capabilities and plan mode', () => {
+test('research guidance references only available tools across partial capabilities', () => {
   const names = ['research_project_status', 'research_run_stage', 'research_approve_gate', 'research_project_status',
     'research_read_artifact', 'research_lint_manuscript', 'research_search_literature', 'research_search_knowledge',
     'research_add_literature', 'research_read_literature_search', 'research_literature_status',
@@ -150,13 +135,7 @@ test('research guidance references only available tools across partial capabilit
     assert.match(harness.systemPrompt, /不要编造来源、evidenceId、页码、运行或验证结果/);
     assert.match(harness.systemPrompt, /绝不替用户批准或退回/);
   }
-  // Production manifest compilation omits research tools in Plan Mode.
-  const plan = assembleContextHarness({...base, mode: 'plan', researchProjectId: 'project-1',
-    allowedToolNames: ['read_file', 'write_file', 'edit_file', 'execute']});
-  assert.equal(plan.systemPrompt.includes('BLOCK:research:'), false);
-  for (const name of ['research_run_stage', 'research_approve_gate', 'research_add_literature', 'write_file', 'execute']) {
-    assert.equal(plan.systemPrompt.includes(name), false, name);
-  }
+
 });
 
 test('research policy preserves trust, evidence and approval boundaries without duplicating available tool contracts', () => {

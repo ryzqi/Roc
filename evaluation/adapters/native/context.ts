@@ -37,7 +37,7 @@ export async function verifyContext(name: string, directory: string, db: Databas
     return { paged: true, wrongScope: 'denied', corrupt: 'denied', expired: 'denied' };
   }
   if (name === 'context-prefix') {
-    const base = { mode: 'run' as const, enabledCapabilities: { mcpServers: [], skills: [] },
+    const base = { enabledCapabilities: { mcpServers: [], skills: [] },
       workspacePath: '/synthetic/project', workflowHint: null, tools: [{ name: 'z' }, { name: 'a' }],
       explicitSkillContexts: [], referencedFileContexts: [{ path: 'paper.pdf' }], researchProjectId: null };
     const a = buildPromptBlocks(base);

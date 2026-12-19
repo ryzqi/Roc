@@ -26,12 +26,9 @@ import {
 } from './context/context-compaction-pipeline';
 import { createRocFilesystemPathPolicyMiddleware } from './filesystem-path-policy';
 import {
-  createRocPlanRuntimeToolGuardMiddleware,
   createRocToolExposureMiddleware,
   type EffectiveToolPolicy
 } from './model-tool-exposure';
-import { createRocPlanFilesystemDefaultPathMiddleware } from './plan-filesystem-defaults';
-import { createRocPlanReadOnlyMemoryMiddleware } from './plan-readonly-tools';
 import { createRocShellPolicyMiddleware } from './shell-policy';
 import { createToolEffectIdempotencyMiddleware } from './tool-effect-idempotency';
 import type { AgentToolEffectStore } from './tool-effect-store';
@@ -87,8 +84,7 @@ export type MiddlewareStackContext = {
   toolPolicy: EffectiveToolPolicy;
   hookMiddleware: RocHookMiddlewareOptions | undefined;
   /**
-   * 供 rescue 解析用的工具候选集。惰性求值：只有 main scope 真的装 rescue 时才会调用，
-   * 而候选集在 plan mode 下要按模型可见性过滤，算它并不便宜。
+   * 供 main scope 的 rescue 按需解析工具候选集。
    */
   knownToolCandidates: () => RescueToolCandidate[];
   memorySources: readonly string[];
@@ -111,7 +107,7 @@ type MiddlewareStackEntry = {
 };
 
 const ALL_SCOPES: readonly RunCapabilityExecutionScopeV1[] = ['main', 'subagent'];
-const ALL_MODES: readonly RunExecutionMode[] = ['plan', 'run', 'task'];
+const ALL_MODES: readonly RunExecutionMode[] = ['run', 'task'];
 
 /**
  * Roc guardrail 栈的唯一顺序来源。
@@ -127,7 +123,7 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
   {
     name: 'FilesystemMiddleware', scopes: ['main'], modes: ALL_MODES,
     create: context => createCapabilityFilesystemMiddleware(context.backend, context.policy.filesystemPermissions,
-      context.policy.capabilityManifest, 'main', {mode: context.policy.mode,
+      context.policy.capabilityManifest, 'main', {
         effectiveTools: context.toolPolicy.allowedTools, executeTool: context.executeTool})
   },
   {name: 'subAgentMiddleware', scopes: ['main'], modes: ALL_MODES,
@@ -171,27 +167,6 @@ const MIDDLEWARE_STACK_SPEC: readonly MiddlewareStackEntry[] = [
           ...context.hookMiddleware,
           scope: context.executionScope === 'main' ? 'run' : 'tool'
         })
-  },
-  {
-    name: 'RocPlanReadOnlyMemoryMiddleware',
-    scopes: ALL_SCOPES,
-    modes: ['plan'],
-    create: (context) => createRocPlanReadOnlyMemoryMiddleware({
-      backend: context.backend,
-      memorySources: [...context.memorySources]
-    })
-  },
-  {
-    name: 'RocPlanRuntimeToolGuardMiddleware',
-    scopes: ALL_SCOPES,
-    modes: ['plan'],
-    create: () => createRocPlanRuntimeToolGuardMiddleware()
-  },
-  {
-    name: 'RocPlanFilesystemDefaultPathMiddleware',
-    scopes: ALL_SCOPES,
-    modes: ['plan'],
-    create: () => createRocPlanFilesystemDefaultPathMiddleware()
   },
   {
     // shell 路径策略必须在 RTK 改写命令之前：RTK 改写后的命令不再是用户写的那条。

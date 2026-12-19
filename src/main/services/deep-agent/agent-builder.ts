@@ -32,7 +32,6 @@ import type { RunUsageLedger } from './run-usage-ledger';
 import type { RunUsageObserver } from './run-usage-observer';
 import type { ToolAdmissionObserver } from './tool-resource-coordinator';
 import { DEEP_AGENT_BUILT_IN_TOOLS, type RuntimeSubagent } from './types';
-import { DEEP_AGENT_RESERVED_TOOL_NAMES } from './base-tool-declarations';
 import { createRuntimeToolCatalog } from './tools/runtime-catalog';
 import type {ResearchTaskContext} from '../../../shared/schemas/research-task-facts';
 import { TOOL_ROLE_IDS, type ToolRole } from './tools/roles';
@@ -69,7 +68,7 @@ type DeepAgentBuildPolicy = {
   capabilityManifest: RunCapabilityManifestV1;
   /**
    * 运行时注册进 ToolNode 的工具名全集：自定义工具 ∪ deepagents 内置工具。
-   * 保留框架名称用于识别越权调用，即使 Plan 模式已排除写工具。
+   * 保留框架名称用于识别未获授权的调用。
    */
   boundToolNames: readonly string[];
   filesystemPermissions: ReturnType<typeof createRocFilesystemPermissions>;
@@ -107,9 +106,7 @@ function compileDeepAgentBuildPolicy(input: DeepAgentBuildInput): DeepAgentBuild
     boundToolNames: [
       ...new Set([...input.tools.map((tool) => tool.name), ...DEEP_AGENT_BUILT_IN_TOOLS])
     ],
-    filesystemPermissions: snapshot.mode === 'plan'
-      ? createRocReadOnlyFilesystemPermissions()
-      : createRocFilesystemPermissions(),
+    filesystemPermissions: createRocFilesystemPermissions(),
     interruptOn: compileInterruptPolicy(snapshot),
     workspaceHash: snapshot.workspace === null ? null : snapshot.workspace.hash,
     workspacePath: snapshot.workspace === null ? null : snapshot.workspace.path,
@@ -145,21 +142,24 @@ function compileInterruptPolicy(
 
 export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<typeof createDeepAgent>; revision: string } {
   ensureRocHarnessProfilesRegistered();
+  const inlinePolish = input.snapshot.workflowHint === 'inline_text_polish';
+  if (inlinePolish && (input.snapshot.capabilityManifest.tools.length || input.memorySources.length ||
+      input.skillSources.length || input.loadResearchTaskContext !== undefined || input.hookMiddleware !== undefined)) {
+    throw new Error('inline_text_polish_builder_context_invalid');
+  }
   let initialGroup = input.initialToolGroup;
   if (initialGroup === undefined) {
-    if (input.snapshot.mode === 'plan') initialGroup = 'workspace';
-    else if (input.snapshot.workflowHint === 'propose_background_task') initialGroup = 'schedule';
+    if (input.snapshot.workflowHint === 'propose_background_task') initialGroup = 'schedule';
     else if (input.snapshot.workflowHint === 'background_task_change') initialGroup = 'schedule_change';
     else initialGroup = input.snapshot.researchProjectId ? 'project' : 'conversation';
   }
   const mainTools = createEffectiveToolPolicy(input.snapshot.capabilityManifest, 'main', input.snapshot.mode, {runId: input.snapshot.runId, initialGroup});
   const selectTools = mainTools.createSelectToolsTool();
-  const runtimeTools = [...input.tools, ...(selectTools ? [selectTools] : [])];
-  const policy = compileDeepAgentBuildPolicy({...input, tools: runtimeTools});
-  const tools = policy.mode === 'plan' ? runtimeTools.filter(tool =>
-    mainTools.allowedTools.has(tool.name) && !DEEP_AGENT_RESERVED_TOOL_NAMES.has(tool.name)
-  ) : runtimeTools;
-  const {subagents, childToolPolicies} = createDeepAgentSubagentSpecs(input, policy, tools);
+  const tools = inlinePolish ? [] : [...input.tools, ...(selectTools ? [selectTools] : [])];
+  const policy = compileDeepAgentBuildPolicy({...input, tools});
+  const {subagents, childToolPolicies} = inlinePolish
+    ? {subagents: [], childToolPolicies: new Map<string, EffectiveToolPolicy>()}
+    : createDeepAgentSubagentSpecs(input, policy, tools);
   const knownToolCandidates = () => [...tools.map(createRescueToolCandidate), ...DEEP_AGENT_BUILT_IN_TOOLS];
   const middleware = resolveMiddlewareStack(
     {...createMiddlewareStackContext(input, policy, mainTools, knownToolCandidates), childToolPolicies,
@@ -188,7 +188,7 @@ export function buildDeepAgent(input: DeepAgentBuildInput): { agent: ReturnType<
     systemPrompt: input.systemPrompt,
     backend: input.backend,
     store: input.store,
-    memory: policy.mode === 'plan' ? [] : input.memorySources,
+    memory: input.memorySources,
     skills: input.skillSources,
     subagents,
     tools: tools.filter(tool => tool.name !== 'execute'),
@@ -280,7 +280,7 @@ function createDeepAgentSubagentSpecs(input: DeepAgentBuildInput, policy: DeepAg
     const childPolicy = {...policy, filesystemPermissions: permissions, boundToolNames: [...toolPolicy.allowedTools]};
     const guardrails = resolveMiddlewareStack(createMiddlewareStackContext(input, childPolicy, toolPolicy, subagentToolCandidates()));
     const filesystem = createCapabilityFilesystemMiddleware(input.backend, permissions, policy.capabilityManifest, 'subagent',
-      {mode: policy.mode, effectiveTools: toolPolicy.allowedTools});
+      {effectiveTools: toolPolicy.allowedTools});
     return {
       ...spec,
       mode: 'isolated' as const,

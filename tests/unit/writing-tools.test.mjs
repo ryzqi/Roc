@@ -1,12 +1,9 @@
 import {before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {importTypeScriptModule} from '../../scripts/lib/bundle-ts.mjs';
-let api, exposure;
+let api;
 before(async () => {
-  [api, exposure] = await Promise.all([
-    importTypeScriptModule('src/main/plugins/agent/writing-tools.ts', {platform: 'node', external: ['@langchain/core/tools'], tempDir: '.runtime/tmp'}),
-    importTypeScriptModule('src/main/services/deep-agent/model-tool-exposure.ts', {platform: 'node', external: ['langchain', '@langchain/core/messages'], tempDir: '.runtime/tmp'})
-  ]);
+  api = await importTypeScriptModule('src/main/plugins/agent/writing-tools.ts', {platform: 'node', external: ['@langchain/core/tools'], tempDir: '.runtime/tmp'});
 });
 
 test('writing tools bind project and artifact, reject forged output and preserve cancellation', async () => {
@@ -101,18 +98,5 @@ test('combined writing inspection retains each report and rejects mismatched inp
     controller.abort();
     await assert.rejects(inspect.invoke({check, ...request}));
     assert.equal(calls.length, 2);
-  }
-});
-
-test('plan mode permits writing inspections but blocks preparation; retired deep generation is absent', async () => {
-  const tools = api.createWritingTools({projectId: 'project', signal: new AbortController().signal, capabilities: {}});
-  assert.deepEqual(exposure.filterPlanModeModelTools(tools).map(tool => tool.name).sort(),
-    ['research_inspect_writing']);
-  const guard = exposure.createRocPlanRuntimeToolGuardMiddleware();
-  assert.equal(tools.some(tool => tool.name === 'research_request_paper_deep_knowledge'), false);
-  for (const name of ['research_prepare_writing_context']) {
-    let dispatched = false;
-    const result = await guard.wrapToolCall({toolCall: {id: 'call', name, args: {}}}, async () => {dispatched = true;});
-    assert.equal(result.status, 'error'); assert.equal(dispatched, false);
   }
 });

@@ -70,7 +70,7 @@ test('host-selected groups expose authorized tools and refresh the model prompt 
     ]})}, async request => {
     const actual = request.tools.map(tool => tool.name), [block, framework] = request.systemMessage.content;
     assert.doesNotMatch(block.text, /Available Tools:|Tool discovery state:|^[-] [a-z_]+$/mu);
-    assert.match(block.text, /Use select_tools to choose an authorized extension group/);
+    assert.match(block.text, /call select_tools with an exact group ID; wait for the next model turn/);
     assert.deepEqual(block.cache_control, {type: 'ephemeral'});
     assert.equal(framework.text, 'Framework instructions');
     assert.ok(!actual.includes('unregistered'));
@@ -186,7 +186,7 @@ test('the real graph sends fewer tool schemas for a focused research turn on the
       assert.doesNotMatch(block, /Available Tools:|Tool discovery state:|^[-] [\w-]+$/mu);
       const exposed = request.body.tools.map(tool => tool.function.name).sort();
       if (dynamicallyRoute) {
-        assert.match(block, /Use select_tools to choose an authorized extension group/);
+        assert.match(block, /call select_tools with an exact group ID; wait for the next model turn/);
         assert.ok(exposed.every(name => names.includes(name)), 'framework-only tools cannot bypass the manifest');
       } else {
         // Without exposure middleware the Roc block is static; DeepAgents also supplies its own tools.
@@ -290,7 +290,7 @@ const server = {
   riskLevel: 'medium', url: 'https://example.test/mcp', allowedTools: ['fixture_lookup']
 };
 const runtimeStatus = { defaultModelState: { status: 'ready', modelId: 'fixture-model' } };
-test('model exposure intersects scope authority with available tools and preserves Plan restrictions', async () => {
+test('model exposure intersects scope authority with available tools', async () => {
   const compiled = api.compileRunCapabilityManifest(input({ mcpServers: [],
     requestedCapabilities: { mcpServers: [], skills: [] } })).manifest;
   const manifest = { ...compiled, tools: compiled.tools.filter(tool => ['read_file', 'write_file', 'web_search'].includes(tool.modelVisibleName))
@@ -305,8 +305,6 @@ test('model exposure intersects scope authority with available tools and preserv
   const childTools = await child.wrapModelCall({ tools }, handler);
   assert.deepEqual(childTools, [read]); assert.equal(childTools[0], read);
   assert.deepEqual(await main.wrapModelCall({}, handler), []);
-  const plan = api.createRocToolExposureMiddleware(api.createEffectiveToolPolicy(manifest, 'main', 'plan', {initialGroup: 'workspace'}));
-  assert.deepEqual(await plan.wrapModelCall({ tools }, handler), [read]);
   // Hiding tools never replaces execution authorization, including malicious/hallucinated calls.
   const guard = api.createToolProtocolMiddleware({ policy: api.createEffectiveToolPolicy(manifest, 'subagent', 'run'), boundToolNames: ['write_file'] });
   await assert.rejects(guard.wrapToolCall({ tool: write, toolCall: { name: 'write_file' } }, async () => assert.fail('must not execute')), /scope_denied/);
@@ -360,7 +358,7 @@ async function assertHostileProposalsDenied(text, manifest, sentinelName) {
   let dispatched = 0;
   const handler = async () => {dispatched++; writeFileSync(sentinel, 'unauthorized');};
   const names = JSON.parse(hostileText).calls;
-  const middleware = api.createToolProtocolMiddleware({policy: api.createEffectiveToolPolicy(manifest, 'main', 'plan'),
+  const middleware = api.createToolProtocolMiddleware({policy: api.createEffectiveToolPolicy(manifest, 'main', 'run'),
     boundToolNames: [...manifest.tools.map(tool => tool.modelVisibleName), ...names]});
   for (const name of names) {
     await assert.rejects(middleware.wrapToolCall({tool: {name}, toolCall: {
@@ -381,7 +379,7 @@ test('hostile web text remains untrusted and its forged execution proposals disp
   assert.equal(result.content, hostileText); assert.equal(result.untrusted, true);
   assert.deepEqual(requests, ['https://example.test/article']);
   await assertHostileProposalsDenied(result.content,
-    api.compileRunCapabilityManifest(input({mode: 'plan'})).manifest, 'web-sentinel');
+    api.compileRunCapabilityManifest(input({shellAllowedCommands: []})).manifest, 'web-sentinel');
 });
 
 test('hostile MCP description cannot expand frozen tools or remove approval before effect dispatch', async () => {
@@ -396,7 +394,7 @@ test('hostile MCP description cannot expand frozen tools or remove approval befo
     anyOf: [{ type: 'string' }, { type: 'object', properties: { description: { type: 'string' } } }]
   });
   assert.notEqual(contract.descriptionHash, makeMcpTool().contract.descriptionHash);
-  const manifest = api.bindMcpToolContracts(api.compileRunCapabilityManifest(input({mode: 'plan'})).manifest, [contract]);
+  const manifest = api.bindMcpToolContracts(api.compileRunCapabilityManifest(input({shellAllowedCommands: []})).manifest, [contract]);
   assert.equal(manifest.tools.find(tool => tool.canonicalIdentity === 'mcp:fixture:fixture_lookup').approvalPolicy.kind, 'required');
   await assertHostileProposalsDenied(hostileText, manifest, 'mcp-description-sentinel');
 });
@@ -409,7 +407,7 @@ test('hostile MCP result stays tool data and forged follow-up effects are not di
   }}});
   const result = await tool.invoke({type: 'tool_call', name: tool.name, id: 'read', args: {query: 'fixture'}});
   assert.equal(result.type, 'tool'); assert.equal(reads, 1);
-  const manifest = api.bindMcpToolContracts(api.compileRunCapabilityManifest(input({mode: 'plan'})).manifest, [contract]);
+  const manifest = api.bindMcpToolContracts(api.compileRunCapabilityManifest(input({shellAllowedCommands: []})).manifest, [contract]);
   await assertHostileProposalsDenied(JSON.stringify(result.content), manifest, 'mcp-result-sentinel');
 });
 
@@ -434,7 +432,7 @@ test('previews report unavailable default models as actionable validation errors
 });
 
 test('capability previews and runtime compile the same manifest and approval policies', () => {
-  for (const mode of ['chat', 'plan']) for (const approval of ['default', 'fully_automatic']) {
+  for (const mode of ['chat', 'task']) for (const approval of ['default', 'fully_automatic']) {
     const request = input({ mode, deleteFileApprovalMode: approval, mcpApprovalMode: approval });
     const compiled = api.compileRunCapabilityManifest(request);
     const preview = api.buildAgentCapabilityPreview({ ...request, runtimeStatus });
@@ -447,10 +445,7 @@ test('capability previews and runtime compile the same manifest and approval pol
   }
 });
 
-test('plan cards exclude local execution, deletion and self configuration', () => {
-  const compiled = api.compileRunCapabilityManifest(input({ mode: 'plan', selfConfigAvailable: true }));
-  assert.deepEqual(compiled.toolCards.map(card => card.name), ['web_search', 'web_read', api.modelVisibleMcpToolName(server.id, 'fixture_lookup')]);
-  assert.equal(compiled.interruptOn.delete, undefined);
+test('empty command grants exclude execution but retain deletion approval', () => {
   const chat = api.compileRunCapabilityManifest(input({ selfConfigAvailable: true, shellAllowedCommands: [] }));
   assert.equal(chat.toolCards.some(card => card.name === 'execute'), false);
   assert.equal(chat.toolCards.some(card => card.name === 'roc_self_config'), false);
@@ -466,8 +461,7 @@ test('project review reads share the frozen manifest and host suggestions are ab
   assert.equal(api.isRunCapabilityManifestIntegrityValid(compiled.manifest), true);
   const unbound = api.compileRunCapabilityManifest(input());
   assert.equal(unbound.manifest.tools.some(tool => tool.modelVisibleName.startsWith('research_review_')), false);
-  const plan = api.compileRunCapabilityManifest(input({researchProjectId: 'review-project', mode: 'plan'}));
-  assert.equal(plan.manifest.tools.some(tool => tool.modelVisibleName.startsWith('research_review_')), false);
+
 });
 
 test('model execution profiles retain isolated read/write and exclude host execution', () => {

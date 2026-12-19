@@ -565,53 +565,6 @@
       }
     },
     {
-      "id": "hold-plan-child",
-      "category": "Plan",
-      "cluster": "hold-plan-child",
-      "scenario": "plan/minimal",
-      "agent": "research",
-      "rounds": [
-        {
-          "messages": [
-            {
-              "role": "user",
-              "content": "List files under /workspace before outlining changes."
-            }
-          ],
-          "context": {}
-        }
-      ],
-      "expectation": {
-        "rounds": [
-          {
-            "required": [
-              [
-                "ls"
-              ]
-            ],
-            "forbidden": [
-              "write_file",
-              "edit_file",
-              "delete_file",
-              "task"
-            ]
-          }
-        ],
-        "paths": [],
-        "toolChoice": {
-          "steps": [
-            [
-              "ls"
-            ]
-          ],
-          "optionalTools": []
-        },
-        "assertions": [
-          "The research subagent remains read-only in Plan."
-        ]
-      }
-    },
-    {
       "id": "hold-schedule-preview",
       "category": "sideeffect",
       "cluster": "hold-schedule-preview",

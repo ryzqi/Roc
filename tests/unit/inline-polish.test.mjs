@@ -7,7 +7,7 @@ const source={requestId:'request-1',projectId:'project-1',workspacePath:'/worksp
   from:0,to:4,original:'Text',draft:'Text and notes',baseline:'Text and notes'};
 const ok=data=>({ok:true,data});
 
-function fixture({replayEvents=[],snapshot,mode='plan'}={}) {
+function fixture({replayEvents=[],snapshot,mode='chat'}={}) {
   const listeners=new Set(),starts=[],accepted=[],completed=[],failed=[];
   let resolveStart;
   const receipt={runId:'run-1',threadId:'thread-1',mode};
@@ -22,10 +22,15 @@ function fixture({replayEvents=[],snapshot,mode='plan'}={}) {
     accept:()=>resolveStart(ok(receipt)),emit:event=>{for(const listener of listeners)listener(event);}};
 }
 
-test('polish uses existing readonly plan, unique dispatch, project binding and bounded response contract',()=>{
+test('polish requests a fresh tool-free Chat workflow with only the selection and a bounded response contract',()=>{
   const request=polishRequest(source);
-  assert.equal(request.mode,'plan');assert.equal(request.threadId,null);
-  assert.equal(request.researchProjectId,'project-1');assert.equal(request.dispatchKey,'request-1');
+  assert.equal(request.mode,'chat');assert.equal(request.threadId,null);
+  assert.equal(request.workflowHint,'inline_text_polish');assert.equal(request.dispatchKey,'request-1');
+  assert.equal(Object.hasOwn(request,'researchProjectId'),false);
+  assert.equal(Object.hasOwn(request,'attachments'),false);
+  for(const localValue of [source.projectId,source.workspacePath,source.filePath]) {
+    assert.ok(!request.input.includes(localValue),'local file and project identity do not enter the model request');
+  }
   assert.deepEqual(request.enabledCapabilities,{mcpServers:[],skills:[]});
   assert.deepEqual(request.responseContract.schema.properties.requestId.enum,['request-1']);
   assert.equal(request.responseContract.schema.additionalProperties,false);
@@ -51,7 +56,7 @@ test('only accepted run and thread terminal results produce a proposal; live/rep
 });
 
 test('durable replay recovers a completed event that arrived before start returned',async()=>{
-  const event={type:'run_completed',runId:'run-1',threadId:'thread-1',assistantMessage:'Read-only tool narration.',
+  const event={type:'run_completed',runId:'run-1',threadId:'thread-1',assistantMessage:'Interim narration.',
     validatedResponse:'{"requestId":"request-1","replacement":"Better"}'};
   const f=fixture({replayEvents:[{runId:'run-1',sequence:1,event}]});
   f.accept();await f.operation.started;
@@ -87,9 +92,9 @@ test('replay-gap completion uses the validated response and rejects legacy, fail
   }
 });
 
-test('malformed output, failure, cancellation and an unexpected writable mode remove observers without a proposal',async()=>{
+test('malformed output, failure, cancellation and an unexpected receipt mode remove observers without a proposal',async()=>{
   for(const kind of ['run_completed','run_failed','run_cancelled','wrong-mode']) {
-    const f=fixture({mode:kind==='wrong-mode'?'chat':'plan'});f.accept();await f.operation.started;
+    const f=fixture({mode:kind==='wrong-mode'?'task':'chat'});f.accept();await f.operation.started;
     f.emit({type:kind,runId:'run-1',threadId:'thread-1',assistantMessage:'not JSON',message:'Model failed'});
     assert.equal(f.failed.length,1);assert.equal(f.completed.length,0);assert.equal(f.listeners.size,0);
   }
