@@ -37,4 +37,6 @@ export const toolGroupStateSchema = z.object({
   callSequence: z.number().int().nonnegative()
 }).strict();
 export type ToolGroupState = z.infer<typeof toolGroupStateSchema>;
-export type ToolGroup = Readonly<{id: string; names: readonly string[]; mcp: boolean; purpose?: string}>;
+export type ToolGroup = Readonly<{
+  id: string; names: readonly string[]; mcp: boolean; purpose: string; builtin?: boolean; serviceId?: string
+}>;

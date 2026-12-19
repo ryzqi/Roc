@@ -160,6 +160,30 @@ export function createContextTokenCounter(input: { modelId: string; providerType
   };
 }
 
+/**
+ * Seed the history compactor from local tool definitions and the most expensive
+ * startup prompt. MCP definitions need explicit selection; charging their entire
+ * catalog here can prevent an otherwise small initial request from ever running.
+ * The model-call middleware still checks the actual tool frame, including any
+ * selected MCP tools, against the same context window before provider dispatch.
+ */
+export async function deriveBootstrapContextCapacityProfile(input: {
+  contextWindowTokens: number;
+  counter: ContextTokenCounter;
+  systemPrompts: readonly [string, ...string[]];
+  tools: readonly ContextToolDefinition[];
+  deferredToolNames: ReadonlySet<string>;
+}): Promise<ContextCapacityProfile> {
+  const startupTools = input.tools.filter(tool => !input.deferredToolNames.has(tool.name));
+  const profiles = await Promise.all(input.systemPrompts.map(systemPrompt => deriveContextCapacityProfile({
+    contextWindowTokens: input.contextWindowTokens,
+    counter: input.counter,
+    systemPrompt,
+    tools: startupTools
+  })));
+  return profiles.reduce((tightest, profile) => profile.modelInputTokens < tightest.modelInputTokens ? profile : tightest);
+}
+
 export async function deriveContextCapacityProfile(input: {
   contextWindowTokens: number;
   counter: ContextTokenCounter;

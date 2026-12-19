@@ -7,6 +7,7 @@ import {build} from 'esbuild';
 import {ChatOpenAI} from '@langchain/openai';
 import {HumanMessage, ToolMessage} from '@langchain/core/messages';
 import {MemorySaver, InMemoryStore} from '@langchain/langgraph';
+import {hash} from '../../lib/common.mjs';
 
 // Existing verification entry point, now exercising the V3 surface through the production builder.
 const outputDir = resolve(process.argv[2] ?? '.runtime/tool-surface-v3/builder-run1');
@@ -101,12 +102,23 @@ try {
   assert.equal(modelRows.length, 5);
   assert.ok(modelRows.every(row => row.envelope.toolDiscovery.mode === 'groups'));
   assert.ok(modelRows.every(row => row.envelope.toolDiscovery.visibleCount === row.envelope.visibleTools.length));
+  // Match all frames, including repeated schemas and the independently metered child.
+  const wireFingerprints = requests.map(request => JSON.stringify(request.body.tools.map(tool => ({
+    name: tool.function.name, schemaHash: hash(tool.function.parameters)
+  })))).sort();
+  const ledgerFingerprints = modelRows.map(row => JSON.stringify(row.envelope.visibleTools.map(({name, schemaHash}) => ({
+    name, schemaHash
+  })))).sort();
+  assert.deepEqual(ledgerFingerprints, wireFingerprints);
+  assert.ok(modelRows.some(row => row.envelope.visibleTools.some(tool =>
+    typeof tool.catalogSchemaHash === 'string' && tool.catalogSchemaHash !== tool.schemaHash)));
+
   const children = modelRows.filter(row => row.envelope.toolDiscovery.roleReceipt);
   assert.equal(children.length, 2);
   assert.ok(children.every(row => row.envelope.toolDiscovery.roleReceipt.role === 'general-purpose'));
   await writeFile(join(outputDir, 'result.json'), `${JSON.stringify({status: 'passed', reads, networkRequests: 0,
     rootState: result.rocToolGroup, requests, rows, checks: ['production-builder', 'native-task-child', 'first-turn-child-read', 'actual-provider-declarations',
-      'readonly-backend-source', 'parent-child-group-isolation', 'persisted-usage-and-role-receipts']}, null, 2)}\n`);
+      'readonly-backend-source', 'parent-child-group-isolation', 'persisted-usage-and-role-receipts', 'provider-schema-fingerprints']}, null, 2)}\n`);
   process.stdout.write(`${JSON.stringify({status: 'passed', outputDir, reads, modelCalls: modelRows.length})}\n`);
 } finally {
   await writeFile(join(outputDir, 'transport.json'), JSON.stringify({requests, reads}, null, 2));

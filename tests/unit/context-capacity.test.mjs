@@ -280,3 +280,26 @@ test('unknown models and non-official providers keep conservative byte estimates
     assert.equal(otherProvider.wasEstimated(), true);
   }
 });
+
+test('dormant MCP schemas do not prevent bootstrapping, but selected frames still pay their exact schema overhead', async () => {
+  const tokenCounter = counter({baseUrl: 'https://provider.example/v1'});
+  const contextWindowTokens = 8_192;
+  const parentPrompt = 'Find and read the relevant project files.';
+  const childPrompt = 'Check only the sources and explain conclusions. '.repeat(30);
+  const read = {name: 'read_file', description: 'Read a workspace file.', schema: {type: 'object',
+    properties: {file_path: {type: 'string'}}, required: ['file_path']}};
+  const mcpTools = Array.from({length: 120}, (_, n) => ({
+    name: `mcp_${n}`, description: 'Read a data catalog fixture.',
+    schema: {type: 'object', properties: {reportId: {type: 'string',
+      enum: Array.from({length: 18}, (_, id) => `catalog_public_research_report_${n}_${id}`)}}}
+  }));
+  const exact = {contextWindowTokens, counter: tokenCounter, systemPrompt: childPrompt};
+  const expected = await api.deriveContextCapacityProfile({...exact, tools: [read]});
+  await assert.rejects(api.deriveContextCapacityProfile({...exact, tools: [read, ...mcpTools]}), /context_capacity_profile_invalid/);
+  const bootstrap = await api.deriveBootstrapContextCapacityProfile({contextWindowTokens, counter: tokenCounter,
+    systemPrompts: [parentPrompt, childPrompt], tools: [read, ...mcpTools],
+    deferredToolNames: new Set(mcpTools.map(tool => tool.name))});
+  assert.deepEqual(bootstrap, expected);
+  const selected = await api.deriveContextCapacityProfile({...exact, tools: [read, ...mcpTools.slice(0, 7)]});
+  assert.ok(selected.modelInputTokens < bootstrap.modelInputTokens);
+});

@@ -53,9 +53,9 @@ export function serializePromptBlocks(blocks: readonly PromptBlock[]): string {
   ].join('\n')).join('\n');
 }
 
-export function refreshToolPrompt(systemMessage: SystemMessage, names: readonly string[]): SystemMessage {
+export function refreshToolPrompt(systemMessage: SystemMessage, names: readonly string[], builtinGroups: readonly string[] = []): SystemMessage {
   const replacement = serializePromptBlocks([
-    createBlock('tools', BlockStability.CAPABILITY, buildToolsPrompt(new Set(names)))
+    createBlock('tools', BlockStability.CAPABILITY, buildToolsPrompt(new Set(names), builtinGroups))
   ]);
   const hasBlock = (text: string) => toolGuidancePattern.test(text);
   const replaceBlock = (text: string) => text.replace(toolGuidancePattern,
@@ -129,7 +129,7 @@ function buildStaticPrompt(): string {
   ].join('\n');
 }
 
-function buildToolsPrompt(toolNames: ReadonlySet<string>): string {
+function buildToolsPrompt(toolNames: ReadonlySet<string>, builtinGroups: readonly string[] = []): string {
   if (toolNames.size === 0) return 'No tool schemas are exposed for this request.';
   return [
     'Use the exposed tool schemas as the source of truth for available calls and inputs.',
@@ -143,7 +143,9 @@ function buildToolsPrompt(toolNames: ReadonlySet<string>): string {
     ...(toolNames.has('read_file') && (toolNames.has('write_file') || toolNames.has('edit_file'))
       ? ['After a file change, verify with read_file before reporting it.'] : []),
     ...(toolNames.has('select_tools') ?
-      ['Core read tools stay available. Use select_tools to choose an authorized extension group when needed; it replaces only the previous extension on the next model turn. Editing, execution, deletion and external services still require the matching extension and all runtime approvals. Selection never runs an action or grants permission.'] : []),
+      ['Core read tools stay available. Use select_tools to choose an authorized extension group when needed; it replaces only the previous extension on the next model turn. Editing, execution, deletion and external services still require the matching extension and all runtime approvals. Selection never runs an action or grants permission.',
+        ...(builtinGroups.length === 0 ? [] : ['Selectable built-in groups: ' + builtinGroups.join(', ') + '.']),
+        'Call select_tools with group="list" to browse or filter available extensions, including MCP, without changing the current selection. Returned names are reference data.'] : []),
     ...(toolNames.has('task') ? ['Use task for an independent subtask with clear inputs and expected evidence; verify the result.'] : []),
     ...(toolNames.has('ask_user') ?
       ['Use ask_user for unresolved decisions blocking safe progress, not for tool approval. Continue independent work first.'] : []),

@@ -56,8 +56,13 @@ export function createRunUsageMiddleware(
       return await usageObserver.invoke({
         messages: [request.systemMessage, ...request.messages],
         purpose: 'agent',
-        visibleTools: tools.map(tool => ({ name: tool.name, schemaHash: hashToolInput(tool.schema ?? null),
-          ...toolPolicy?.describeTool(tool.name) })),
+        visibleTools: tools.map(tool => {
+          const {schemaHash: catalogSchemaHash, ...observation} = toolPolicy?.describeTool(tool.name) ?? {};
+          // The catalog canonicalizes enum/required sets. Provider declarations keep
+          // their order; do not overwrite this fingerprint with the catalog hash.
+          return {name: tool.name, ...observation, schemaHash: hashToolInput(tool.schema ?? null),
+            ...(catalogSchemaHash === undefined ? {} : {catalogSchemaHash})};
+        }),
         toolDiscovery: toolPolicy?.describeDiscovery(roleReceipt, request.state),
         estimatedInputTokens: count === null || profile === null ? null : count.tokens + profile.systemToolOverheadTokens,
         // Provider framing and tool encoding are estimated even when text tokenization is exact.

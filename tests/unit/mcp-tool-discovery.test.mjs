@@ -351,7 +351,10 @@ for (const decision of ['approve', 'reject']) test(`real select_tools exposes th
       assert.ok(requests.length <= 3, 'unexpected model retry');
       let message = { role: 'assistant', content: 'done' };
       if (requests.length === 1) {
-        assert.ok(body.tools.some(tool => tool.function.name === 'select_tools'));
+        const selector = body.tools.find(tool => tool.function.name === 'select_tools');
+        assert.equal(selector.function.parameters.properties.group.type, 'string');
+        assert.equal(selector.function.parameters.properties.group.enum, undefined);
+        assert.deepEqual(selector.function.parameters.required, ['group']);
         assert.equal(body.tools.some(tool => tool.function.name === f.tool.name), false);
         message = { role: 'assistant', content: '', tool_calls: [{ id: 'fixture-search', type: 'function',
           function: { name: 'select_tools', arguments: JSON.stringify({group: 'mcp:fixture'}) } }] };
@@ -360,6 +363,10 @@ for (const decision of ['approve', 'reject']) test(`real select_tools exposes th
         assert.ok(result, 'the model must receive the actual select_tools result');
         assert.match(result.content, /已选择 mcp:fixture/u);
         assert.match(result.content, /不增加权限或批准/u);
+        assert.match(result.content, /paper_lookup/u);
+        assert.ok(!result.content.includes(hostile));
+        assert.deepEqual(body.tools.find(tool => tool.function.name === 'select_tools'),
+          requests[0].tools.find(tool => tool.function.name === 'select_tools'));
         const definition = body.tools.find(tool => tool.function.name === f.tool.name);
         assert.ok(definition, 'the selected frozen MCP group must expose its schema on the next model turn');
         assert.deepEqual(definition.function.parameters.properties.query.enum, ['paper']);

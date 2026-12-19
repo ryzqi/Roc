@@ -44,7 +44,7 @@ import type {
 } from '../../services/deep-agent/context/context-compaction-pipeline';
 import {
   createContextTokenCounter,
-  deriveContextCapacityProfile
+  deriveBootstrapContextCapacityProfile
 } from '../../services/deep-agent/context/context-capacity';
 import type { ContextCapacityProfile, ContextToolDefinition } from '../../services/deep-agent/context/context-capacity';
 import { loadExplicitSkillContexts } from '../../services/deep-agent/context/explicit-skills';
@@ -216,12 +216,13 @@ export async function buildRunHarness(
       ? ['research', 'literature', 'evidence', 'writing', 'review', 'experiment'] : ['research'],
     tools: contextHarness.tools
   });
-  const contextCapacityProfile = await deriveConservativeContextCapacityProfile({
+  const contextCapacityProfile = await deriveRunBootstrapCapacityProfile({
     contextWindowTokens,
     counter: contextTokenCounter,
     mainSystemPrompt: contextHarness.systemPrompt,
     subagents: runSubagents,
-    tools: contextHarness.tools
+    tools: contextHarness.tools,
+    manifest: request.snapshot.capabilityManifest
   });
   const initialHookContexts = await runSessionStartHook({
     services,
@@ -365,60 +366,34 @@ async function runSessionStartHook(input: {
   return { kind: 'ready', contexts: [...sessionStart.additionalContexts] };
 }
 
-/**
- * 主 agent 与每个子代理各有自己的系统提示，因此各有自己的输入容量；取最小的那份，
- * 保证任何一条执行路径都不会超出。
- */
-async function deriveConservativeContextCapacityProfile(input: {
+/** Keep startup compaction conservative for local tools without charging dormant MCP schemas. */
+async function deriveRunBootstrapCapacityProfile(input: {
   contextWindowTokens: number;
   counter: ReturnType<typeof createContextTokenCounter>;
   mainSystemPrompt: string;
   subagents: ReturnType<typeof createRoleSubagents>;
   tools: readonly ClientTool[];
+  manifest: RunCapabilityManifestV1;
 }): Promise<ContextCapacityProfile> {
   const contextTools = input.tools.map((tool): ContextToolDefinition => {
     if (typeof tool.description !== 'string') {
       throw new Error(`agent_tool_description_missing:${tool.name}`);
     }
-    return {
-      name: tool.name,
-      description: tool.description,
-      schema: (tool as { schema?: unknown }).schema
-    };
+    return {name: tool.name, description: tool.description, schema: (tool as {schema?: unknown}).schema};
   });
-  const profiles = await Promise.all([
-    deriveContextCapacityProfile({
-      contextWindowTokens: input.contextWindowTokens,
-      counter: input.counter,
-      systemPrompt: input.mainSystemPrompt,
-      tools: contextTools
-    }),
-    deriveContextCapacityProfile({
-      contextWindowTokens: input.contextWindowTokens,
-      counter: input.counter,
-      systemPrompt: ROC_GENERAL_PURPOSE_SUBAGENT_PROMPT,
-      tools: contextTools
-    }),
-    ...input.subagents.map((subagent) => {
-      if (!('systemPrompt' in subagent) || typeof subagent.systemPrompt !== 'string') {
-        throw new Error(`agent_subagent_system_prompt_missing:${subagent.name}`);
-      }
-      return deriveContextCapacityProfile({
-        contextWindowTokens: input.contextWindowTokens,
-        counter: input.counter,
-        systemPrompt: subagent.systemPrompt,
-        tools: contextTools
-      });
-    })
-  ]);
-  const first = profiles[0];
-  if (first === undefined) {
-    throw new Error('agent_context_capacity_profile_missing');
-  }
-  return profiles.slice(1).reduce(
-    (selected, candidate) => candidate.modelInputTokens < selected.modelInputTokens ? candidate : selected,
-    first
-  );
+  const childPrompts = input.subagents.map(subagent => {
+    if (!('systemPrompt' in subagent) || typeof subagent.systemPrompt !== 'string') {
+      throw new Error(`agent_subagent_system_prompt_missing:${subagent.name}`);
+    }
+    return subagent.systemPrompt;
+  });
+  return deriveBootstrapContextCapacityProfile({
+    contextWindowTokens: input.contextWindowTokens,
+    counter: input.counter,
+    systemPrompts: [input.mainSystemPrompt, ROC_GENERAL_PURPOSE_SUBAGENT_PROMPT, ...childPrompts],
+    tools: contextTools,
+    deferredToolNames: new Set(input.manifest.tools.filter(tool => tool.provenance.kind === 'mcp').map(tool => tool.modelVisibleName))
+  });
 }
 
 function createWorkspaceFromSnapshot(snapshot: RunExecutionSnapshot): Workspace | null {

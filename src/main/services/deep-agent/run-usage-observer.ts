@@ -37,7 +37,8 @@ export type ObservedModelInvocation<T> = {
   invoke: () => Promise<T>;
   responseMessage: (result: T) => unknown;
   purpose: 'agent' | 'summary';
-  visibleTools?: readonly ({ name: string; schemaHash: string } & Partial<ToolCatalogObservation>)[];
+  visibleTools?: readonly ({name: string; schemaHash: string; catalogSchemaHash?: string} &
+    Partial<Omit<ToolCatalogObservation, 'schemaHash'>>)[];
   toolDiscovery?: ReturnType<EffectiveToolPolicy['describeDiscovery']>;
   estimatedInputTokens?: number | null;
   estimateApproximate?: boolean | null;

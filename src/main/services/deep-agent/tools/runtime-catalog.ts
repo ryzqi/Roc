@@ -1,5 +1,5 @@
 import type { RunCapabilityManifestToolV1 } from '../../../../shared/types';
-import { createToolCatalog, type ToolCatalog } from './catalog';
+import { createToolCatalog, createToolDescriptors, type ToolCatalog } from './catalog';
 
 export type CatalogCandidate = { readonly name?: string; readonly description?: string;
   readonly schema?: unknown; readonly metadata?: unknown };
@@ -10,13 +10,32 @@ export function createRuntimeToolCatalog(
   runtimeTools: readonly CatalogCandidate[],
   allowedNames: ReadonlySet<string>
 ): ToolCatalog {
+  const input = bindCatalogInputs(contracts, runtimeTools, allowedNames);
+  return createToolCatalog(input.manifest, input.tools);
+}
+
+/** Model exposure needs the descriptor receipt, not the retrieval index. */
+export function bindRuntimeToolDescriptors(
+  contracts: readonly RunCapabilityManifestToolV1[],
+  runtimeTools: readonly CatalogCandidate[],
+  allowedNames: ReadonlySet<string>
+) {
+  const input = bindCatalogInputs(contracts, runtimeTools, allowedNames);
+  return createToolDescriptors(input.manifest, input.tools);
+}
+
+function bindCatalogInputs(
+  contracts: readonly RunCapabilityManifestToolV1[],
+  runtimeTools: readonly CatalogCandidate[],
+  allowedNames: ReadonlySet<string>
+) {
   const tools = runtimeTools.filter(tool => tool !== null && typeof tool === 'object' &&
     typeof tool.name === 'string' && allowedNames.has(tool.name)).map(tool => {
     if (typeof tool.name !== 'string' || typeof tool.description !== 'string') throw new Error('tool_catalog_definition_invalid');
     return { name: tool.name, description: tool.description, schema: tool.schema, metadata: tool.metadata };
   });
   const present = new Set(tools.map(tool => tool.name));
-  return createToolCatalog({ tools: contracts.filter(contract => present.has(contract.modelVisibleName)) }, tools);
+  return {manifest: {tools: contracts.filter(contract => present.has(contract.modelVisibleName))}, tools};
 }
 
 export type ToolCatalogObservation = {

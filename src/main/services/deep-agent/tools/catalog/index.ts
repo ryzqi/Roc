@@ -18,6 +18,18 @@ export const TOOL_CATALOG_FORMAT_VERSION = 1 as const;
  * Unavailable authorized tools and unbound runtime tools fail closed; aliases are search terms only.
  */
 export function createToolCatalog(manifest: Pick<RunCapabilityManifestV1, 'tools'>, runtimeTools: readonly RuntimeCatalogTool[]): ToolCatalog {
+  const descriptors = createToolDescriptors(manifest, runtimeTools);
+  const cards = descriptors.map(toCard);
+  const dependencyGraph = descriptors.map(({ id, prerequisites, consumes, produces }) => ({ id, prerequisites, consumes, produces }));
+  return freezeCatalogValue({ formatVersion: TOOL_CATALOG_FORMAT_VERSION, normalizedSchemaVersion: NORMALIZED_TOOL_SCHEMA_VERSION,
+    catalogVersion: 'tool-catalog-v1:' + hashCatalogValue(descriptors), descriptors, cards, dependencyGraph });
+}
+
+/** Same contract validation and fingerprints without rebuilding retrieval cards,
+ * dependency graph and aggregate catalog hash at every model boundary. */
+export function createToolDescriptors(
+  manifest: Pick<RunCapabilityManifestV1, 'tools'>, runtimeTools: readonly RuntimeCatalogTool[]
+): readonly ToolDescriptor[] {
   const identities = new Set<string>();
   const modelNames = new Set<string>();
   const names = new Map<string, RunCapabilityManifestToolV1>();
@@ -77,11 +89,7 @@ export function createToolCatalog(manifest: Pick<RunCapabilityManifestV1, 'tools
   for (const policy of manifest.tools) {
     if (!bound.has(policy.canonicalIdentity)) throw new Error(`tool_catalog_authorized_descriptor_missing:${policy.modelVisibleName}`);
   }
-  descriptors.sort((left, right) => compareCatalogStrings(left.id, right.id));
-  const cards = descriptors.map(toCard);
-  const dependencyGraph = descriptors.map(({ id, prerequisites, consumes, produces }) => ({ id, prerequisites, consumes, produces }));
-  return freezeCatalogValue({ formatVersion: TOOL_CATALOG_FORMAT_VERSION, normalizedSchemaVersion: NORMALIZED_TOOL_SCHEMA_VERSION,
-    catalogVersion: `tool-catalog-v1:${hashCatalogValue(descriptors)}`, descriptors, cards, dependencyGraph });
+  return Object.freeze(descriptors.sort((left, right) => compareCatalogStrings(left.id, right.id)));
 }
 
 export function getToolDescriptor(catalog: ToolCatalog, id: string): ToolDescriptor | undefined {

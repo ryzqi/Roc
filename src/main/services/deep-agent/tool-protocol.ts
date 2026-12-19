@@ -28,7 +28,7 @@ export function createToolProtocolMiddleware(options: ToolProtocolOptions) {
       if (!options.policy.isToolInCurrentGroup(request.toolCall.name, request.state)) {
         return new ToolMessage({tool_call_id: request.toolCall.id ?? `unknown_${request.toolCall.name}`,
           name: request.toolCall.name, status: 'error',
-          content: `${request.toolCall.name} is not in the current tool group. Use select_tools first; switching takes effect only on the next model turn and does not grant permission.`});
+          content: options.policy.describeUnavailableCall(request.toolCall.name, request.state)});
       }
       const normalizedArgs = normalizeToolCallArgs(request.toolCall.name, request.toolCall.args);
       if (normalizedArgs === request.toolCall.args) {
@@ -61,7 +61,7 @@ export function createToolProtocolMiddleware(options: ToolProtocolOptions) {
  */
 function detectUnboundToolCall(
   options: ToolProtocolOptions,
-  request: { tool?: unknown; toolCall: { id?: string; name: string } }
+  request: { tool?: unknown; toolCall: { id?: string; name: string }; state?: unknown }
 ): ToolMessage | null {
   if (request.tool !== undefined && request.tool !== null) {
     return null;
@@ -74,9 +74,7 @@ function detectUnboundToolCall(
       ? `unknown_${request.toolCall.name}`
       : request.toolCall.id,
     name: request.toolCall.name,
-    content: options.policy.allowedTools.has('select_tools')
-      ? `${request.toolCall.name} is not an available tool. Use select_tools to choose an authorized task group; do not invent tool names.`
-      : `${request.toolCall.name} is not an available tool. Available tools: ${[...options.policy.allowedTools].join(', ')}.`,
+    content: options.policy.describeUnavailableCall(request.toolCall.name, request.state),
     status: 'error'
   });
 }
